@@ -2,6 +2,8 @@
 
 [English](./README.md) | **简体中文**
 
+[![CI](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml/badge.svg)](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml)
+
 左侧栏中的一个入口——**工具管理**——打开一个面板，集中管理 Harness profile 能交给模型的一切：
 MCP 服务、Agent Skills、命名变量、按资源注入，以及工具注册表的其余部分。
 

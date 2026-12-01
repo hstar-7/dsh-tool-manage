@@ -35,9 +35,10 @@ Release.
 3. Optional but recommended: add a tag protection rule for `v*`
    (Settings → Tags) so release tags cannot be moved or deleted.
 4. Optional: require the **CI** workflow on `main` (Settings → Branches).
-5. Once the GitHub repository URL exists, fill `repository`, `homepage`, and
-   `bugs` in `package.json`. That metadata is what npm shows on the package
-   page and is also a prerequisite for enabling npm provenance later.
+5. `package.json` already points `repository`, `homepage`, and `bugs` at
+   `https://github.com/hstar-7/dsh-tool-manage`. Update those fields if the
+   repository moves; they are what npm shows on the package page and a
+   prerequisite for enabling npm provenance later.
 
 ## Release flow
 

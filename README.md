@@ -2,6 +2,8 @@
 
 **English** | [简体中文](./README.zh-CN.md)
 
+[![CI](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml/badge.svg)](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml)
+
 One left-sidebar entry — **Tool manager** — that opens a single panel for everything a Harness
 profile can hand to the model: MCP servers, Agent Skills, named variables, per-resource injection,
 and the rest of the tool registry.
