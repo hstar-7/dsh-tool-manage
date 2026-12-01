@@ -128,9 +128,18 @@ re-run of a tag or the bootstrap stub never fails the release.
 
 ## Registry note
 
-Local development uses the `.npmrc` mirror (`registry.npmmirror.com`) for
-speed. Both GitHub workflows set `NPM_CONFIG_REGISTRY=https://registry.npmjs.org/`,
+The repository does not pin an npm registry. Local installs follow your
+user-level npm config, so a mirror can live in `~/.npmrc` if you need one.
+Both GitHub workflows set `NPM_CONFIG_REGISTRY=https://registry.npmjs.org/`,
 so CI installs and publishes against the official npm registry.
+
+If your local config points at a mirror, authenticate explicitly so
+`npm login` does not open the mirror's login page:
+
+```bash
+npm login --registry https://registry.npmjs.org/
+npm whoami --registry https://registry.npmjs.org/
+```
 
 ## Manual fallback
 
