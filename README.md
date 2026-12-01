@@ -245,7 +245,8 @@ See [CHANGELOG.md](./CHANGELOG.md) for the release history. The project follows
 ## Release
 
 Releases are tag-driven: pushing an annotated `vX.Y.Z` tag runs the **Release** workflow, which
-verifies the tree, publishes to npm, and creates the GitHub Release.
+verifies the tree, publishes to npm with OIDC trusted publishing (no stored token), and creates the
+GitHub Release.
 
 1. Move the `## [Unreleased]` entries in `CHANGELOG.md` under `## [X.Y.Z] - YYYY-MM-DD`.
 2. Bump `version` in `package.json` and run `pnpm verify`.
@@ -256,8 +257,8 @@ verifies the tree, publishes to npm, and creates the GitHub Release.
    git push origin main --follow-tags
    ```
 
-See [docs/releasing.md](./docs/releasing.md) for the tag rules, the `NPM_TOKEN` secret, and the
-prerelease (`next`) flow.
+See [docs/releasing.md](./docs/releasing.md) for the tag rules, the one-time trusted-publishing
+bootstrap, and the prerelease (`next`) flow.
 
 ## Visibility policy
 

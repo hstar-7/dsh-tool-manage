@@ -219,8 +219,8 @@ pnpm verify      # build + typecheck + test
 
 ## 发布
 
-发布由 tag 驱动：推送带注释的 `vX.Y.Z` tag 会触发 **Release** 工作流，校验代码、发布到 npm，
-并创建 GitHub Release。
+发布由 tag 驱动：推送带注释的 `vX.Y.Z` tag 会触发 **Release** 工作流，校验代码、通过 OIDC
+Trusted Publishing 发布到 npm（不保存长期 token），并创建 GitHub Release。
 
 1. 把 `CHANGELOG.md` 中 `## [Unreleased]` 的内容移到 `## [X.Y.Z] - YYYY-MM-DD` 下。
 2. 更新 `package.json` 的 `version`，然后运行 `pnpm verify`。
@@ -231,7 +231,7 @@ pnpm verify      # build + typecheck + test
    git push origin main --follow-tags
    ```
 
-tag 命名规则、`NPM_TOKEN` secret 和预发布（`next`）流程见
+tag 命名规则、Trusted Publishing 的一次性引导和预发布（`next`）流程见
 [docs/releasing.md](./docs/releasing.md)。
 
 ## 可见性策略

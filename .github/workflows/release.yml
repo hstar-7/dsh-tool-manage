@@ -10,6 +10,7 @@ concurrency:
 
 permissions:
   contents: write
+  id-token: write # OIDC trusted publishing; no long-lived npm token
 
 env:
   NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
@@ -34,7 +35,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
+          package-manager-cache: false # never cache release builds
           registry-url: https://registry.npmjs.org
 
       - name: Install dependencies
@@ -55,15 +56,19 @@ jobs:
       - name: Extract release notes from CHANGELOG.md
         run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
 
-      - name: Publish to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Publish to npm (OIDC trusted publishing)
         run: |
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          if npm view "${name}@${version}" version >/dev/null 2>&1; then
+            echo "::notice::${name}@${version} is already published; skipping npm publish"
+            exit 0
+          fi
           dist_tag=latest
           case "$GITHUB_REF_NAME" in
             *-*) dist_tag=next ;;
           esac
-          pnpm publish --access public --no-git-checks --tag "$dist_tag"
+          npm publish --access public --tag "$dist_tag"
 
       - name: Create GitHub Release
         env:
