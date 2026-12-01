@@ -81,13 +81,13 @@ Host 与 Client 的边界由 ESLint 的 `no-restricted-imports` 强制：`shared
    supervisorctl restart 'DSH-Lab:*'
    ```
 
-   如果 `supervisorctl` 不管理 lab，确认 `/root/.dsh-lab/run/web.pid` 的进程被替换，并等待 3081 能打开。
+   如果 `supervisorctl` 不管理 lab，确认 3081 的 `dsh lab` 进程已用新 PID 重启，并等待端口能打开。
 
-3. 打开 `http://127.0.0.1:3081/`，在左侧栏点 **工具管理**。需要远程访问时带 token：
+3. 打开 `http://127.0.0.1:3081/`，在左侧栏点 **工具管理**。需要远程访问时带 token（lab 启动日志里有带 token 的 URL）：
 
    ```bash
-   TOKEN=$(python3 -c "import json;print(json.load(open('/root/.dsh-lab/run/web.json'))['token'])")
-   echo "http://127.0.0.1:3081/#token=$TOKEN"
+   TOKEN=$(grep -oE 'token=[A-Za-z0-9_-]+' /root/.dsh-lab/lab-web.log | tail -1 | cut -d= -f2)
+   echo "http://127.0.0.1:3081/?token=$TOKEN"
    ```
 
 4. 至少验证：面板能打开、四个标签页能切换、改一个表单能保存、窄屏（≤720px）布局不挤压标题、浏览器 console 无报错。

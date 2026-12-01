@@ -88,7 +88,7 @@ sources:
 | MCP 服务条目   | profile 的 `mcp-manager` 配置                               | `dsh-mcp-manager`；面板通过 settings 写同一份 |
 | MCP 运行时状态 | `mcp-manager` 内存/服务状态                                 | `dsh-mcp-manager`；面板只读                   |
 | Skills         | `$DSH_HOME/skills`、`$DSH_AGENTS_HOME/skills`、自定义根目录 | 文件系统；插件按根目录读写                    |
-| 变量元数据     | `$DSH_HOME/dsh-tool-manage/variables.json`                  | 本插件；0600 由凭据库负责值                   |
+| 变量元数据     | `$DSH_HOME/dsh-tool-manage/variables.json`                  | 本插件（0600；值由凭据库单独管理）            |
 | 变量值         | `$DSH_HOME/.credentials.yaml`                               | Harness 凭据库（`ctx.credentials`）           |
 | 注入策略       | `$DSH_HOME/dsh-tool-manage/policy.json`                     | 本插件                                        |
 | 自定义技能根   | 上述 `variables.json` 同目录的状态文件                      | 本插件                                        |
