@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-02
+
+### Added
+
+- Standalone repository layout (`src/host`, `src/client`, `src/shared`) with vendored tsup build
+  presets and a client-bundle contract checker.
+- A single **Tool manager** panel covering MCP servers, Agent Skills, variables, and the rest of
+  the tool registry.
+- Form-based editing of `mcp-manager` entries through the settings service, with live status,
+  probe, restart, enable/disable, and per-server glyphs.
+- On-disk Agent Skill discovery, editing, creation, deletion, custom scan roots, and resource
+  reading under the built-in and custom skill roots.
+- Named variables with `{{name}}` tokens, credential-store values, and separate human/model
+  permissions.
+- An in-Host MCP server exposing `mcp_manage`, `skill_manage`, `skill_roots`,
+  `visibility_manage`, `catalog`, and `variable_manage`.
+- Visibility policy v5 with per-server and per-skill Agent-preset injection rules.
+- English and Simplified Chinese documentation, a Keep-a-Changelog release history, and an
+  MIT license.

@@ -1,5 +1,7 @@
 # @hcstar/dsh-tool-manage
 
+**English** | [简体中文](./README.zh-CN.md)
+
 One left-sidebar entry — **Tool manager** — that opens a single panel for everything a Harness
 profile can hand to the model: MCP servers, Agent Skills, named variables, per-resource injection,
 and the rest of the tool registry.
@@ -233,6 +235,19 @@ pnpm verify      # build + typecheck + test
 
 A browser profile hot-reloads `lib/client.js` on rebuild; Host-side changes need a restart.
 
+## Changelog
+
+See [CHANGELOG.md](./CHANGELOG.md) for the release history. The project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## Release
+
+1. Add the change under `## [Unreleased]` in `CHANGELOG.md` and pick the next SemVer version.
+2. Bump `version` in `package.json`, move the changelog entry under the new version, and run
+   `pnpm verify`.
+3. Run `pnpm pack` and smoke-install the tarball, or publish with `pnpm publish` (the scoped
+   package is already marked `publishConfig.access: public`).
+
 ## Visibility policy
 
 MCP servers connect once on the Host and every session shares the connection. What changes per
@@ -252,3 +267,7 @@ decision D-013):
   an old `presets` mask section is dropped). Injection saves context and call surface, not
   processes: connections stay open. "Never start this server for that preset" is a composition
   row, not a policy rule.
+
+## License
+
+Released under the [MIT License](./LICENSE).
