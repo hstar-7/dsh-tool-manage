@@ -1,0 +1,80 @@
+---
+kind: domain
+status: verified
+answers:
+  - 这个插件由哪些部分组成？
+  - Host 和浏览器各自负责什么？
+  - 面板改动的数据写到哪里？
+owner: hcstar
+last_check: 2026-12-02
+sources:
+  - src/host/index.ts
+  - src/host/routes.ts
+  - src/host/mcp-server.ts
+  - src/client/index.tsx
+  - src/shared/contracts.ts
+---
+
+# 架构
+
+> **答**：一个 Cordis 插件分两半——Host 半负责文件、工具注册表和凭据，浏览器半负责界面；两半只通过 HTTP 路由和共享契约通信。
+> **不答**：具体路由、MCP 工具和存储路径 → [reference](reference.md)；安装与构建 → [development](development.md)。
+> **读我当**：要改 Host/Client 边界、排查“界面显示了但保存没生效”，或新增一个标签页/工具。
+> **别读我当**：只想安装和使用 → 根目录 `README.md`。
+> **依据**：`src/host/index.ts`、`src/host/routes.ts`、`src/client/index.tsx`、`src/shared/contracts.ts`（最后核对 2026-12-02）。
+
+## 两半一共享
+
+| 部分   | 入口                   | 职责                                                                          | 不能做什么              |
+| ------ | ---------------------- | ----------------------------------------------------------------------------- | ----------------------- |
+| Host   | `src/host/index.ts`    | 读写 mcp-manager、Skills 文件、变量元数据与凭据、策略；向 Agent 暴露 MCP 工具 | 不渲染界面              |
+| Client | `src/client/index.tsx` | 侧边栏入口、面板、标签页、表单、i18n、样式                                    | 不直接碰文件系统        |
+| Shared | `src/shared/`          | HTTP/工具契约、路由基名、变量名规则、MCP 配置类型                             | 不 import Node 或 React |
+
+构建产物是 `lib/index.js`（Host 半）和 `lib/client.js`（浏览器 bundle）。`package.json` 的 `dsh.client` 告诉 DSH 在 Web 端立即加载客户端半；Host 半由 Cordis 插件加载。
+
+## 数据流
+
+**人改配置**：浏览器面板 → `POST /dsh-tool-manage/...` → Host 路由 → `settings` / `mcpManager` / `credentials` / Skills 文件。路由层只做参数校验和错误转 JSON，真正的写入在 Host 服务里。
+
+**Agent 改配置**：Agent 调用插件注册的 MCP 工具（`mcp_manage`、`skill_manage` 等）→ 同一个 Host 进程里的工具实现 → 同一批服务。两条路径不各存一份配置。
+
+**读状态**：面板打开时并行拉 `skills`、`mcp/tools`、`variables`、`presets`、`policy`、`tools`；MCP 连接状态由 `mcp-manager` 提供，面板只展示，不另建状态库。
+
+## 内置 MCP 服务
+
+插件启动时在回环地址上起一个随机端口的 MCP server，并把它注册进 `mcp-manager`，名字是 `dsh-tool-manage`。这个服务暴露管理工具，让 Agent 能操作同一份数据。
+
+- 它由插件在运行时注册，所以面板里的配置、状态和工具列表是**只读**的；要隐藏它的工具，改注入策略，不要删服务。
+- 服务随插件生命周期启动/停止；端口不固定，不写进配置。
+- 插件卸载或启动失败时，面板会显示“不可用/未连接”，不会假装连上。
+
+## 可见性策略
+
+策略文件是 `policy.json`，当前 `version: 5`，包含：
+
+- `mcp`：每个 MCP 服务一条规则，`default` 加按 Agent 预设的 `presets` 覆盖；
+- `skillInjection`：每个 Skill 一条同样的规则，按 Skill 名索引；
+- `icons`：可选的单/双字符或 emoji 图标。
+
+v5 不再有“按预设的工具/Skill 掩码列表”；每个资源自己带注入规则。同名 Skill 按技能根目录的优先级只保留一个，后面的被遮蔽，面板会显示遮蔽来源。
+
+## 设计约束
+
+- **单一事实来源**：MCP 条目就是 `mcp-manager` 的配置；Skills 就是磁盘文件；变量元数据在 `$DSH_HOME/dsh-tool-manage/variables.json`，值在 Harness 凭据库。不要新增第二份配置。
+- **只读边界**：插件注册的 MCP 服务、运行时 Skill、只读技能根目录，面板只展示，不提供改/删。
+- **破坏性操作要确认**：删除 MCP 服务、删除 Skill、删除变量都要求显式确认（UI 二次确认，MCP 工具要求 `confirm: true`）。
+- **有界输入**：HTTP body 上限 4 MB；单个 Skill 文件/资源上限 1 MB；路径必须落在已注册的技能根目录内。
+
+## 扩展点
+
+- 新增一个管理动作：先在 `src/shared/contracts.ts` 加类型，再在 `src/host/agent-tools.ts` 注册工具，最后在 `src/client/` 加入口。
+- 新增界面文案：改 `src/client/locales.ts`，中文是默认语言，英文走同一套 key。
+- 新增标签页：在 `src/client/index.tsx` 的 tab 列表加一项，并在 `src/client/style.css` 检查窄屏布局。
+
+## 相关文档
+
+- [HTTP 路由、MCP 工具与存储](reference.md)
+- [本地开发与验证](development.md)
+- [发布流程](releasing.md)
+- [关键决策](decisions/registry.md)

@@ -2560,6 +2560,25 @@
   white-space: nowrap;
 }
 
+/* Phones: a long section stat must wrap under the title instead of squeezing
+   the title into one character per line. */
+@media (max-width: 720px) {
+  .tm-sectionHead {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 4px;
+  }
+
+  .tm-sectionTitle {
+    flex: 0 0 auto;
+  }
+
+  .tm-sectionStat {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+}
+
 .tm-modeRow {
   display: flex;
   flex-wrap: wrap;

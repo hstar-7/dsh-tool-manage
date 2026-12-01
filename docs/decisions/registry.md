@@ -1,0 +1,48 @@
+---
+kind: registry
+status: decided
+answers:
+  - 为什么是单包而不是 monorepo？
+  - 为什么中文 README 是默认？
+  - 为什么同时支持 npm 和 GitHub 安装？
+owner: hcstar
+last_check: 2026-12-02
+sources:
+  - package.json
+  - README.md
+  - docs/development.md
+  - docs/releasing.md
+---
+
+# 决策记录
+
+> **答**：已经定下、并且会影响后续维护方式的选择，以及当时的理由和代价。
+> **不答**：当前实现细节 → [architecture](../architecture.md)；安装步骤 → [reference](../reference.md)。
+> **读我当**：想改发布方式、目录结构、文档语言或安装路径，先看有没有旧决策。
+> **别读我当**：查一个函数/路由 → 看代码或 reference。
+> **依据**：`package.json`、`README.md`、`docs/development.md`、`docs/releasing.md`（最后核对 2026-12-02）。
+
+本表是决策摘要，不是不可变的历史档案。**不要改写旧行**；要推翻或修正，新增一行，写清 `supersedes`，并把旧行状态改成 `superseded by D-xxx`。
+
+| ID    | 日期       | 决策                                                                                               | 理由                                                                          | 代价/风险                                                                            | 状态    |
+| ----- | ---------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------- |
+| D-001 | 2026-12-02 | 单包（`src/host`、`src/client`、`src/shared`），不拆 `dsh-client`/`dsh-host`/`utils` monorepo      | 独立发布和日常维护成本最低；一个 npm 包、一个版本号；用户一次安装拿到完整面板 | 模块不能独立发版；Host/Client 只能靠 ESLint 边界和构建拆分，不能靠 package 边界      | decided |
+| D-002 | 2026-12-02 | 默认 `README.md` 用中文，英文放 `README.en.md`                                                     | 主要用户和演示环境是中文；中文放默认位置，英文仍可独立引用                    | 两份 README 要同步维护；英文开发者文档暂未单独成册                                   | decided |
+| D-003 | 2026-12-02 | 同时支持 npm 与 GitHub 直接安装；GitHub 安装依赖 `prepare` 构建，并要求 profile 显式 `allowBuilds` | npm 给最终用户预构建包；GitHub 给想跟源码/固定 commit 的用户                  | GitHub 安装会执行仓库构建脚本，有供应链风险；必须固定 commit，且 pnpm 默认要人工放行 | decided |
+| D-004 | 2026-12-02 | README 截图用 GitHub raw 绝对 URL，不把 `docs/assets/` 打进 npm 包                                 | npm 页面能显示截图，tarball 不因图片膨胀                                      | 依赖 GitHub raw 可用；截图更新要同步 URL/路径                                        | decided |
+| D-005 | 2026-12-02 | 文档分层：README 只讲安装/使用；`AGENTS.md` + `docs/` 放开发文档                                   | 普通用户不被架构/发布细节淹没；维护者有单一入口                               | 文档要持续维护；改文档要同步索引和文档树                                             | decided |
+| D-006 | 2026-12-02 | `engines.dsh` 定为 `^0.2.3-alpha.2`                                                                | 只在当前运行版本上验证过；用运行版本作下界，避免声称未验证的兼容性            | 0.2.3-alpha.2 之前的 0.2.x 会被拒绝；升级 DSH 后要重新验证并更新                     | decided |
+
+## 变更规则
+
+- 新增决策：加一行，写日期、选择、理由、代价/风险；能引用对话或 issue 就引用。
+- 推翻旧决策：新增一行，`supersedes: D-xxx`，旧行状态改 `superseded by D-xxx`；不要删旧行。
+- 只影响一次发布的临时选择（例如某个 tag 的补救）不写进本表；写进 `docs/_gaps.md` 或发布记录。
+- 本表超过 10KB 时，先合并重复项或把已失效的行移到历史区，不要直接删。
+
+## 相关文档
+
+- [架构](../architecture.md)
+- [参考](../reference.md)
+- [开发](../development.md)
+- [缺口与未决问题](../_gaps.md)

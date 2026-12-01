@@ -1,50 +1,60 @@
-# Releasing
+---
+kind: environment
+status: verified
+answers:
+  - 怎么发布新版本？
+  - 为什么用 OIDC 而不是 npm token？
+  - 第一次发布/重新发布怎么做？
+owner: hcstar
+last_check: 2026-12-02
+sources:
+  - .github/workflows/release.yml
+  - .github/workflows/ci.yml
+  - scripts/release-notes.mjs
+  - package.json
+---
 
-Releases are driven by annotated Git tags. Pushing a tag that matches
-`v<semver>` runs the **Release** workflow, which checks the tag against
-`package.json`, verifies the tree, publishes to npm with **OIDC trusted
-publishing**, and creates the GitHub Release.
+# 发布
 
-No long-lived npm token is stored in the repository. The workflow requests a
-short-lived OIDC token (`id-token: write`) that npm exchanges for a publish
-credential bound to this repository and `release.yml`.
+> **答**：打一个 annotated `vX.Y.Z` tag，Release 工作流校验版本、跑 `pnpm verify`、用 OIDC 发 npm、建 GitHub Release。
+> **不答**：日常构建/测试 → [development](development.md)；包内字段 → [reference](reference.md)。
+> **读我当**：要发版、第一次发布、或 Release 失败要判断能不能重跑。
+> **别读我当**：只是安装 → 根目录 `README.md`。
+> **依据**：`.github/workflows/release.yml`、`.github/workflows/ci.yml`、`scripts/release-notes.mjs`、`package.json`（最后核对 2026-12-02）。
 
-## Versioning rules
+发布完全由 annotated Git tag 驱动。推一个匹配 `v<semver>` 的 tag 会触发 **Release** 工作流：校验 tag 与 `package.json` 版本一致、跑 `pnpm verify`、用 **OIDC trusted publishing** 发 npm、再用 CHANGELOG 建 GitHub Release。
 
-- The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
-  `MAJOR.MINOR.PATCH`.
-- Tags are annotated and always named `vX.Y.Z` (for example `v0.1.0`). No
-  `release-` prefix, no bare version, no spaces.
-- A tag must point at a commit on `main` and must match `package.json`
-  `version`. The workflow fails on a mismatch before publishing anything.
-- Never move, delete, or reuse a published tag. Ship a new patch release
-  instead.
-- Prereleases use `vX.Y.Z-rc.N` (or `-beta.N`). They are published to npm
-  under the `next` dist-tag and marked as a prerelease on GitHub; stable tags
-  publish under `latest`.
+仓库里不存长期 npm token。工作流申请短期 OIDC token（`id-token: write`），npm 用它换一个只绑定本仓库和 `release.yml` 的发布凭据。
 
-| Tag           | npm dist-tag | GitHub Release |
+## 版本规则
+
+- 遵循 [Semantic Versioning](https://semver.org/spec/v2.0.0.html)：`MAJOR.MINOR.PATCH`。
+- tag 必须是 annotated，命名 `vX.Y.Z`（例如 `v0.1.0`）；不要 `release-` 前缀、不要裸版本号、不要空格。
+- tag 必须指向 `main` 上的提交，且与 `package.json` 的 `version` 完全一致；不一致时工作流在发布前失败。
+- 已发布的 tag 不要移动、删除或复用；需要修复就发新的 patch。
+- 预发布用 `vX.Y.Z-rc.N`（或 `-beta.N`），npm 发到 `next`，GitHub 标记 prerelease；稳定 tag 发到 `latest`。
+
+| tag           | npm dist-tag | GitHub Release |
 | ------------- | ------------ | -------------- |
-| `v0.1.0`      | `latest`     | normal         |
+| `v0.1.0`      | `latest`     | 普通           |
 | `v0.2.0-rc.1` | `next`       | prerelease     |
-| `v1.0.0`      | `latest`     | normal         |
+| `v1.0.0`      | `latest`     | 普通           |
 
-## One-time bootstrap (required before the first OIDC release)
+## 首次发布（bootstrap）
 
-npm does not allow the **first** publish of a package to use OIDC: the
-package must already exist before a trusted publisher can be configured
-([npm/cli#8544](https://github.com/npm/cli/issues/8544)). Bootstrap it once
-with interactive 2FA, then remove the bootstrap tag.
+npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能配置 trusted publisher（[npm/cli#8544](https://github.com/npm/cli/issues/8544)）。所以新包要先用交互式 2FA 发一个 `0.0.0`，再配置信任。
 
-1. Log in with an account that can publish the `@hcstar` scope. This stores a
-   short-lived session, not a long-lived automation token:
+**当前包已完成这一步**：`@hcstar/dsh-tool-manage` 已有 `0.0.0`（`bootstrap` tag）和 `0.1.0`（`latest`、provenance、GitHub Release）。下面保留给未来新包或重建场景。
+
+1. 用能发布 `@hcstar` scope 的账号登录（保存短期 session，不是长期 automation token）：
 
    ```bash
-   npm login --registry https://registry.npmjs.org/
+   export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+   npm login --auth-type=web
+   npm whoami
    ```
 
-2. Publish a `0.0.0` stub under the non-default `bootstrap` tag, then restore
-   the real version:
+2. 发 `0.0.0` 到非默认的 `bootstrap` tag，然后恢复真实版本：
 
    ```bash
    npm version 0.0.0 --no-git-tag-version
@@ -53,10 +63,10 @@ with interactive 2FA, then remove the bootstrap tag.
    npm logout
    ```
 
-3. Create the trusted relationship for this repository and workflow:
+3. 配置 trusted publisher。CLI（需要 npm ≥11.5.1，且账号支持）：
 
    ```bash
-   npm login --registry https://registry.npmjs.org/
+   npm login --auth-type=web
    npm trust github @hcstar/dsh-tool-manage \
      --file release.yml \
      --repo hstar-7/dsh-tool-manage \
@@ -64,81 +74,59 @@ with interactive 2FA, then remove the bootstrap tag.
    npm logout
    ```
 
-   `--allow-publish` is required. Without it, the trust only allows
-   `npm stage publish`, and the Release workflow fails with a permissions
-   error. The equivalent web UI is npmjs.com → package → **Settings** →
-   **Trusted publishing** → GitHub Actions, with user `hstar-7`, repository
-   `dsh-tool-manage`, workflow `release.yml`, and **Allow npm publish**
-   checked.
+   `--allow-publish` 必须加；不加只允许 `npm stage publish`，Release 会报权限错误。等价的网页配置：npmjs.com → 包 → **Settings** → **Trusted publishing** → GitHub Actions，user `hstar-7`、repository `dsh-tool-manage`、workflow `release.yml`、勾选 **Allow npm publish**。
 
-4. The new trust must complete a real OIDC publish within **2 days** or it
-   expires. Continue with the release flow below promptly; the `v0.1.0` tag
-   below is that first publish.
+4. 新信任关系必须在 **2 天**内完成一次真实 OIDC 发布，否则过期；配好后尽快走下面的发布流程。
 
-5. Optional hardening after the first OIDC publish succeeds: npmjs.com →
-   package → **Settings** → **Publishing access** → require 2FA and disallow
-   tokens. Remove any unused tokens. `npm dist-tag rm @hcstar/dsh-tool-manage
-bootstrap` also removes the bootstrap tag (this needs the dist-tag
-   permission or an interactive login).
+5. 可选加固：npmjs.com → 包 → **Settings** → **Publishing access** → 要求 2FA 并禁止 token；删除不用的 token。`bootstrap` dist-tag 目前仍在，有 dist-tag 权限时可删：
 
-The workflow's publish step also skips a version that is already on npm, so a
-re-run of a tag or the bootstrap stub never fails the release.
+   ```bash
+   npm dist-tag rm @hcstar/dsh-tool-manage bootstrap
+   ```
 
-## Release flow
+## 发布流程
 
-1. In `CHANGELOG.md`, move the items under `## [Unreleased]` into a new
-   `## [X.Y.Z] - YYYY-MM-DD` section.
-2. Bump `version` in `package.json` to the same `X.Y.Z`.
-3. Run `pnpm verify` locally. Optionally run `pnpm pack` and smoke-install the
-   tarball into a throwaway DSH profile.
-4. Commit the release preparation:
+1. 在 `CHANGELOG.md` 把 `## [Unreleased]` 的内容移到新的 `## [X.Y.Z] - YYYY-MM-DD`。
+2. 把 `package.json` 的 `version` 改成同一个 `X.Y.Z`。
+3. 本地跑 `pnpm verify`；可选 `pnpm pack`，把 tarball 装进一个临时 DSH profile 做冒烟。
+4. 提交发布准备：
 
    ```bash
    git add CHANGELOG.md package.json
    git commit -m "chore(release): vX.Y.Z"
    ```
 
-5. Create the annotated tag and push it with the commit:
+5. 建 annotated tag 并连同提交推送：
 
    ```bash
    git tag -a vX.Y.Z -m "vX.Y.Z"
    git push origin main --follow-tags
    ```
 
-6. The **Release** workflow now:
-   - checks that the tag version equals `package.json` `version`;
-   - runs lint, formatting, typecheck, build, and the test suite;
-   - extracts the matching `CHANGELOG.md` section;
-   - publishes with `npm publish --access public --tag <latest|next>` using
-     OIDC, skipping the publish when that version already exists;
-   - creates the GitHub Release with that section as its body.
+6. **Release** 工作流会：
+   - 校验 tag 版本等于 `package.json` 的 `version`；
+   - 跑 `pnpm verify`（build、typecheck、test、docs check）；
+   - 从 `CHANGELOG.md` 抽对应段落；
+   - `npm publish --access public --tag <latest|next>`，用 OIDC；该版本已存在则跳过发布；
+   - 用该段落建 GitHub Release。
+7. 检查 npm 页面和 GitHub Release。发布后工作流失败也不要复用 tag；发新的 patch 向前修。
 
-7. Check the npm package page and the GitHub Release. If the workflow fails
-   after publishing, do not reuse the tag: fix forward with a new patch
-   version.
+## 要求
 
-## Requirements
+- npm CLI ≥11.5.1、Node ≥22.14 才支持 OIDC；工作流用 Node 24，自带 npm 满足。
+- GitHub-hosted runner（trusted publishing 尚不支持 self-hosted runner）。
+- 公开仓库才有自动 provenance；本仓库是 public。
 
-- npm CLI 11.5.1 or later and Node 22.14.0 or later for OIDC. The workflow
-  uses Node 24, whose bundled npm satisfies this.
-- GitHub-hosted runners (trusted publishing does not support self-hosted
-  runners yet).
-- A public repository for automatic provenance attestations. This repository
-  is public.
+## Registry 说明
 
-## Registry note
-
-The repository pins `registry=https://registry.npmmirror.com/` in `.npmrc`
-for faster installs in mainland China, while `@hcstar/*` stays on npmjs:
+仓库 `.npmrc` 为大陆安装速度固定了镜像，但 `@hcstar/*` 仍走 npmjs：
 
 ```ini
 registry=https://registry.npmmirror.com/
 @hcstar:registry=https://registry.npmjs.org/
 ```
 
-Both GitHub workflows set `NPM_CONFIG_REGISTRY=https://registry.npmjs.org/`,
-so CI ignores the mirror. Because the default registry is the mirror, point
-npm auth/publish/trust commands at npmjs explicitly:
+CI 和 Release 都设置 `NPM_CONFIG_REGISTRY=https://registry.npmjs.org/`，忽略镜像。因为默认 registry 是镜像，本地 npm 登录/发布/trust 要显式指向 npmjs：
 
 ```bash
 export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
@@ -148,10 +136,9 @@ npm publish --access public --tag <tag>
 npm trust github ...
 ```
 
-## Manual fallback
+## 手动兜底
 
-If Actions is unavailable, publish from a clean checkout of the tagged commit
-with an interactive login instead of OIDC:
+Actions 不可用时，在 tag 对应的干净 checkout 里用交互登录发布：
 
 ```bash
 npm login --registry https://registry.npmjs.org/
@@ -161,8 +148,14 @@ npm publish --access public --tag latest
 npm logout
 ```
 
-GitHub Release notes can be generated from the changelog with:
+GitHub Release notes 可以由 CHANGELOG 生成：
 
 ```bash
 node scripts/release-notes.mjs vX.Y.Z
 ```
+
+## 相关文档
+
+- [开发与验证](development.md)
+- [参考](reference.md)
+- [决策记录](decisions/registry.md)

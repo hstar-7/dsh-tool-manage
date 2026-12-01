@@ -1,0 +1,147 @@
+---
+kind: environment
+status: verified
+answers:
+  - 本地怎么构建和测试？
+  - 怎么在 lab 环境验证界面？
+  - 从 GitHub 安装为什么需要 allowBuilds？
+owner: hcstar
+last_check: 2026-12-02
+sources:
+  - package.json
+  - scripts/check-client-bundle.mjs
+  - scripts/check-docs.sh
+  - .github/workflows/ci.yml
+---
+
+# 开发与验证
+
+> **答**：本机怎么装依赖、构建、跑测试、在 `/root/.dsh-lab` 看界面，以及 GitHub 安装的构建授权。
+> **不答**：发版流程 → [releasing](releasing.md)；架构 → [architecture](architecture.md)。
+> **读我当**：第一次改这个仓库，或 UI 改完要确认真的生效。
+> **别读我当**：只是安装给最终用户 → 根目录 `README.md`。
+> **依据**：`package.json`、`scripts/check-client-bundle.mjs`、`scripts/check-docs.sh`、`.github/workflows/ci.yml`（最后核对 2026-12-02）。
+
+## 环境
+
+| 工具 | 版本                                   |
+| ---- | -------------------------------------- |
+| Node | `>=24.9.0`（本机 26.x，CI 24.x）       |
+| pnpm | `12.18.0`（`packageManager` 固定）     |
+| DSH  | `0.2.3-alpha.2`，兼容 `^0.2.3-alpha.2` |
+| 仓库 | `/code/dsh-plugins/dsh-tool-manage`    |
+
+依赖：`pnpm install`。仓库根目录的 `pnpm-workspace.yaml` 只为 pnpm 12 的 `allowBuilds` 放行 `esbuild`，不代表这是 monorepo。
+
+## 常用命令
+
+```bash
+pnpm build        # tsup → lib/index.js + lib/client.js
+pnpm typecheck    # tsc --noEmit
+pnpm test         # build + node:test + client bundle contract
+pnpm verify       # build + typecheck + test + docs:check
+pnpm lint         # eslint src test build scripts
+pnpm format:check # prettier --check .
+pnpm docs:check   # bash scripts/check-docs.sh
+```
+
+`lib/` 是生成物，不提交。`pnpm test` 会先构建；`pnpm verify` 是提交前和 CI 的完整门禁。
+
+## 代码结构
+
+| 路径          | 内容                                                   |
+| ------------- | ------------------------------------------------------ |
+| `src/host/`   | Cordis 插件、HTTP 路由、MCP 服务、Skills/变量/策略实现 |
+| `src/client/` | 侧边栏面板、标签页、表单、i18n、CSS                    |
+| `src/shared/` | HTTP/工具契约、路由基名、变量名规则、MCP 类型          |
+| `build/`      | 从 dsh-workspace 复制并固定版本的 tsup 构建预设        |
+| `scripts/`    | 客户端 bundle 契约检查、release notes、文档检查        |
+| `test/`       | `node:test` 单元/集成测试（42 个）                     |
+
+Host 与 Client 的边界由 ESLint 的 `no-restricted-imports` 强制：`shared` 不能 import Node/React/Host/Client，`client` 不能 import Node/Host，`host` 不能 import React/Client。改代码前先看 [architecture](architecture.md)。
+
+## 在 lab 验证
+
+生产 Web 是 3080，lab 是 3081。**不要在验证时改生产 profile**；lab 的 home 是 `/root/.dsh-lab`，profile 是 `lab`。
+
+1. 构建并安装到 lab：
+
+   ```bash
+   cd /code/dsh-plugins/dsh-tool-manage
+   pnpm build
+   DSH_HOME=/root/.dsh-lab dsh plugin --profile lab add "file:$PWD"
+   ```
+
+   如果 lab 里已有旧的 `temp-dev` 链接，这一步会把它替换成当前仓库；这是 lab 自己的依赖，不影响生产。
+
+2. 重启并确认：
+
+   ```bash
+   supervisorctl status | grep DSH-Lab
+   supervisorctl restart 'DSH-Lab:*'
+   ```
+
+   如果 `supervisorctl` 不管理 lab，确认 `/root/.dsh-lab/run/web.pid` 的进程被替换，并等待 3081 能打开。
+
+3. 打开 `http://127.0.0.1:3081/`，在左侧栏点 **工具管理**。需要远程访问时带 token：
+
+   ```bash
+   TOKEN=$(python3 -c "import json;print(json.load(open('/root/.dsh-lab/run/web.json'))['token'])")
+   echo "http://127.0.0.1:3081/#token=$TOKEN"
+   ```
+
+4. 至少验证：面板能打开、四个标签页能切换、改一个表单能保存、窄屏（≤720px）布局不挤压标题、浏览器 console 无报错。
+
+如果 lab 安装的是 `file:` 旧目录而不是当前仓库，`pnpm build` 不会自动同步；先按上面的 `add "file:$PWD"` 重新指向，或把 `lib/` 复制到旧目录后再重启。不要在生产 profile 上验证。
+
+## 从 GitHub 安装的构建授权
+
+GitHub 安装走 pnpm 的源码依赖，会执行本仓库的 `prepare`（`tsup`）。pnpm 默认阻止依赖的构建脚本，所以第一次安装会失败，并提示类似：
+
+```text
+Ignored build scripts: @hcstar/dsh-tool-manage.
+Run "pnpm approve-builds" to pick which dependencies should be allowed to run scripts.
+```
+
+在该 DSH profile 的 `pnpm-workspace.yaml` 里显式放行（路径通常是 `$DSH_HOME/profiles/web/pnpm-workspace.yaml`）：
+
+```yaml
+allowBuilds:
+  '@hcstar/dsh-tool-manage': true
+```
+
+然后重试 `dsh plugin --profile web add "github:hstar-7/dsh-tool-manage#<commit>"`。只对信任的 commit 放行；生产安装请固定 commit，不要用浮动分支。
+
+`prepare` 让 GitHub 安装拿到可运行的 `lib/`；npm 安装不跑它，因为包内已经带 `lib/`。
+
+## 文档
+
+文档分层：
+
+- 根目录 `README.md`：用户安装与使用（中文默认）；`README.en.md`：英文版。
+- `AGENTS.md`：AI/维护者的入口和问题索引。
+- `docs/`：架构、参考、开发、发布、决策、缺口。
+
+改完文档跑：
+
+```bash
+bash scripts/check-docs.sh
+```
+
+检查会验证 frontmatter、单篇 10KB 预算、总篇数、相对链接、索引表和文档树。新增/改名/删文档时，**同一次提交**更新 `AGENTS.md` 的问题索引和文档树。
+
+## 提交前
+
+```bash
+pnpm verify
+pnpm lint
+pnpm format:check
+git status --short
+```
+
+## 相关文档
+
+- [发布流程](releasing.md)
+- [架构](architecture.md)
+- [参考](reference.md)
+- [决策记录](decisions/registry.md)

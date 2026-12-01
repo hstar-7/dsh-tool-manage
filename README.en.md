@@ -1,0 +1,158 @@
+# @hcstar/dsh-tool-manage
+
+**English** | [简体中文](README.md)
+
+[![CI](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml/badge.svg)](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@hcstar/dsh-tool-manage.svg)](https://www.npmjs.com/package/@hcstar/dsh-tool-manage)
+[![license](https://img.shields.io/npm/l/@hcstar/dsh-tool-manage.svg)](LICENSE)
+
+One sidebar entry for everything a DSH profile hands to the model: **MCP servers, Agent Skills, named variables, per-resource injection, and the rest of the tool registry** — without editing config files or memorising CLI commands.
+
+This plugin is a management surface, not a marketplace. There is no catalog, no install button, and no second copy of your configuration: MCP entries are the same `mcp-manager` config the settings page writes, Skills are the files on disk, and variable values stay in the Harness credential store.
+
+![Tool manager](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/mcp-servers.png)
+
+## Why use it
+
+- **One panel instead of scattered config**: MCP servers, Skills, variables, injection policy, and a tool registry overview live in one sidebar, split into tabs.
+- **Forms, not hand-written JSON**: create/edit MCP servers, test connections, restart, enable/disable, and set icons from the panel.
+- **Skills are files**: browse, edit, create, and delete them in place; changes are synced to disk, with no second skill library.
+- **Variables are separate from secrets**: the plugin owns metadata, labels, descriptions, and permissions; values stay in the Harness credential store, with separate human/model read/write/delete rights.
+- **The Agent can operate too**: a built-in MCP server exposes the same management actions to the Agent.
+- **Works on narrow screens**: below 720px the panel becomes a single column with a capped list, naturally scrolling detail, and a save bar in normal flow.
+
+## Features
+
+### MCP servers
+
+- Lists servers from `mcp-manager` plus plugin-provided servers, with live status, tool count, and source.
+- Form editing for stdio / streamable-http entries; test, restart, enable/disable, and set a one/two-character or emoji icon.
+- Per-server Agent-preset injection. The built-in `dsh-tool-manage` server is read-only here, so it cannot be deleted by accident.
+- Destructive actions ask for confirmation.
+
+![MCP servers](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/mcp-servers.png)
+
+### Skills
+
+- Scans built-in and custom roots, grouped by source; supports directory bundles (`<dir>/SKILL.md`) and flat `.md` files.
+- Form editing for `name` / `description` / `whenToUse` / model invocation / user invocation, or raw-file editing.
+- Create, delete, and read resource files; read-only roots and runtime Skills are display-only.
+- A duplicate Skill name keeps only the highest-priority copy, and the panel shows which source was shadowed.
+
+![Skills](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/skills.png)
+
+### Variables
+
+- Names are POSIX identifiers; MCP forms reference them as `{{name}}`, resolved by the MCP client at connect time.
+- Metadata (label, description, permissions) lives in the plugin state directory; values live in the Harness credential store and are masked in the panel.
+- Human and model read/write/delete permissions are separate; deleting a variable also removes its credential.
+
+![Variables](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/variables.png)
+
+### Other tools
+
+- Read-only view of non-MCP tools registered by the Host: core, plugin, and preset tools.
+- Grouped by source/preset; expand a row to inspect its full parameter schema. These tools are owned by the Host or a plugin and cannot be changed or disabled here.
+
+![Other tools](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/other-tools.png)
+
+### Mobile
+
+Below 720px the panel switches to one column: the list is capped, detail scrolls naturally, save/delete actions return to document flow, and dialogs become bottom sheets. These are real 390px-wide captures:
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/mobile-mcp.png" width="320" alt="MCP servers on a phone">
+  <img src="https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/mobile-skills.png" width="320" alt="Skills editor on a phone">
+</p>
+
+## Install
+
+Requirements: DSH `0.2.3-alpha.2` or a later `0.2.x`; building from source needs Node `>=24.9`. Restart the Host after installing; **Tool manager** appears in the left sidebar.
+
+### From npm (recommended)
+
+```bash
+dsh plugin --profile web add @hcstar/dsh-tool-manage
+dsh restart
+```
+
+The npm package ships a prebuilt `lib/`, so no install-time build script runs.
+
+### From GitHub
+
+Use this to follow source or pin a commit:
+
+```bash
+dsh plugin --profile web add "github:hstar-7/dsh-tool-manage#<commit>"
+```
+
+The first install is blocked by pnpm's build-script policy because the GitHub install runs `prepare` (`tsup`) locally. Allow it in that profile's `pnpm-workspace.yaml`:
+
+```yaml
+allowBuilds:
+  '@hcstar/dsh-tool-manage': true
+```
+
+Retry the command and run `dsh restart`. **Pin a commit; do not use a floating branch.** `prepare` executes build scripts from the repository, so only allow commits you trust. See [Development](docs/development.md) for details.
+
+### Local tarball
+
+```bash
+pnpm pack
+dsh plugin --profile web add ./hcstar-dsh-tool-manage-0.1.0.tgz
+dsh restart
+```
+
+### From a source checkout
+
+```bash
+pnpm install
+pnpm build
+dsh plugin --profile web add file:/path/to/dsh-tool-manage
+dsh restart
+```
+
+A `file:` dependency is not guaranteed to run `prepare`, so build first. See [Development](docs/development.md) for the local loop.
+
+## First run
+
+1. Open **Tool manager** in the left sidebar. The four tabs are MCP servers, Skills, Variables, and Other.
+2. In **MCP servers**, click **New server**, fill in the command or URL, and use **Test** before saving.
+3. In **Skills**, pick a skill, edit its description or body, then click **Save changes**. Read-only skills are marked.
+4. In **Variables**, create a variable and set human/model read/write/delete permissions; reference it as `{{name}}` in an MCP form.
+5. In **Other**, search or expand a tool to inspect its parameter schema. This tab is read-only.
+
+## Where data lives
+
+| Data              | Location                                                                   |
+| ----------------- | -------------------------------------------------------------------------- |
+| MCP servers       | The profile's `mcp-manager` config (the same one the settings page writes) |
+| Skills            | `$DSH_HOME/skills`, `$DSH_AGENTS_HOME/skills`, and custom roots            |
+| Variable metadata | `$DSH_HOME/dsh-tool-manage/variables.json`                                 |
+| Variable values   | `$DSH_HOME/.credentials.yaml` (Harness credential store)                   |
+| Injection policy  | `$DSH_HOME/dsh-tool-manage/policy.json`                                    |
+
+For the full route list, Agent-side MCP tools, and policy shape, see [Reference](docs/reference.md).
+
+## Safety boundaries
+
+- No second copy of the MCP config: the panel writes the `mcp-manager` entries.
+- Plugin-provided MCP servers, runtime Skills, and read-only skill roots cannot be changed or deleted here.
+- Deleting an MCP server, Skill, or variable asks for confirmation; variable values are returned only when read permission allows it.
+- HTTP bodies are capped at 4 MB, skill files/resources at 1 MB, and paths must stay inside a registered skill root.
+
+## Development and docs
+
+- [AGENTS.md](AGENTS.md): maintainer/AI entry, problem index, and documentation rules.
+- [Architecture](docs/architecture.md): Host/Client split, data flow, built-in MCP server, visibility policy.
+- [Reference](docs/reference.md): routes, Agent MCP tools, storage, install modes.
+- [Development](docs/development.md): build, test, lab environment, GitHub build authorization.
+- [Releasing](docs/releasing.md): version rules, OIDC trusted publishing, bootstrap.
+- [Decisions](docs/decisions/registry.md): why a single package, Chinese-first README, and two install paths.
+- [Gaps](docs/_gaps.md): what is not verified yet.
+
+The developer docs are currently in Chinese; this README covers English usage.
+
+## License
+
+[MIT](LICENSE)
