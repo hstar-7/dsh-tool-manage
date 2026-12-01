@@ -242,11 +242,20 @@ See [CHANGELOG.md](./CHANGELOG.md) for the release history. The project follows
 
 ## Release
 
-1. Add the change under `## [Unreleased]` in `CHANGELOG.md` and pick the next SemVer version.
-2. Bump `version` in `package.json`, move the changelog entry under the new version, and run
-   `pnpm verify`.
-3. Run `pnpm pack` and smoke-install the tarball, or publish with `pnpm publish` (the scoped
-   package is already marked `publishConfig.access: public`).
+Releases are tag-driven: pushing an annotated `vX.Y.Z` tag runs the **Release** workflow, which
+verifies the tree, publishes to npm, and creates the GitHub Release.
+
+1. Move the `## [Unreleased]` entries in `CHANGELOG.md` under `## [X.Y.Z] - YYYY-MM-DD`.
+2. Bump `version` in `package.json` and run `pnpm verify`.
+3. Commit, then tag and push:
+
+   ```bash
+   git tag -a vX.Y.Z -m "vX.Y.Z"
+   git push origin main --follow-tags
+   ```
+
+See [docs/releasing.md](./docs/releasing.md) for the tag rules, the `NPM_TOKEN` secret, and the
+prerelease (`next`) flow.
 
 ## Visibility policy
 

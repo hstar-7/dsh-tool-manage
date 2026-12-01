@@ -217,10 +217,20 @@ pnpm verify      # build + typecheck + test
 
 ## 发布
 
-1. 在 `CHANGELOG.md` 的 `## [Unreleased]` 下记录变更，并确定下一个 SemVer 版本。
-2. 更新 `package.json` 的 `version`，把更新日志条目移到新版本下，然后运行 `pnpm verify`。
-3. 运行 `pnpm pack` 并对 tarball 做一次安装冒烟测试，或执行 `pnpm publish` 发布（这个 scope
-   包已标记 `publishConfig.access: public`）。
+发布由 tag 驱动：推送带注释的 `vX.Y.Z` tag 会触发 **Release** 工作流，校验代码、发布到 npm，
+并创建 GitHub Release。
+
+1. 把 `CHANGELOG.md` 中 `## [Unreleased]` 的内容移到 `## [X.Y.Z] - YYYY-MM-DD` 下。
+2. 更新 `package.json` 的 `version`，然后运行 `pnpm verify`。
+3. 提交后创建 tag 并推送：
+
+   ```bash
+   git tag -a vX.Y.Z -m "vX.Y.Z"
+   git push origin main --follow-tags
+   ```
+
+tag 命名规则、`NPM_TOKEN` secret 和预发布（`next`）流程见
+[docs/releasing.md](./docs/releasing.md)。
 
 ## 可见性策略
 
