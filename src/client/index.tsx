@@ -1,0 +1,129 @@
+/**
+ * dsh-tool-manage — browser half.
+ *
+ * One sidebar entry and one global main panel. The panel is a management surface, not a
+ * marketplace: MCP servers are edited as forms against the Host's `mcp-manager` config, and
+ * Agent Skills are read and written as files in the global skill roots. Everything the panel
+ * shows comes from the Host — the config mirror, the MCP status stream, and two read/write
+ * routes — so a browser never guesses at disk or connection state.
+ */
+import './style.css'
+
+import React from 'react'
+
+import { PANEL_ID } from '../shared/identity.js'
+import type { ClientContext, ConfigFormHandle, McpManagerRemote } from './context.js'
+import { en, zh } from './locales.js'
+import { SlidersIcon } from './ui/icons.js'
+import { ToolManagerPage } from './ui/Page.js'
+import type { ToolManagerPageProps } from './ui/Page.js'
+
+/** Dictionary namespace owned by this plugin. */
+const NS = 'toolManager'
+/** Loader row id whose `servers` map the MCP tab edits. */
+const MCP_ENTRY = 'mcp-manager'
+
+/**
+ * Keep one broken tab from taking the whole panel down. The panel is the only
+ * place these tools can be repaired, so a render error has to stay readable
+ * instead of leaving an empty column.
+ */
+class PanelBoundary extends React.Component<{ children: React.ReactNode }, { stack: string | null }> {
+  override state: { stack: string | null } = { stack: null }
+
+  static getDerivedStateFromError(error: unknown): { stack: string } {
+    const stack = error instanceof Error ? (error.stack ?? error.message) : String(error)
+    return { stack }
+  }
+
+  override render(): React.ReactNode {
+    if (this.state.stack !== null) return <pre className="tm-crash">{this.state.stack}</pre>
+    return this.props.children
+  }
+}
+
+/** The registered component: the panel behind a failure boundary. */
+function GuardedPage(props: ToolManagerPageProps): React.JSX.Element {
+  return (
+    <PanelBoundary>
+      <ToolManagerPage {...props} />
+    </PanelBoundary>
+  )
+}
+
+/**
+ * Services this client depends on. `configForms` is what makes the MCP tab possible at all: it is
+ * the same shared write queue the settings page uses, so a save here goes through the Host's
+ * revision check and schema resolution instead of writing a config file behind its back.
+ * `remote.mcpManager` is the status/probe/restart face; declaring it makes the browser wait for
+ * the mounted namespace instead of caching an undefined one on first mount.
+ */
+export const inject = ['slots', 'locale', 'configForms', 'layout', 'remote', 'remote.mcpManager']
+
+/**
+ * Contribute the sidebar entry and the management panel while the Host provides the services
+ * above.
+ * @param ctx - the browser plugin context.
+ */
+export function apply(ctx: ClientContext): void {
+  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-tool-manage: dictionary')
+  const t = ctx.locale.bind(NS)
+  // Nudge the settings mirror once so the MCP tab does not open on an empty snapshot when this
+  // page is the first consumer after a reload.
+  try {
+    void ctx.configForms
+      ?.describe()
+      .ensure()
+      .catch(() => {})
+  } catch {
+    // The service is absent in a Host without settings; the tab renders its own explanation.
+  }
+
+  ctx.slots.inject('main', function* () {
+    yield ctx.slots.register(
+      {
+        name: 'main',
+        key: PANEL_ID,
+        locale: NS,
+        inject: () => {
+          // A form handle is resolved once per panel mount. Absence is a real state (an old page
+          // whose settings mirror has not synced), so the tab renders its own explanation rather
+          // than retrying writes that cannot land.
+          let form: ConfigFormHandle | undefined
+          try {
+            form = ctx.configForms?.get(MCP_ENTRY)
+          } catch {
+            form = undefined
+          }
+          let remote: McpManagerRemote | undefined
+          try {
+            remote = ctx.remote?.mcpManager
+          } catch {
+            remote = undefined
+          }
+          const onClose = (): void => {
+            try {
+              ctx.layout?.selectPanel(null)
+            } catch {
+              // A Host without the layout service: the sidebar remains the way out.
+            }
+          }
+          return { t, configForms: form, remote, onClose }
+        },
+      },
+      GuardedPage,
+    )
+    yield ctx.slots.inject('sidebar.panellist', () =>
+      ctx.slots.register(
+        {
+          name: 'sidebar.panellist',
+          id: PANEL_ID,
+          order: 5,
+          label: () => t('panel'),
+          locale: NS,
+        },
+        SlidersIcon,
+      ),
+    )
+  })
+}

@@ -1,0 +1,4 @@
+# pnpm 12 stores build-script permissions here even for a single package.
+# This is not a monorepo workspace: the plugin is this one package at the root.
+allowBuilds:
+  esbuild: true

@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-tool-manage
+      name: '@hcstar/dsh-tool-manage'

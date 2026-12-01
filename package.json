@@ -1,0 +1,70 @@
+{
+  "name": "@hcstar/dsh-tool-manage",
+  "version": "0.1.0",
+  "description": "One left-panel surface for DeepSeek Harness tooling: form-based MCP servers, on-disk Agent Skills, named variables, MCP/skill injection, and the rest of the tool registry.",
+  "type": "module",
+  "packageManager": "pnpm@12.18.0",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/**",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "tsup >/dev/null && node --test test/*.test.ts && node scripts/check-client-bundle.mjs .",
+    "clean": "node -e \"require('node:fs').rmSync('lib',{recursive:true,force:true})\"",
+    "verify": "pnpm build && pnpm typecheck && pnpm test",
+    "prepack": "tsup",
+    "lint": "eslint src test build scripts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^18.3.0",
+    "eslint": "^9.0.0",
+    "globals": "^17.14.0",
+    "prettier": "^3.6.0",
+    "react": "^18.3.1",
+    "tsup": "^9.0.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.0.0"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "mcp",
+    "skills",
+    "tooling"
+  ],
+  "engines": {
+    "node": ">=24.9.0"
+  }
+}
