@@ -3,6 +3,7 @@
 **English** | [简体中文](./README.zh-CN.md)
 
 [![CI](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml/badge.svg)](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@hcstar/dsh-tool-manage.svg)](https://www.npmjs.com/package/@hcstar/dsh-tool-manage)
 
 One left-sidebar entry — **Tool manager** — that opens a single panel for everything a Harness
 profile can hand to the model: MCP servers, Agent Skills, named variables, per-resource injection,
@@ -192,7 +193,7 @@ dsh plugin --profile web add link:/path/to/dsh-tool-manage
 dsh plugin --profile web add /path/to/hcstar-dsh-tool-manage-0.1.0.tgz
 dsh restart
 
-# from a registry, once published
+# from npm
 dsh plugin --profile web add @hcstar/dsh-tool-manage
 ```
 

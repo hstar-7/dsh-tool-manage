@@ -3,6 +3,7 @@
 [English](./README.md) | **简体中文**
 
 [![CI](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml/badge.svg)](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@hcstar/dsh-tool-manage.svg)](https://www.npmjs.com/package/@hcstar/dsh-tool-manage)
 
 左侧栏中的一个入口——**工具管理**——打开一个面板，集中管理 Harness profile 能交给模型的一切：
 MCP 服务、Agent Skills、命名变量、按资源注入，以及工具注册表的其余部分。
@@ -170,7 +171,7 @@ dsh plugin --profile web add link:/path/to/dsh-tool-manage
 dsh plugin --profile web add /path/to/hcstar-dsh-tool-manage-0.1.0.tgz
 dsh restart
 
-# 发布到 registry 之后
+# 从 npm 安装
 dsh plugin --profile web add @hcstar/dsh-tool-manage
 ```
 
