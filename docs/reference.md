@@ -34,14 +34,14 @@ sources:
 | Node     | `>=24.9.0`                                                                |
 | 导出     | `.` → `lib/index.js`；`./client` → `lib/client.js`；`./icon` → `icon.svg` |
 
-| 安装方式     | 命令                                                                              | 构建行为                                                      |
-| ------------ | --------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| npm（推荐）  | `dsh plugin --profile web add @hcstar/dsh-tool-manage`                            | 用包内预构建的 `lib/`，不跑构建脚本                           |
-| GitHub       | `dsh plugin --profile web add "github:hstar-7/dsh-tool-manage#<commit>"`          | 使用仓库内已提交的 `lib/`，不跑构建脚本，不需要 `allowBuilds` |
-| 本地 tarball | `pnpm pack`，再 `dsh plugin --profile web add ./hcstar-dsh-tool-manage-0.1.0.tgz` | 用 tarball 内的 `lib/`                                        |
-| 源码目录     | `pnpm build` 后 `dsh plugin --profile web add file:/path/to/repo`                 | 读取仓库内的 `lib/`；改源码后先本地构建                       |
+| 安装方式     | 命令                                                                              | 构建行为                                                          |
+| ------------ | --------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| npm（推荐）  | `dsh plugin --profile web add @hcstar/dsh-tool-manage`                            | 用包内预构建的 `lib/`，不跑构建脚本                               |
+| GitHub       | `dsh plugin --profile web add "github:hstar-7/dsh-tool-manage#<commit>"`          | 使用最近一次发布提交的 `lib/`，不跑构建脚本，不需要 `allowBuilds` |
+| 本地 tarball | `pnpm pack`，再 `dsh plugin --profile web add ./hcstar-dsh-tool-manage-0.1.0.tgz` | 用 tarball 内的 `lib/`                                            |
+| 源码目录     | `pnpm build` 后 `dsh plugin --profile web add file:/path/to/repo`                 | 读取仓库内的 `lib/`；改源码后先本地构建                           |
 
-安装后执行 `dsh restart`。GitHub 方式请固定 commit，不要用浮动分支；仓库内的 `lib/` 由 CI 做同步校验。
+安装后执行 `dsh restart`。GitHub 方式请固定 commit，不要用浮动分支；仓库内的 `lib/` 只在发版时更新，由 Release 工作流校验。
 
 ## HTTP 路由
 

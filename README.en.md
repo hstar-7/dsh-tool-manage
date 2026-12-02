@@ -80,7 +80,7 @@ The npm package ships a prebuilt `lib/`, so no install-time build script runs.
 
 ### From GitHub
 
-The repository ships a committed `lib/`, so a GitHub install works directly: no `allowBuilds`, no pnpm build-script approval, no local build.
+The repository ships the `lib/` built for the latest release, so a GitHub install works directly: no `allowBuilds`, no pnpm build-script approval, no local build. Daily development does not refresh that `lib/`, so a repo install is the last release build and may lag `main`; use the source-checkout flow for the latest code.
 
 ```bash
 dsh plugin --profile web add "github:hstar-7/dsh-tool-manage#<commit>"

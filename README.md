@@ -80,7 +80,7 @@ npm 包内已经带好 `lib/`，不会在安装时执行构建脚本。
 
 ### 从 GitHub
 
-仓库已经提交了构建好的 `lib/`，可以直接从仓库装，不需要 `allowBuilds`，也不会触发 pnpm 的构建脚本审批：
+仓库已经提交了最近一次发布构建的 `lib/`，可以直接从仓库装，不需要 `allowBuilds`，也不会触发 pnpm 的构建脚本审批。日常开发不会更新这份 `lib/`，所以直装拿到的是发布版本，可能落后 `main` 源码；要跟最新源码请用下面的“从源码目录”方式。
 
 ```bash
 dsh plugin --profile web add "github:hstar-7/dsh-tool-manage#<commit>"

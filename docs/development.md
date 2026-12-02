@@ -5,18 +5,20 @@ answers:
   - 本地怎么构建和测试？
   - 怎么在 lab 环境验证界面？
   - 从 GitHub 安装为什么不需要 allowBuilds？
+  - lib/ 什么时候提交？
 owner: hcstar
 last_check: 2026-12-02
 sources:
   - package.json
   - scripts/check-client-bundle.mjs
   - scripts/check-docs.sh
+  - scripts/release-prepare.sh
   - .github/workflows/ci.yml
 ---
 
 # 开发与验证
 
-> **答**：本机怎么装依赖、构建、跑测试、在 `/root/.dsh-lab` 看界面，以及仓库里的 `lib/` 怎么维护。
+> **答**：本机怎么装依赖、构建、跑测试、在 `/root/.dsh-lab` 看界面，以及 `lib/` 什么时候提交。
 > **不答**：发版流程 → [releasing](releasing.md)；架构 → [architecture](architecture.md)。
 > **读我当**：第一次改这个仓库，或 UI 改完要确认真的生效。
 > **别读我当**：只是安装给最终用户 → 根目录 `README.md`。
@@ -94,25 +96,15 @@ Host 与 Client 的边界由 ESLint 的 `no-restricted-imports` 强制：`shared
 
 如果 lab 安装的是 `file:` 旧目录而不是当前仓库，`pnpm build` 不会自动同步；先按上面的 `add "file:$PWD"` 重新指向，或把 `lib/` 复制到旧目录后再重启。不要在生产 profile 上验证。
 
-## 仓库内的 lib/
+## 仓库内的 lib/（只在发版时提交）
 
-`lib/` 是 `tsup` 的构建产物，但**提交在仓库里**：
+`lib/` 是 `tsup` 的构建产物，提交在仓库里，供 GitHub 直装使用。它代表**最近一次发布版本**，不是 `main` 的最新源码。
 
-- GitHub 直接安装时 pnpm 只取包文件，不跑 `prepare`，也不再要求 profile 配置 `allowBuilds`；`lib/` 就是安装后直接加载的运行代码。
-- npm 安装同样使用包内的 `lib/`；发布前 `pnpm verify` 重新构建，Release 工作流校验 `lib/` 已同步后再发布。
-- 源码目录/`file:` 安装读取同一份 `lib/`；改完源码要先 `pnpm build`。
-
-改源码后的提交顺序：
-
-```bash
-pnpm verify
-git add src lib
-git commit -m "fix: ..."
-```
-
-CI 在 `pnpm verify` 后执行 `git diff --exit-code -- lib`：源码改了但 `lib/` 没同步提交，CI 会失败。不要手改 `lib/`；它由 `tsup` 生成。
-
-从自己的 fork 做 GitHub 安装时，先 `pnpm build` 并提交 `lib/`，否则安装到的是旧构建。只对信任的 commit 安装；固定 commit，不要用浮动分支。
+- **日常开发不提交 `lib/`**：`pnpm build` / `pnpm verify` 会改写它，但提交时只 `git add` 你改的 `src/`、`test/`、文档等，不要 `git add -A`。
+- **只有确定发布版本时才提交最新 `lib/`**：发版前运行 `pnpm release:prepare`。它会校验 `CHANGELOG.md` 有 `## [<version>]`，跑 `pnpm verify`，并且只把 `package.json`、`CHANGELOG.md`、`lib` 加入暂存区。
+- `pnpm release:check`（`pnpm verify` + `git diff --exit-code -- lib`）用于 Release 工作流，确保 tag 里的 `lib/` 和源码一致；日常 CI 不做这个检查，避免因为 `lib/` 陈旧而阻塞开发。
+- GitHub 直装拿到的是最近发布时的 `lib/`，可能落后 `main` 源码。要跟最新源码，用源码目录/`file:` 安装，先 `pnpm build`。
+- 不要手改 `lib/`；从自己的 fork 发版也要走 `pnpm release:prepare`。固定 commit 安装，不要用浮动分支。
 
 ## 文档
 
@@ -137,6 +129,7 @@ pnpm verify
 pnpm lint
 pnpm format:check
 git status --short
+# lib/ 显示为 modified 是正常的；日常提交不要 git add lib
 ```
 
 ## 相关文档

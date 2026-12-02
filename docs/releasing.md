@@ -10,19 +10,20 @@ last_check: 2026-12-02
 sources:
   - .github/workflows/release.yml
   - .github/workflows/ci.yml
+  - scripts/release-prepare.sh
   - scripts/release-notes.mjs
   - package.json
 ---
 
 # 发布
 
-> **答**：打一个 annotated `vX.Y.Z` tag，Release 工作流校验版本、跑 `pnpm verify`、用 OIDC 发 npm、建 GitHub Release。
+> **答**：打一个 annotated `vX.Y.Z` tag，Release 工作流校验版本、跑 `pnpm release:check`、用 OIDC 发 npm、建 GitHub Release。
 > **不答**：日常构建/测试 → [development](development.md)；包内字段 → [reference](reference.md)。
 > **读我当**：要发版、第一次发布、或 Release 失败要判断能不能重跑。
 > **别读我当**：只是安装 → 根目录 `README.md`。
 > **依据**：`.github/workflows/release.yml`、`.github/workflows/ci.yml`、`scripts/release-notes.mjs`、`package.json`（最后核对 2026-12-02）。
 
-发布完全由 annotated Git tag 驱动。推一个匹配 `v<semver>` 的 tag 会触发 **Release** 工作流：校验 tag 与 `package.json` 版本一致、跑 `pnpm verify`、用 **OIDC trusted publishing** 发 npm、再用 CHANGELOG 建 GitHub Release。
+发布完全由 annotated Git tag 驱动。推一个匹配 `v<semver>` 的 tag 会触发 **Release** 工作流：校验 tag 与 `package.json` 版本一致、跑 `pnpm release:check`、用 **OIDC trusted publishing** 发 npm、再用 CHANGELOG 建 GitHub Release。
 
 仓库里不存长期 npm token。工作流申请短期 OIDC token（`id-token: write`），npm 用它换一个只绑定本仓库和 `release.yml` 的发布凭据。
 
@@ -86,13 +87,18 @@ npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能�
 
 ## 发布流程
 
+**日常开发不提交 `lib/`。** 先把本轮源码改动作为普通提交推上 `main`（不要带 `lib/`），再发版；否则 `lib/` 会从脏工作区构建，和 tag 里的源码对不上。
+
 1. 在 `CHANGELOG.md` 把 `## [Unreleased]` 的内容移到新的 `## [X.Y.Z] - YYYY-MM-DD`。
 2. 把 `package.json` 的 `version` 改成同一个 `X.Y.Z`。
-3. 本地跑 `pnpm verify`；它会重新构建 `lib/`。确认 `git status` 里 `lib/` 的变更一并提交。可选 `pnpm pack`，把 tarball 装进一个临时 DSH profile 做冒烟。
-4. 提交发布准备：
+3. 运行 `pnpm release:prepare`。它会：
+   - 校验 `CHANGELOG.md` 有 `## [X.Y.Z]`；
+   - 拒绝 release 表面之外的未提交改动（源码/文档先作为普通提交落盘）；
+   - 跑 `pnpm verify` 重建 `lib/`；
+   - 只把 `package.json`、`CHANGELOG.md`、`lib` 加入暂存区。
+4. 检查 `git status`，确认只暂存了发布文件，然后提交：
 
    ```bash
-   git add CHANGELOG.md package.json lib
    git commit -m "chore(release): vX.Y.Z"
    ```
 
@@ -105,7 +111,7 @@ npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能�
 
 6. **Release** 工作流会：
    - 校验 tag 版本等于 `package.json` 的 `version`；
-   - 跑 `pnpm verify`（build、typecheck、test、docs check）；
+   - 跑 `pnpm release:check`（`pnpm verify` + `git diff --exit-code -- lib`，确保 tag 里的构建产物与源码一致）；
    - 从 `CHANGELOG.md` 抽对应段落；
    - `npm publish --access public --tag <latest|next>`，用 OIDC；该版本已存在则跳过发布；
    - 用该段落建 GitHub Release。

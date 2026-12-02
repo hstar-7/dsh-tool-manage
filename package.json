@@ -34,6 +34,8 @@
     "test": "tsup >/dev/null && node --test test/*.test.ts && node scripts/check-client-bundle.mjs .",
     "clean": "node -e \"require('node:fs').rmSync('lib',{recursive:true,force:true})\"",
     "verify": "pnpm build && pnpm typecheck && pnpm test && pnpm docs:check",
+    "release:check": "pnpm verify && git diff --exit-code -- lib",
+    "release:prepare": "bash scripts/release-prepare.sh",
     "docs:check": "bash scripts/check-docs.sh",
     "lint": "eslint src test build scripts",
     "format": "prettier --write .",
