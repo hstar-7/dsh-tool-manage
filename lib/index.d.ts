@@ -178,6 +178,15 @@ interface AgentPresetInfo {
     description?: string;
     isDefault?: boolean;
 }
+/** Load state of the injection policy file, present only when it was unreadable. */
+interface PolicyStatusInfo {
+    /** Why the stored document could not be loaded; the policy is empty until saved. */
+    error?: string;
+    /** Where the unreadable document was moved, when isolation succeeded. */
+    backupPath?: string;
+    /** True when the document could not be isolated, so the Host refuses to save over it. */
+    writeBlocked?: boolean;
+}
 /** One tool the Host registry exposes outside the MCP namespace. */
 interface OtherToolInfo {
     /** Public tool name exactly as the model sees it. */
@@ -218,6 +227,11 @@ interface VariableSummaryInfo {
     source: VariableSource;
     /** Whether the credential store currently holds a value. */
     configured: boolean;
+    /**
+     * Why `configured` has its value: the store answered that no value exists
+     * (`missing`), or the store itself could not be read (`unavailable`).
+     */
+    credential: 'present' | 'missing' | 'unavailable';
     /** Provider-masked preview, safe for every actor. */
     masked: string;
     /** The value, only when the asking actor may read it. */
@@ -289,6 +303,9 @@ interface PolicyAgent {
 interface PolicyHost {
     on(event: string, listener: (...args: unknown[]) => void): () => void;
     get(name: string): unknown;
+    logger?: {
+        warn(message: string): void;
+    };
 }
 /** Resolve the policy file under `$DSH_HOME`. */
 declare function policyPath(environment?: NodeJS.ProcessEnv, home?: string): string;
@@ -323,11 +340,25 @@ declare class McpPolicyController {
     private readonly skillSignatures;
     private timer;
     private defaultId;
+    private loadError;
+    private backupPath;
+    private writeBlocked;
     constructor(host: PolicyHost, path: string);
     /** Load the document and start watching agents, presets, tools, and skills. */
     start(): Promise<void>;
-    /** The current document, for the panel. */
+    /**
+     * Load the stored document, distinguishing a first run from a broken file.
+     * A broken file is moved aside and reported; the in-memory policy stays empty
+     * so a later save cannot silently replace the user's rules without a backup.
+     * When the file cannot even be moved, saves are refused instead.
+     */
+    private load;
+    /** Preserve one unreadable policy file and publish the degraded state. */
+    private quarantine;
+    /** The current document, for the panel and the Agent tools. */
     current(): InjectionPolicy;
+    /** Load state when the stored document could not be used as-is. */
+    status(): PolicyStatusInfo;
     /** Persist a complete document and re-apply it to every live Agent. */
     save(input: unknown): Promise<InjectionPolicy>;
     /** Stop the debounce timer (the Host owns the rest through effect scopes). */
@@ -689,6 +720,15 @@ declare function restartMcpServer(ctx: HostContext, name: string): Promise<void>
 
 /** A fresh stdio entry with the manager's schema defaults. */
 declare function defaultMcpEntry(): McpServerEntry;
+/**
+ * Fill every required field from a stored entry that may predate the current
+ * shape. The settings row can carry entries written by an older release, by
+ * another surface, or by hand in `cordis.patch.yml`; the manager fills its own
+ * schema defaults but leaves `reconnect` untouched, so a read-only projection
+ * must not assume the full form shape. Unlike {@link mergeMcpEntry}, this never
+ * rejects the entry: a read path has to keep listing the rest of the fleet.
+ */
+declare function coerceMcpEntry(raw: unknown): McpServerEntry;
 /** Drop cross-transport fields and empty optional numbers before writing. */
 declare function normalizeMcpEntry(entry: McpServerEntry): McpServerEntry;
 
@@ -844,4 +884,4 @@ declare function deleteVariable(host: VariableHost, name: string, actor: Variabl
 /** Register the management routes; headless compositions without a web server simply get none. */
 declare function apply(ctx: HostContext): void;
 
-export { McpPolicyController, POLICY_VERSION, ToolManagerMcpServer, apply, applySkillFields, attachMcpServer, collectOtherTools, compileSkillHides, compileToolDeny, createSkillContent, createSkillDocument, createToolManagerTools, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteSkillDocument, deleteVariable, dshHome, emptyPolicy, entryToNative, entryToSugar, findMcpEntry, getVariable, groupMcpTools, isInside, isVariableName, listLocalSkills, listMcpServers, listSkills, listVariables, mcpToolName, mergeMcpEntry, normalizeMcpEntry, normalizePolicy, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, readMcpConfig, readSkillDocument, removeMcpServer, restartMcpServer, saveSkillDocument, saveVariable, splitDocument, splitMcpToolName, stateDir, statePath, summarizeSkillFile, toNativeToken, toSugarToken, upsertMcpServer, variableNames, variablesPath };
+export { McpPolicyController, POLICY_VERSION, ToolManagerMcpServer, apply, applySkillFields, attachMcpServer, coerceMcpEntry, collectOtherTools, compileSkillHides, compileToolDeny, createSkillContent, createSkillDocument, createToolManagerTools, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteSkillDocument, deleteVariable, dshHome, emptyPolicy, entryToNative, entryToSugar, findMcpEntry, getVariable, groupMcpTools, isInside, isVariableName, listLocalSkills, listMcpServers, listSkills, listVariables, mcpToolName, mergeMcpEntry, normalizeMcpEntry, normalizePolicy, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, readMcpConfig, readSkillDocument, removeMcpServer, restartMcpServer, saveSkillDocument, saveVariable, splitDocument, splitMcpToolName, stateDir, statePath, summarizeSkillFile, toNativeToken, toSugarToken, upsertMcpServer, variableNames, variablesPath };
