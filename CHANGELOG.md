@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-02
+
 ### Added
 
 - Chinese-first README with real lab screenshots for desktop and mobile, plus an English
@@ -23,6 +25,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - README split into a usage-only guide; development and release details moved to `docs/`.
 - Mobile layout: section headers wrap instead of squeezing their titles, and the save bar stays in
   normal document flow at `<=720px`.
+- All `0.x` releases now publish under npm `next` and GitHub prereleases; `latest` is reserved for
+  `1.0.0`.
 
 ## [0.1.0] - 2026-12-02
 

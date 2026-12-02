@@ -64,9 +64,11 @@ jobs:
             echo "::notice::${name}@${version} is already published; skipping npm publish"
             exit 0
           fi
+          # Every 0.x release is unstable, even without a -rc suffix.
           dist_tag=latest
-          case "$GITHUB_REF_NAME" in
-            *-*) dist_tag=next ;;
+          case "$version" in
+            0.*) dist_tag=next ;;
+            *) case "$GITHUB_REF_NAME" in *-*) dist_tag=next ;; esac ;;
           esac
           npm publish --access public --tag "$dist_tag"
 
@@ -74,9 +76,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Every 0.x release is a GitHub prerelease.
           prerelease=()
-          case "$GITHUB_REF_NAME" in
-            *-*) prerelease=(--prerelease) ;;
+          version="$(node -p "require('./package.json').version")"
+          case "$version" in
+            0.*) prerelease=(--prerelease) ;;
+            *) case "$GITHUB_REF_NAME" in *-*) prerelease=(--prerelease) ;; esac ;;
           esac
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \

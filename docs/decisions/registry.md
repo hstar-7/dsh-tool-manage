@@ -7,6 +7,7 @@ answers:
   - 为什么同时支持 npm 和 GitHub 安装？
   - 为什么仓库要提交 lib/？
   - lib 什么时候提交？
+  - 0.x 发布到哪个 npm tag？
 owner: hcstar
 last_check: 2026-12-02
 sources:
@@ -17,6 +18,7 @@ sources:
   - .github/workflows/ci.yml
   - lib/index.js
   - scripts/release-prepare.sh
+  - .github/workflows/release.yml
 ---
 
 # 决策记录
@@ -29,16 +31,17 @@ sources:
 
 本表是决策摘要，不是不可变的历史档案。**不要改写旧行**；要推翻或修正，新增一行，写清 `supersedes`，并把旧行状态改成 `superseded by D-xxx`。
 
-| ID    | 日期       | 决策                                                                                                                                 | 理由                                                                          | 代价/风险                                                                            | 状态                       |
-| ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------- |
-| D-001 | 2026-12-02 | 单包（`src/host`、`src/client`、`src/shared`），不拆 `dsh-client`/`dsh-host`/`utils` monorepo                                        | 独立发布和日常维护成本最低；一个 npm 包、一个版本号；用户一次安装拿到完整面板 | 模块不能独立发版；Host/Client 只能靠 ESLint 边界和构建拆分，不能靠 package 边界      | decided                    |
-| D-002 | 2026-12-02 | 默认 `README.md` 用中文，英文放 `README.en.md`                                                                                       | 主要用户和演示环境是中文；中文放默认位置，英文仍可独立引用                    | 两份 README 要同步维护；英文开发者文档暂未单独成册                                   | decided                    |
-| D-003 | 2026-12-02 | 同时支持 npm 与 GitHub 直接安装；GitHub 安装依赖 `prepare` 构建，并要求 profile 显式 `allowBuilds`                                   | npm 给最终用户预构建包；GitHub 给想跟源码/固定 commit 的用户                  | GitHub 安装会执行仓库构建脚本，有供应链风险；必须固定 commit，且 pnpm 默认要人工放行 | superseded by D-007        |
-| D-004 | 2026-12-02 | README 截图用 GitHub raw 绝对 URL，不把 `docs/assets/` 打进 npm 包                                                                   | npm 页面能显示截图，tarball 不因图片膨胀                                      | 依赖 GitHub raw 可用；截图更新要同步 URL/路径                                        | decided                    |
-| D-005 | 2026-12-02 | 文档分层：README 只讲安装/使用；`AGENTS.md` + `docs/` 放开发文档                                                                     | 普通用户不被架构/发布细节淹没；维护者有单一入口                               | 文档要持续维护；改文档要同步索引和文档树                                             | decided                    |
-| D-006 | 2026-12-02 | `engines.dsh` 定为 `^0.2.3-alpha.2`                                                                                                  | 只在当前运行版本上验证过；用运行版本作下界，避免声称未验证的兼容性            | 0.2.3-alpha.2 之前的 0.2.x 会被拒绝；升级 DSH 后要重新验证并更新                     | decided                    |
-| D-007 | 2026-12-02 | GitHub 安装改用仓库内提交的 `lib/`，移除 `prepare`/`prepack`；源码改动必须同步提交 `lib/`，CI 用 `git diff --exit-code -- lib` 校验  | 直接仓库链接应无需 pnpm 构建授权；避免安装时执行构建脚本的供应链风险          | 仓库多约 580KB 构建产物；每次改源码都要重建并提交                                    | superseded by D-008        |
-| D-008 | 2026-12-02 | `lib/` 只在确定发布版本时构建并提交；日常开发不提交；`pnpm release:prepare` 负责校验/构建/暂存，Release 用 `pnpm release:check` 校验 | 日常开发不被构建产物的 diff 干扰；发布时仍保证 GitHub 直装与 npm 包和源码一致 | `main` 上的 GitHub 直装可能落后最新源码；发版前必须走 `release:prepare`              | decided (supersedes D-007) |
+| ID    | 日期       | 决策                                                                                                                                 | 理由                                                                          | 代价/风险                                                                                  | 状态                       |
+| ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------- |
+| D-001 | 2026-12-02 | 单包（`src/host`、`src/client`、`src/shared`），不拆 `dsh-client`/`dsh-host`/`utils` monorepo                                        | 独立发布和日常维护成本最低；一个 npm 包、一个版本号；用户一次安装拿到完整面板 | 模块不能独立发版；Host/Client 只能靠 ESLint 边界和构建拆分，不能靠 package 边界            | decided                    |
+| D-002 | 2026-12-02 | 默认 `README.md` 用中文，英文放 `README.en.md`                                                                                       | 主要用户和演示环境是中文；中文放默认位置，英文仍可独立引用                    | 两份 README 要同步维护；英文开发者文档暂未单独成册                                         | decided                    |
+| D-003 | 2026-12-02 | 同时支持 npm 与 GitHub 直接安装；GitHub 安装依赖 `prepare` 构建，并要求 profile 显式 `allowBuilds`                                   | npm 给最终用户预构建包；GitHub 给想跟源码/固定 commit 的用户                  | GitHub 安装会执行仓库构建脚本，有供应链风险；必须固定 commit，且 pnpm 默认要人工放行       | superseded by D-007        |
+| D-004 | 2026-12-02 | README 截图用 GitHub raw 绝对 URL，不把 `docs/assets/` 打进 npm 包                                                                   | npm 页面能显示截图，tarball 不因图片膨胀                                      | 依赖 GitHub raw 可用；截图更新要同步 URL/路径                                              | decided                    |
+| D-005 | 2026-12-02 | 文档分层：README 只讲安装/使用；`AGENTS.md` + `docs/` 放开发文档                                                                     | 普通用户不被架构/发布细节淹没；维护者有单一入口                               | 文档要持续维护；改文档要同步索引和文档树                                                   | decided                    |
+| D-006 | 2026-12-02 | `engines.dsh` 定为 `^0.2.3-alpha.2`                                                                                                  | 只在当前运行版本上验证过；用运行版本作下界，避免声称未验证的兼容性            | 0.2.3-alpha.2 之前的 0.2.x 会被拒绝；升级 DSH 后要重新验证并更新                           | decided                    |
+| D-007 | 2026-12-02 | GitHub 安装改用仓库内提交的 `lib/`，移除 `prepare`/`prepack`；源码改动必须同步提交 `lib/`，CI 用 `git diff --exit-code -- lib` 校验  | 直接仓库链接应无需 pnpm 构建授权；避免安装时执行构建脚本的供应链风险          | 仓库多约 580KB 构建产物；每次改源码都要重建并提交                                          | superseded by D-008        |
+| D-008 | 2026-12-02 | `lib/` 只在确定发布版本时构建并提交；日常开发不提交；`pnpm release:prepare` 负责校验/构建/暂存，Release 用 `pnpm release:check` 校验 | 日常开发不被构建产物的 diff 干扰；发布时仍保证 GitHub 直装与 npm 包和源码一致 | `main` 上的 GitHub 直装可能落后最新源码；发版前必须走 `release:prepare`                    | decided (supersedes D-007) |
+| D-009 | 2026-12-02 | 所有 `0.x` 发布使用 npm `next` + GitHub prerelease，不设 `latest`；`1.0.0` 起才发 `latest`                                           | 当前功能未稳定，避免默认安装到不成熟版本；想尝鲜的用户显式用 `@next`          | 默认 `npm install` 不再有 `latest`；发布后要移除历史 `latest`，用户要加 `@next` 或固定版本 | decided                    |
 
 ## 变更规则
 

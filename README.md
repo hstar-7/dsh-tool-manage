@@ -3,7 +3,7 @@
 [English](README.en.md) | **简体中文**
 
 [![CI](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml/badge.svg)](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/@hcstar/dsh-tool-manage.svg)](https://www.npmjs.com/package/@hcstar/dsh-tool-manage)
+[![npm](https://img.shields.io/npm/v/@hcstar/dsh-tool-manage/next.svg)](https://www.npmjs.com/package/@hcstar/dsh-tool-manage)
 [![license](https://img.shields.io/npm/l/@hcstar/dsh-tool-manage.svg)](LICENSE)
 
 一个侧边栏入口，统一管理 DSH profile 交给模型的一切：**MCP 服务、Agent Skills、命名变量、按资源注入，以及工具注册表的其余部分**。不用改配置文件，也不用记 CLI。
@@ -72,11 +72,11 @@
 ### 从 npm（推荐）
 
 ```bash
-dsh plugin --profile web add @hcstar/dsh-tool-manage
+dsh plugin --profile web add @hcstar/dsh-tool-manage@next
 dsh restart
 ```
 
-npm 包内已经带好 `lib/`，不会在安装时执行构建脚本。
+npm 包内已经带好 `lib/`，不会在安装时执行构建脚本。当前所有 `0.x` 版本都是非稳定版，发布在 npm 的 `next` tag；`1.0.0` 起才会成为稳定 `latest`。
 
 ### 从 GitHub
 
@@ -87,13 +87,13 @@ dsh plugin --profile web add "github:hstar-7/dsh-tool-manage#<commit>"
 dsh restart
 ```
 
-建议固定 commit，不要用浮动分支。想改源码再安装，用下面的“从源码目录”方式，改完先 `pnpm build` 并提交 `lib/`。
+建议固定 commit，不要用浮动分支。想改源码再安装，用下面的“从源码目录”方式，改完先 `pnpm build` 再安装；日常改动不要提交 `lib/`，只有发版才提交。
 
 ### 本地 tarball
 
 ```bash
 pnpm pack
-dsh plugin --profile web add ./hcstar-dsh-tool-manage-0.1.0.tgz
+dsh plugin --profile web add ./hcstar-dsh-tool-manage-0.1.1.tgz
 dsh restart
 ```
 
