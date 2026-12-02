@@ -53,6 +53,9 @@ jobs:
       - name: Build, typecheck and test
         run: pnpm verify
 
+      - name: Check committed build output
+        run: git diff --exit-code -- lib
+
       - name: Extract release notes from CHANGELOG.md
         run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
 

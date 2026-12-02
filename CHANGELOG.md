@@ -14,8 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `AGENTS.md` and a `docs/` knowledge layer: architecture, reference, development, release,
   decisions, and gaps, with a dependency-free `scripts/check-docs.sh` budget/link/index check.
 - Committed `lib/` so direct GitHub installs work without pnpm build approval; removed the
-  `prepare` script, added an `engines.dsh` compatibility range, and made CI check that `lib/` stays
-  in sync.
+  `prepare`/`prepack` lifecycle scripts, added an `engines.dsh` compatibility range, and made CI
+  check that `lib/` stays in sync.
 
 ### Changed
 

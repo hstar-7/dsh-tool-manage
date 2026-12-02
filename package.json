@@ -35,7 +35,6 @@
     "clean": "node -e \"require('node:fs').rmSync('lib',{recursive:true,force:true})\"",
     "verify": "pnpm build && pnpm typecheck && pnpm test && pnpm docs:check",
     "docs:check": "bash scripts/check-docs.sh",
-    "prepack": "tsup",
     "lint": "eslint src test build scripts",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

@@ -99,7 +99,7 @@ Host 与 Client 的边界由 ESLint 的 `no-restricted-imports` 强制：`shared
 `lib/` 是 `tsup` 的构建产物，但**提交在仓库里**：
 
 - GitHub 直接安装时 pnpm 只取包文件，不跑 `prepare`，也不再要求 profile 配置 `allowBuilds`；`lib/` 就是安装后直接加载的运行代码。
-- npm 安装同样使用包内的 `lib/`；发布时 `prepack` 会重新构建。
+- npm 安装同样使用包内的 `lib/`；发布前 `pnpm verify` 重新构建，Release 工作流校验 `lib/` 已同步后再发布。
 - 源码目录/`file:` 安装读取同一份 `lib/`；改完源码要先 `pnpm build`。
 
 改源码后的提交顺序：
