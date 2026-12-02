@@ -80,20 +80,14 @@ The npm package ships a prebuilt `lib/`, so no install-time build script runs.
 
 ### From GitHub
 
-Use this to follow source or pin a commit:
+The repository ships a committed `lib/`, so a GitHub install works directly: no `allowBuilds`, no pnpm build-script approval, no local build.
 
 ```bash
 dsh plugin --profile web add "github:hstar-7/dsh-tool-manage#<commit>"
+dsh restart
 ```
 
-The first install is blocked by pnpm's build-script policy because the GitHub install runs `prepare` (`tsup`) locally. Allow it in that profile's `pnpm-workspace.yaml`:
-
-```yaml
-allowBuilds:
-  '@hcstar/dsh-tool-manage': true
-```
-
-Retry the command and run `dsh restart`. **Pin a commit; do not use a floating branch.** `prepare` executes build scripts from the repository, so only allow commits you trust. See [Development](docs/development.md) for details.
+Pin a commit rather than a floating branch. If you change the source and install from your own fork, run `pnpm build` and commit `lib/` first (or use the source-checkout flow below).
 
 ### Local tarball
 
@@ -112,7 +106,7 @@ dsh plugin --profile web add file:/path/to/dsh-tool-manage
 dsh restart
 ```
 
-A `file:` dependency is not guaranteed to run `prepare`, so build first. See [Development](docs/development.md) for the local loop.
+A `file:` dependency reads the repository's `lib/` directly, so run `pnpm build` after source changes. See [Development](docs/development.md) for the local loop.
 
 ## First run
 
@@ -146,7 +140,7 @@ For the full route list, Agent-side MCP tools, and policy shape, see [Reference]
 - [AGENTS.md](AGENTS.md): maintainer/AI entry, problem index, and documentation rules.
 - [Architecture](docs/architecture.md): Host/Client split, data flow, built-in MCP server, visibility policy.
 - [Reference](docs/reference.md): routes, Agent MCP tools, storage, install modes.
-- [Development](docs/development.md): build, test, lab environment, GitHub build authorization.
+- [Development](docs/development.md): build, test, lab environment, `lib/` and source builds.
 - [Releasing](docs/releasing.md): version rules, OIDC trusted publishing, bootstrap.
 - [Decisions](docs/decisions/registry.md): why a single package, Chinese-first README, and two install paths.
 - [Gaps](docs/_gaps.md): what is not verified yet.

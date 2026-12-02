@@ -4,7 +4,7 @@ status: verified
 answers:
   - 本地怎么构建和测试？
   - 怎么在 lab 环境验证界面？
-  - 从 GitHub 安装为什么需要 allowBuilds？
+  - 从 GitHub 安装为什么不需要 allowBuilds？
 owner: hcstar
 last_check: 2026-12-02
 sources:
@@ -16,7 +16,7 @@ sources:
 
 # 开发与验证
 
-> **答**：本机怎么装依赖、构建、跑测试、在 `/root/.dsh-lab` 看界面，以及 GitHub 安装的构建授权。
+> **答**：本机怎么装依赖、构建、跑测试、在 `/root/.dsh-lab` 看界面，以及仓库里的 `lib/` 怎么维护。
 > **不答**：发版流程 → [releasing](releasing.md)；架构 → [architecture](architecture.md)。
 > **读我当**：第一次改这个仓库，或 UI 改完要确认真的生效。
 > **别读我当**：只是安装给最终用户 → 根目录 `README.md`。
@@ -94,25 +94,25 @@ Host 与 Client 的边界由 ESLint 的 `no-restricted-imports` 强制：`shared
 
 如果 lab 安装的是 `file:` 旧目录而不是当前仓库，`pnpm build` 不会自动同步；先按上面的 `add "file:$PWD"` 重新指向，或把 `lib/` 复制到旧目录后再重启。不要在生产 profile 上验证。
 
-## 从 GitHub 安装的构建授权
+## 仓库内的 lib/
 
-GitHub 安装走 pnpm 的源码依赖，会执行本仓库的 `prepare`（`tsup`）。pnpm 默认阻止依赖的构建脚本，所以第一次安装会失败，并提示类似：
+`lib/` 是 `tsup` 的构建产物，但**提交在仓库里**：
 
-```text
-Ignored build scripts: @hcstar/dsh-tool-manage.
-Run "pnpm approve-builds" to pick which dependencies should be allowed to run scripts.
+- GitHub 直接安装时 pnpm 只取包文件，不跑 `prepare`，也不再要求 profile 配置 `allowBuilds`；`lib/` 就是安装后直接加载的运行代码。
+- npm 安装同样使用包内的 `lib/`；发布时 `prepack` 会重新构建。
+- 源码目录/`file:` 安装读取同一份 `lib/`；改完源码要先 `pnpm build`。
+
+改源码后的提交顺序：
+
+```bash
+pnpm verify
+git add src lib
+git commit -m "fix: ..."
 ```
 
-在该 DSH profile 的 `pnpm-workspace.yaml` 里显式放行（路径通常是 `$DSH_HOME/profiles/web/pnpm-workspace.yaml`）：
+CI 在 `pnpm verify` 后执行 `git diff --exit-code -- lib`：源码改了但 `lib/` 没同步提交，CI 会失败。不要手改 `lib/`；它由 `tsup` 生成。
 
-```yaml
-allowBuilds:
-  '@hcstar/dsh-tool-manage': true
-```
-
-然后重试 `dsh plugin --profile web add "github:hstar-7/dsh-tool-manage#<commit>"`。只对信任的 commit 放行；生产安装请固定 commit，不要用浮动分支。
-
-`prepare` 让 GitHub 安装拿到可运行的 `lib/`；npm 安装不跑它，因为包内已经带 `lib/`。
+从自己的 fork 做 GitHub 安装时，先 `pnpm build` 并提交 `lib/`，否则安装到的是旧构建。只对信任的 commit 安装；固定 commit，不要用浮动分支。
 
 ## 文档
 

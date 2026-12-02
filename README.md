@@ -80,20 +80,14 @@ npm 包内已经带好 `lib/`，不会在安装时执行构建脚本。
 
 ### 从 GitHub
 
-想跟源码或固定某个提交时：
+仓库已经提交了构建好的 `lib/`，可以直接从仓库装，不需要 `allowBuilds`，也不会触发 pnpm 的构建脚本审批：
 
 ```bash
 dsh plugin --profile web add "github:hstar-7/dsh-tool-manage#<commit>"
+dsh restart
 ```
 
-第一次安装会被 pnpm 的构建脚本策略拦下，因为 GitHub 安装要在本地跑 `prepare`（`tsup`）。在该 profile 的 `pnpm-workspace.yaml` 里放行：
-
-```yaml
-allowBuilds:
-  '@hcstar/dsh-tool-manage': true
-```
-
-然后重试上面的命令并 `dsh restart`。**请固定 commit，不要用浮动分支**；`prepare` 会执行仓库里的构建脚本，只对信任的提交放行。细节见 [开发与验证](docs/development.md)。
+建议固定 commit，不要用浮动分支。想改源码再安装，用下面的“从源码目录”方式，改完先 `pnpm build` 并提交 `lib/`。
 
 ### 本地 tarball
 
@@ -112,7 +106,7 @@ dsh plugin --profile web add file:/path/to/dsh-tool-manage
 dsh restart
 ```
 
-`file:` 依赖不保证执行 `prepare`，所以先本地构建。开发/调试流程见 [开发与验证](docs/development.md)。
+`file:` 依赖直接使用仓库里的 `lib/`；改完源码先 `pnpm build` 再安装。开发/调试流程见 [开发与验证](docs/development.md)。
 
 ## 第一次使用
 
@@ -146,7 +140,7 @@ dsh restart
 - [AGENTS.md](AGENTS.md)：维护者/AI 的入口、问题索引和文档规则。
 - [架构](docs/architecture.md)：Host/Client 分工、数据流、内置 MCP 服务、可见性策略。
 - [参考](docs/reference.md)：路由、Agent MCP 工具、存储位置、安装方式。
-- [开发与验证](docs/development.md)：构建、测试、lab 环境、GitHub 安装的构建授权。
+- [开发与验证](docs/development.md)：构建、测试、lab 环境、`lib/` 与源码构建。
 - [发布](docs/releasing.md)：版本规则、OIDC trusted publishing、bootstrap。
 - [决策记录](docs/decisions/registry.md)：为什么单包、中文 README、双安装路径。
 - [缺口](docs/_gaps.md)：还没验证或没回答的问题。

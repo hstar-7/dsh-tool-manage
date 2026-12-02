@@ -7,7 +7,8 @@ This is the entry point for anyone (human or AI) changing this repository. Keep 
 - 仓库：`/code/dsh-plugins/dsh-tool-manage`，npm 包 `@hcstar/dsh-tool-manage`，当前 `0.1.0`。
 - 单包结构：`src/host`（Cordis 插件/路由/MCP 服务）、`src/client`（侧边栏面板）、`src/shared`（契约）；不是 monorepo。
 - 工具链：Node `>=24.9.0`、pnpm `12.18.0`、DSH `^0.2.3-alpha.2`（当前运行 `0.2.3-alpha.2`）。
-- 提交前：`pnpm verify`（build + typecheck + test + docs check）；CI 另跑 `pnpm lint`、`pnpm format:check`。
+- 提交前：`pnpm verify`（build + typecheck + test + docs check）；CI 另跑 `pnpm lint`、`pnpm format:check`，并校验 `lib/` 与源码同步。
+- `lib/` 是提交在仓库里的构建产物，GitHub 安装直接使用；改源码后必须 `pnpm build` 并提交 `lib/`。
 - 验证环境：lab 在 `/root/.dsh-lab`（profile `lab`，端口 3081）；生产 Web 3080 只作参照，不要在验证时改生产 profile。
 - 发布：annotated `vX.Y.Z` tag 驱动 `.github/workflows/release.yml`，OIDC 发 npm，不存长期 token。
 - 文档：中文 `README.md` 是默认用户文档；英文 `README.en.md`；开发文档在 `docs/`。README 只讲使用，不塞架构/发布细节。
@@ -15,23 +16,23 @@ This is the entry point for anyone (human or AI) changing this repository. Keep 
 
 ## 问题索引
 
-| 问题                                      | 看这里                                                   | 状态   | 最后核对   |
-| ----------------------------------------- | -------------------------------------------------------- | ------ | ---------- |
-| 这个插件整体怎么工作？                    | [docs/architecture.md](docs/architecture.md)             | 已验证 | 2026-12-02 |
-| HTTP 路由、Agent MCP 工具、数据写到哪里？ | [docs/reference.md](docs/reference.md)                   | 已验证 | 2026-12-02 |
-| 本地怎么构建、测试、在 lab 看界面？       | [docs/development.md](docs/development.md)               | 已验证 | 2026-12-02 |
-| GitHub 安装为什么需要 `allowBuilds`？     | [docs/development.md](docs/development.md)               | 已验证 | 2026-12-02 |
-| 怎么发版、OIDC、bootstrap？               | [docs/releasing.md](docs/releasing.md)                   | 已验证 | 2026-12-02 |
-| 为什么单包、中文 README、双安装路径？     | [docs/decisions/registry.md](docs/decisions/registry.md) | 已定   | 2026-12-02 |
-| 还有哪些没验证/没回答？                   | [docs/_gaps.md](docs/_gaps.md)                           | 有缺口 | 2026-12-02 |
-| 源码入口在哪？                            | `src/host/index.ts`、`src/client/index.tsx`              | —      | 2026-12-02 |
-| 文档规范、预算、检查命令？                | 本文件「文档规则」                                       | —      | 2026-12-02 |
+| 问题                                            | 看这里                                                   | 状态   | 最后核对   |
+| ----------------------------------------------- | -------------------------------------------------------- | ------ | ---------- |
+| 这个插件整体怎么工作？                          | [docs/architecture.md](docs/architecture.md)             | 已验证 | 2026-12-02 |
+| HTTP 路由、Agent MCP 工具、数据写到哪里？       | [docs/reference.md](docs/reference.md)                   | 已验证 | 2026-12-02 |
+| 本地怎么构建、测试、在 lab 看界面？             | [docs/development.md](docs/development.md)               | 已验证 | 2026-12-02 |
+| GitHub 安装为什么能直接装、不用 `allowBuilds`？ | [docs/development.md](docs/development.md)               | 已验证 | 2026-12-02 |
+| 怎么发版、OIDC、bootstrap？                     | [docs/releasing.md](docs/releasing.md)                   | 已验证 | 2026-12-02 |
+| 为什么单包、中文 README、双安装路径？           | [docs/decisions/registry.md](docs/decisions/registry.md) | 已定   | 2026-12-02 |
+| 还有哪些没验证/没回答？                         | [docs/_gaps.md](docs/_gaps.md)                           | 有缺口 | 2026-12-02 |
+| 源码入口在哪？                                  | `src/host/index.ts`、`src/client/index.tsx`              | —      | 2026-12-02 |
+| 文档规范、预算、检查命令？                      | 本文件「文档规则」                                       | —      | 2026-12-02 |
 
 ## 文档树
 
 - [docs/architecture.md](docs/architecture.md) — 两半一共享、数据流、MCP 服务、可见性策略、设计约束。
 - [docs/reference.md](docs/reference.md) — 路由、MCP 工具、存储位置、策略形状、安装方式。
-- [docs/development.md](docs/development.md) — 构建/测试、代码结构、lab 验证、GitHub 构建授权。
+- [docs/development.md](docs/development.md) — 构建/测试、代码结构、`lib/` 同步、lab 验证。
 - [docs/releasing.md](docs/releasing.md) — 版本规则、bootstrap、OIDC 发布、手动兜底。
 - [docs/decisions/registry.md](docs/decisions/registry.md) — 已定决策及理由/代价，只追加不改写。
 - [docs/_gaps.md](docs/_gaps.md) — 未验证/未决问题，只追加。

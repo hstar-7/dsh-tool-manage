@@ -46,3 +46,6 @@ jobs:
 
       - name: Build, typecheck and test
         run: pnpm verify
+
+      - name: Check committed build output
+        run: git diff --exit-code -- lib

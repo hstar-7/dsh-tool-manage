@@ -88,11 +88,11 @@ npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能�
 
 1. 在 `CHANGELOG.md` 把 `## [Unreleased]` 的内容移到新的 `## [X.Y.Z] - YYYY-MM-DD`。
 2. 把 `package.json` 的 `version` 改成同一个 `X.Y.Z`。
-3. 本地跑 `pnpm verify`；可选 `pnpm pack`，把 tarball 装进一个临时 DSH profile 做冒烟。
+3. 本地跑 `pnpm verify`；它会重新构建 `lib/`。确认 `git status` 里 `lib/` 的变更一并提交。可选 `pnpm pack`，把 tarball 装进一个临时 DSH profile 做冒烟。
 4. 提交发布准备：
 
    ```bash
-   git add CHANGELOG.md package.json
+   git add CHANGELOG.md package.json lib
    git commit -m "chore(release): vX.Y.Z"
    ```
 
