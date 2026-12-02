@@ -28,7 +28,7 @@ sources:
 | G-006 | npm 上仍有 `bootstrap` dist-tag（0.0.0），且早期 bootstrap token 未撤销                                                    | 发布收尾                      | 2026-12-02 | 用有 dist-tag 权限的账号执行 `npm dist-tag rm @hcstar/dsh-tool-manage bootstrap`；撤销不用的 token，开启“禁止 token 发布”         |
 | G-007 | GitHub 直装尚未在可访问 GitHub 的网络中实测，目前只用 `git+file://` 做过等价验证                                           | 直装改造                      | 2026-12-02 | 在能访问 GitHub 的环境执行一次 `dsh plugin ... add "github:hstar-7/dsh-tool-manage#<commit>"`，确认不再出现 allowBuilds 提示      |
 | G-009 | Agent 工具写 MCP 配置在桌面端可能撞上宿主 HMR 嵌套事务；当前 Linux 环境未复现，现返回明确的 `unavailable` 错误并引导到面板 | issue #1                      | 2026-12-02 | 在 Windows 桌面版复现并确认是否可绕过；若宿主提供脱离事务的写入 API，再让工具侧真正可写                                           |
-| G-010 | npm `next` 仍指向 0.1.2（旧规则产物），比 `latest` 0.1.3 旧；清理需要 npm 登录/2FA                                         | 0.1.3 发布收尾                | 2026-12-03 | 有 npm 权限时执行 `npm dist-tag rm @hcstar/dsh-tool-manage next`（或在下一个预发布时把 `next` 指过去），确认默认安装只走 `latest` |
+| G-010 | npm `next` 仍指向 0.1.2（旧规则产物），比 `latest` 旧；清理需要 npm 登录/2FA                                               | 0.1.3 发布收尾                | 2026-12-03 | 有 npm 权限时执行 `npm dist-tag rm @hcstar/dsh-tool-manage next`（或在下一个预发布时把 `next` 指过去），确认默认安装只走 `latest` |
 
 ## 规则
 

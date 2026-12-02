@@ -41,7 +41,8 @@ sources:
 | ------------- | ------------------ | -------------- |
 | `v0.1.1`      | `next`（历史规则） | prerelease     |
 | `v0.1.2`      | `latest`（历史）   | 普通           |
-| `v0.1.3`      | `latest`           | 普通           |
+| `v0.1.3`      | `latest`（历史）   | 普通           |
+| `v0.1.4`      | `latest`           | 普通           |
 | `v0.2.0-rc.1` | `next`             | prerelease     |
 | `v1.0.0`      | `latest`           | 普通           |
 
@@ -49,7 +50,7 @@ sources:
 
 npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能配置 trusted publisher（[npm/cli#8544](https://github.com/npm/cli/issues/8544)）。所以新包要先用交互式 2FA 发一个 `0.0.0`，再配置信任。
 
-**当前包已完成这一步**：`@hcstar/dsh-tool-manage` 已有 `0.0.0`（`bootstrap` tag）、`0.1.0`（历史版本）、`0.1.1`（历史 `next`）、`0.1.2`（历史 `latest`）和 `0.1.3`（`latest`、普通 Release）。下面保留给未来新包或重建场景。
+**当前包已完成这一步**：`@hcstar/dsh-tool-manage` 已有 `0.0.0`（`bootstrap` tag）、`0.1.0`（历史版本）、`0.1.1`（历史 `next`）、`0.1.2`（历史 `latest`）、`0.1.3`（历史 `latest`）和 `0.1.4`（`latest`、普通 Release）。下面保留给未来新包或重建场景。
 
 1. 用能发布 `@hcstar` scope 的账号登录（保存短期 session，不是长期 automation token）：
 
