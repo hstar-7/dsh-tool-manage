@@ -338,7 +338,12 @@ export function attachToolManagerRoutes(ctx: HostContext, policy: McpPolicyContr
 
     register(POLICY_PATH, async (req, res) => {
       if (req.method === 'GET') {
-        sendJson(res, 200, { ok: true, policy: policy.current() })
+        const status = policy.status()
+        sendJson(res, 200, {
+          ok: true,
+          policy: policy.current(),
+          ...(Object.keys(status).length === 0 ? {} : { status }),
+        })
         return
       }
       if (req.method !== 'PUT') {

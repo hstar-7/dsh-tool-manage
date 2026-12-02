@@ -56,18 +56,32 @@ export function AgentInjectionCard({ t, target, kind }: AgentInjectionCardProps)
   const [loading, setLoading] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const [warning, setWarning] = React.useState<string | null>(null)
 
   React.useEffect(() => {
     let cancelled = false
     const controller = new AbortController()
     setLoading(true)
     setError(null)
+    setWarning(null)
     void (async () => {
       try {
         const [roster, document] = await Promise.all([fetchPresets(controller.signal), fetchPolicy(controller.signal)])
         if (cancelled) return
         setPresets(roster.presets)
-        setPolicy(document)
+        setPolicy(document.policy)
+        const status = document.status
+        // The MCP tab already shows the policy warning above its detail pane;
+        // keep this card's copy for the Skills tab, which has no such banner.
+        if (kind === 'skill' && status?.error !== undefined) {
+          setWarning(
+            status.backupPath !== undefined
+              ? `${status.error}（已备份到 ${status.backupPath}；保存会写入一份新策略）`
+              : status.writeBlocked === true
+                ? `${status.error}（无法隔离原文件，保存已禁用）`
+                : status.error,
+          )
+        }
       } catch (cause) {
         if (!cancelled) setError(messageOf(cause))
       } finally {
@@ -93,6 +107,7 @@ export function AgentInjectionCard({ t, target, kind }: AgentInjectionCardProps)
     setError(null)
     try {
       setPolicy(await savePolicy({ ...policy, [mapKey]: nextMap }))
+      setWarning(null)
     } catch (cause) {
       setError(messageOf(cause))
     } finally {
@@ -126,6 +141,7 @@ export function AgentInjectionCard({ t, target, kind }: AgentInjectionCardProps)
       action={busy ? <Spinner size={14} /> : null}
     >
       {error === null ? null : <Callout tone="error">{error}</Callout>}
+      {warning === null ? null : <Callout tone="warn">{warning}</Callout>}
       <div className="tm-inject">
         <div className="tm-injectRow tm-injectRow--master">
           <div className="tm-injectText">

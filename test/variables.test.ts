@@ -125,6 +125,42 @@ test('the model may rotate a value but not delete the variable', async () => {
   )
 })
 
+test('metadata is written before the value, so a failing store leaves no orphan secret', async () => {
+  const { host, values } = fakeHost()
+  const credentials = host.get('credentials') as { set(ref: string, value: string): Promise<void> }
+  const set = credentials.set.bind(credentials)
+  let fail = true
+  credentials.set = async (ref: string, value: string): Promise<void> => {
+    if (fail) {
+      fail = false
+      throw new Error('store down')
+    }
+    await set(ref, value)
+  }
+
+  await assert.rejects(saveVariable(host, { name: 'HALF', value: 'x' }, 'human'), /store down/)
+  const row = (await listVariables(host, 'human')).variables.find((candidate) => candidate.name === 'HALF')
+  assert.equal(row?.configured, false)
+  assert.equal(row?.credential, 'missing')
+  assert.equal(values.has('HALF'), false)
+
+  // The metadata row is retryable; the value lands on the second attempt.
+  await saveVariable(host, { name: 'HALF', value: 'x' }, 'human')
+  assert.equal(values.get('HALF'), 'x')
+})
+
+test('a failing credential read is reported as unavailable, not as a missing value', async () => {
+  const { host } = fakeHost()
+  await saveVariable(host, { name: 'UNREADABLE', value: 'x' }, 'human')
+  const credentials = host.get('credentials') as { describe(ref: string): Promise<unknown> }
+  credentials.describe = async (): Promise<unknown> => {
+    throw new Error('store down')
+  }
+  const row = await getVariable(host, 'UNREADABLE', 'human')
+  assert.equal(row.configured, false)
+  assert.equal(row.credential, 'unavailable')
+})
+
 test('permissions are merged per actor and stored with the metadata', async () => {
   const { host } = fakeHost()
   await saveVariable(host, { name: 'MIX', permissions: { ai: { read: true } } }, 'human')

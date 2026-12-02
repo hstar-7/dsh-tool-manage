@@ -12,11 +12,11 @@
  * declares a default plus per-preset overrides, edited beside that resource.
  * The older preset-wide tool/skill mask lists are gone with the preset page.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 
-import type { InjectionPolicy, McpInjectionRule } from '../shared/contracts.js'
+import type { InjectionPolicy, McpInjectionRule, PolicyStatusInfo } from '../shared/contracts.js'
 import { LEGACY_SERVER_NAME, SERVER_NAME } from '../shared/identity.js'
 import { MCP_SERVER_NAME } from '../shared/mcp.js'
 import { statePath } from './state.js'
@@ -34,6 +34,16 @@ const SKILL_INJECTION_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const MAX_ICON_CODE_POINTS = 8
 /** Reserved transport tools reject restriction at the registry boundary. */
 const IMMUTABLE_TOOLS = new Set(['run_code'])
+
+/** Whether an error is a missing file rather than a broken one. */
+function isNotFound(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && Reflect.get(error, 'code') === 'ENOENT'
+}
+
+/** A short error message without a stack. */
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
 
 /** The skill surface one Agent exposes to the mask. */
 export interface PolicySkill {
@@ -71,6 +81,7 @@ interface PresetRegistry {
 export interface PolicyHost {
   on(event: string, listener: (...args: unknown[]) => void): () => void
   get(name: string): unknown
+  logger?: { warn(message: string): void }
 }
 
 /** Resolve the policy file under `$DSH_HOME`. */
@@ -194,7 +205,10 @@ export function normalizePolicy(input: unknown): InjectionPolicy {
   const skillInjection = carriesInjection ? normalizeSkillInjection(record['skillInjection']) : {}
   const icons = carriesInjection ? normalizeIcons(record['icons']) : {}
   // The plugin's own server was renamed with the package; carry the user's
-  // injection rule and icon over instead of resetting them to defaults.
+  // injection rule and icon over instead of resetting them to defaults. When
+  // both names already have a rule, keep the legacy key in place: deleting it
+  // would discard a rule the user can no longer see, and the current name wins
+  // for matching anyway.
   const legacyRule = mcp[LEGACY_SERVER_NAME]
   if (legacyRule !== undefined && mcp[SERVER_NAME] === undefined) {
     mcp[SERVER_NAME] = legacyRule
@@ -273,6 +287,9 @@ export class McpPolicyController {
   private readonly skillSignatures = new Map<string, string>()
   private timer: ReturnType<typeof setTimeout> | undefined
   private defaultId: string | undefined
+  private loadError: string | undefined
+  private backupPath: string | undefined
+  private writeBlocked = false
 
   constructor(
     private readonly host: PolicyHost,
@@ -281,11 +298,7 @@ export class McpPolicyController {
 
   /** Load the document and start watching agents, presets, tools, and skills. */
   async start(): Promise<void> {
-    try {
-      this.policy = normalizePolicy(JSON.parse(await readFile(this.path, 'utf8')))
-    } catch {
-      this.policy = emptyPolicy()
-    }
+    await this.load()
     try {
       const presets = this.host.get('agentPresets') as PresetRegistry | undefined
       this.defaultId = presets?.defaultId
@@ -311,17 +324,75 @@ export class McpPolicyController {
     this.applyAll()
   }
 
-  /** The current document, for the panel. */
+  /**
+   * Load the stored document, distinguishing a first run from a broken file.
+   * A broken file is moved aside and reported; the in-memory policy stays empty
+   * so a later save cannot silently replace the user's rules without a backup.
+   * When the file cannot even be moved, saves are refused instead.
+   */
+  private async load(): Promise<void> {
+    let text: string
+    try {
+      text = await readFile(this.path, 'utf8')
+    } catch (error) {
+      if (isNotFound(error)) {
+        this.policy = emptyPolicy()
+        return
+      }
+      await this.quarantine(error)
+      return
+    }
+    try {
+      this.policy = normalizePolicy(JSON.parse(text))
+    } catch (error) {
+      await this.quarantine(error)
+    }
+  }
+
+  /** Preserve one unreadable policy file and publish the degraded state. */
+  private async quarantine(error: unknown): Promise<void> {
+    this.policy = emptyPolicy()
+    this.loadError = `注入策略文件无法读取：${messageOf(error)}`
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    const backup = `${this.path}.corrupt-${stamp}`
+    try {
+      await rename(this.path, backup)
+      this.backupPath = backup
+      this.host.logger?.warn(`dsh-tool-manage: ${this.loadError}; moved to ${backup}`)
+    } catch (renameError) {
+      if (isNotFound(renameError)) return
+      this.writeBlocked = true
+      this.host.logger?.warn(
+        `dsh-tool-manage: ${this.loadError}; could not move it aside (${messageOf(renameError)}), so policy saves are disabled`,
+      )
+    }
+  }
+
+  /** The current document, for the panel and the Agent tools. */
   current(): InjectionPolicy {
     return this.policy
   }
 
+  /** Load state when the stored document could not be used as-is. */
+  status(): PolicyStatusInfo {
+    return {
+      ...(this.loadError === undefined ? {} : { error: this.loadError }),
+      ...(this.backupPath === undefined ? {} : { backupPath: this.backupPath }),
+      ...(this.writeBlocked ? { writeBlocked: true } : {}),
+    }
+  }
+
   /** Persist a complete document and re-apply it to every live Agent. */
   async save(input: unknown): Promise<InjectionPolicy> {
+    if (this.writeBlocked) {
+      throw new Error(`策略文件损坏且无法备份，已拒绝覆盖：${this.loadError ?? this.path}`)
+    }
     const next = normalizePolicy(input)
     await mkdir(dirname(this.path), { recursive: true })
     await writeFile(this.path, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
     this.policy = next
+    this.loadError = undefined
+    this.backupPath = undefined
     this.applyAll()
     return this.policy
   }

@@ -276,7 +276,11 @@ export function VariablesTab({ t, onCount }: VariablesTabProps): React.JSX.Eleme
                     </span>
                     <span className="tm-rowTags">
                       <Tag tone="quiet">{t(`variables.source.${row.source}`)}</Tag>
-                      {row.configured ? null : <Tag tone="warn">{t('variables.unconfigured')}</Tag>}
+                      {row.credential === 'unavailable' ? (
+                        <Tag tone="warn">{t('variables.credentialUnavailable')}</Tag>
+                      ) : row.configured ? null : (
+                        <Tag tone="warn">{t('variables.unconfigured')}</Tag>
+                      )}
                       {row.permissions.ai.read ? null : <Tag tone="neutral">{t('variables.aiNoRead')}</Tag>}
                     </span>
                   </span>
@@ -320,7 +324,11 @@ export function VariablesTab({ t, onCount }: VariablesTabProps): React.JSX.Eleme
                           <>
                             <Tag tone="quiet">{t(`variables.source.${current.source}`)}</Tag>
                             <Tag tone={current.configured ? 'ok' : 'warn'}>
-                              {current.configured ? t('variables.configured') : t('variables.unconfigured')}
+                              {current.configured
+                                ? t('variables.configured')
+                                : current.credential === 'unavailable'
+                                  ? t('variables.credentialUnavailable')
+                                  : t('variables.unconfigured')}
                             </Tag>
                           </>
                         )}

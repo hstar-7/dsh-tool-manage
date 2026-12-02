@@ -57,7 +57,11 @@ function bareHost(): {
 /** The plugin's tools over one host and policy controller. */
 function toolsFor(
   host: unknown,
-  policy: { current(): PolicyDocument; save(input: unknown): Promise<PolicyDocument> },
+  policy: {
+    current(): PolicyDocument
+    save(input: unknown): Promise<PolicyDocument>
+    status(): Record<string, unknown>
+  },
 ): Map<string, Tool> {
   const tools = createToolManagerTools(host as never, policy as never) as unknown as Tool[]
   return new Map(tools.map((tool) => [tool.name, tool]))
@@ -73,7 +77,11 @@ async function run(tools: Map<string, Tool>, name: string, args: unknown, agent?
 test('every tool declares a supported object schema and an action enum', () => {
   const tools = createToolManagerTools(
     bareHost() as never,
-    { current: emptyPolicy, save: async (input: unknown) => input as PolicyDocument } as never,
+    {
+      current: emptyPolicy,
+      save: async (input: unknown) => input as PolicyDocument,
+      status: () => ({}),
+    } as never,
   )
   assert.deepEqual(
     tools.map((tool) => tool.name),
@@ -110,6 +118,7 @@ test('skill_roots replaces and clears custom scan directories', async () => {
     const tools = toolsFor(bareHost(), {
       current: emptyPolicy,
       save: async (input: unknown) => input as PolicyDocument,
+      status: () => ({}),
     })
     const saved = (await run(tools, 'skill_roots', { action: 'set', directories: [extra] })) as {
       roots: { key: string; path: string; custom?: boolean; exists: boolean }[]
@@ -144,6 +153,7 @@ test('skill_manage lists, creates, reads, updates, and deletes a skill', async (
     const tools = toolsFor(bareHost(), {
       current: emptyPolicy,
       save: async (input: unknown) => input as PolicyDocument,
+      status: () => ({}),
     })
     const listed = (await run(tools, 'skill_manage', { action: 'list' })) as {
       roots: { key: string; writable: boolean }[]
@@ -255,6 +265,9 @@ test('mcp_manage creates, reads, updates, tests, restarts, enables, labels, and 
       this.value = input as PolicyDocument
       return this.value
     },
+    status(): Record<string, unknown> {
+      return {}
+    },
   }
   const tools = toolsFor(ctx, policy)
 
@@ -352,6 +365,103 @@ test('mcp entry merge clears the other transport and respects explicit nulls', (
   assert.throws(() => mergeMcpEntry(undefined, { transport: 'stdio' }), /requires a non-empty command/)
 })
 
+test('mcp reads normalize a hand-written entry before it reaches the panel or the model', async () => {
+  const raw = { transport: 'stdio', command: 'node', args: ['server.js'] }
+  const settings = {
+    describe: () => [{ ns: 'mcp-manager', revision: 7, value: { servers: { hand: raw } } }],
+    replace: async () => undefined,
+  }
+  const manager = {
+    config: { servers: { get: () => ({ hand: raw }) } },
+    list: () => [{ name: 'hand', configured: true, status: { state: 'connected' } }],
+  }
+  const ctx = {
+    ...bareHost(),
+    get(name: string): unknown {
+      if (name === 'settings') return settings
+      if (name === 'mcpManager') return manager
+      return undefined
+    },
+  }
+  const tools = toolsFor(ctx, {
+    current: emptyPolicy,
+    save: async (input: unknown) => input as PolicyDocument,
+    status: () => ({}),
+  })
+  const detail = (await run(tools, 'mcp_manage', { action: 'get', name: 'hand' })) as {
+    server: { entry: { enabled: boolean; args: string[]; reconnect: Record<string, number | boolean> } }
+  }
+  assert.equal(detail.server.entry.enabled, true)
+  assert.deepEqual(detail.server.entry.args, ['server.js'])
+  assert.equal(detail.server.entry.reconnect['enabled'], true)
+  assert.equal(detail.server.entry.reconnect['maxAttempts'], 10)
+})
+
+test('a plugin-registered server reports the live disabled state instead of assuming enabled', async () => {
+  const settings = {
+    describe: () => [{ ns: 'mcp-manager', revision: 1, value: { servers: {} } }],
+    replace: async () => undefined,
+  }
+  const manager = {
+    config: { servers: { get: () => ({}) } },
+    list: () => [{ name: 'provided', configured: false, status: { state: 'disabled' } }],
+  }
+  const ctx = {
+    ...bareHost(),
+    get(name: string): unknown {
+      if (name === 'settings') return settings
+      if (name === 'mcpManager') return manager
+      return undefined
+    },
+  }
+  const tools = toolsFor(ctx, {
+    current: emptyPolicy,
+    save: async (input: unknown) => input as PolicyDocument,
+    status: () => ({}),
+  })
+  const listed = (await run(tools, 'mcp_manage', { action: 'list' })) as {
+    servers: { name: string; enabled: boolean; registered: boolean }[]
+  }
+  assert.deepEqual(
+    listed.servers.map(({ name, enabled, registered }) => ({ name, enabled, registered })),
+    [{ name: 'provided', enabled: false, registered: true }],
+  )
+})
+
+test('a nested HMR transaction becomes an actionable tool error, not an internal one', async () => {
+  const settings = {
+    describe: () => [{ ns: 'mcp-manager', revision: 1, value: { servers: {} } }],
+    replace: async () => {
+      throw new Error('HMR transactions cannot be nested')
+    },
+  }
+  const ctx = {
+    ...bareHost(),
+    get(name: string): unknown {
+      if (name === 'settings') return settings
+      if (name === 'mcpManager') return { config: { servers: { get: () => ({}) } }, list: () => [] }
+      return undefined
+    },
+  }
+  const tools = toolsFor(ctx, {
+    current: emptyPolicy,
+    save: async (input: unknown) => input as PolicyDocument,
+    status: () => ({}),
+  })
+  await assert.rejects(
+    run(tools, 'mcp_manage', {
+      action: 'create',
+      name: 'nested',
+      entry: { transport: 'stdio', command: 'node' },
+    }),
+    (error: unknown) =>
+      error instanceof Error &&
+      (error as { code?: string }).code === 'unavailable' &&
+      /HMR transactions cannot be nested/.test(error.message) &&
+      /面板/.test(error.message),
+  )
+})
+
 test('catalog reads presets and the registry without writing policy', async () => {
   const ctx = {
     ...bareHost(),
@@ -379,7 +489,11 @@ test('catalog reads presets and the registry without writing policy', async () =
       return undefined
     },
   }
-  const tools = toolsFor(ctx, { current: emptyPolicy, save: async (input: unknown) => input as PolicyDocument })
+  const tools = toolsFor(ctx, {
+    current: emptyPolicy,
+    save: async (input: unknown) => input as PolicyDocument,
+    status: () => ({}),
+  })
 
   const presets = (await run(tools, 'catalog', { action: 'presets' }, { session: {} })) as {
     presets: { id: string; isDefault: boolean }[]
@@ -418,6 +532,9 @@ test('visibility_manage patches one policy slice at a time', async () => {
     async save(input: unknown): Promise<PolicyDocument> {
       this.value = input as PolicyDocument
       return this.value
+    },
+    status(): Record<string, unknown> {
+      return {}
     },
   }
   const tools = toolsFor(bareHost(), policy)

@@ -57,7 +57,7 @@ export {
   restartMcpServer,
   upsertMcpServer,
 } from './mcp-config.js'
-export { defaultMcpEntry, normalizeMcpEntry } from '../shared/mcp.js'
+export { coerceMcpEntry, defaultMcpEntry, normalizeMcpEntry } from '../shared/mcp.js'
 export { groupMcpTools, mcpToolName, splitMcpToolName } from './mcp-tools.js'
 export { collectOtherTools } from './other-tools.js'
 export {

@@ -2972,6 +2972,18 @@
 }
 
 /* The panel's own failure face: readable where an empty column would not be. */
+.tm-crashWrap {
+  min-height: 0;
+  overflow: auto;
+}
+
+.tm-crashTitle {
+  margin: 24px 24px 0;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .tm-crash {
   margin: 24px;
   padding: 16px 18px;

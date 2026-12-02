@@ -3,6 +3,7 @@ import React from 'react'
 
 import type { ConfigFormHandle, McpManagerRemote, Translator } from '../context.js'
 import { McpTab } from './McpTab.js'
+import { PanelBoundary } from './PanelBoundary.js'
 import { SkillsTab } from './SkillsTab.js'
 import { BookIcon, CloseIcon, SlidersIcon, TerminalIcon, VariableIcon, WrenchIcon } from './icons.js'
 import { OtherTab } from './OtherTab.js'
@@ -83,16 +84,24 @@ export function ToolManagerPage({ t, configForms, remote, onClose }: ToolManager
 
       <div className="tm-panels">
         <div className="tm-panel" hidden={tab !== 'mcp'}>
-          <McpTab t={t} configForms={configForms} remote={remote} onCount={onMcpCount} />
+          <PanelBoundary label={t('tab.mcp')}>
+            <McpTab t={t} configForms={configForms} remote={remote} onCount={onMcpCount} />
+          </PanelBoundary>
         </div>
         <div className="tm-panel" hidden={tab !== 'skills'}>
-          <SkillsTab t={t} onCount={onSkillCount} />
+          <PanelBoundary label={t('tab.skills')}>
+            <SkillsTab t={t} onCount={onSkillCount} />
+          </PanelBoundary>
         </div>
         <div className="tm-panel" hidden={tab !== 'variables'}>
-          <VariablesTab t={t} onCount={onVariableCount} />
+          <PanelBoundary label={t('tab.variables')}>
+            <VariablesTab t={t} onCount={onVariableCount} />
+          </PanelBoundary>
         </div>
         <div className="tm-panel" hidden={tab !== 'other'}>
-          <OtherTab t={t} onCount={onOtherCount} />
+          <PanelBoundary label={t('tab.other')}>
+            <OtherTab t={t} onCount={onOtherCount} />
+          </PanelBoundary>
         </div>
       </div>
     </div>

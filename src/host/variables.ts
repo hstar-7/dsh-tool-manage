@@ -216,16 +216,19 @@ async function summarize(
 ): Promise<VariableSummaryInfo> {
   const can = permissionsFor(record, actor)
   let configured = false
+  let credential: VariableSummaryInfo['credential'] = 'unavailable'
   let masked = FALLBACK_MASK
   let value: string | undefined
   if (credentials !== undefined) {
     try {
       const info = await credentials.describe(name)
       configured = info.configured
+      credential = info.configured ? 'present' : 'missing'
       if (typeof info.masked === 'string' && info.masked !== '') masked = info.masked
       if (can.read && info.configured) value = (await credentials.resolve(name))?.value
     } catch {
       // A store failure leaves the row masked rather than failing the whole list.
+      credential = 'unavailable'
     }
   }
   return {
@@ -234,6 +237,7 @@ async function summarize(
     description: record.description,
     source: record.source,
     configured,
+    credential,
     masked,
     ...(value === undefined ? {} : { value }),
     permissions: { human: { ...record.permissions.human }, ai: { ...record.permissions.ai } },
@@ -340,13 +344,18 @@ export async function saveVariable(
     }
     record.updatedAt = now
 
+    // Metadata first: a failure here leaves nothing behind. If the value write
+    // then fails, the variable stays listed (with `credential: missing`) and
+    // the same edit can be retried; the opposite order would leave a secret
+    // the panel can neither see nor delete.
+    document.variables[name] = record
+    await writeVariableDocument(document)
+
     if (typeof input.value === 'string') {
       if (input.value.length > 0) await credentials.set(name, input.value)
       else await credentials.unset(name)
     }
 
-    document.variables[name] = record
-    await writeVariableDocument(document)
     return await summarize(credentials, name, record, actor)
   })
 }
@@ -364,6 +373,9 @@ export async function deleteVariable(host: VariableHost, name: string, actor: Va
     if (record === undefined) throw new Error(`变量 "${name}" 不存在`)
     if (!permissionsFor(record, actor).delete) throw new Error(`当前身份没有删除变量 "${name}" 的权限`)
     const credentials = credentialsOf(host)
+    // Unset first: if the document write then fails, the row stays visible as
+    // `credential: missing` and deletion can be retried; the opposite order
+    // would leave a secret with no row pointing at it.
     if (credentials !== undefined) await credentials.unset(name)
     delete document.variables[name]
     await writeVariableDocument(document)

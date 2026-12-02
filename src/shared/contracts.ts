@@ -232,9 +232,21 @@ export interface PresetListResult {
   defaultId?: string
 }
 
+/** Load state of the injection policy file, present only when it was unreadable. */
+export interface PolicyStatusInfo {
+  /** Why the stored document could not be loaded; the policy is empty until saved. */
+  error?: string
+  /** Where the unreadable document was moved, when isolation succeeded. */
+  backupPath?: string
+  /** True when the document could not be isolated, so the Host refuses to save over it. */
+  writeBlocked?: boolean
+}
+
 /** Policy read/write payload. */
 export interface PolicyResult {
   policy: InjectionPolicy
+  /** Set when the stored file existed but could not be used as-is. */
+  status?: PolicyStatusInfo
 }
 
 /** One tool the Host registry exposes outside the MCP namespace. */
@@ -282,6 +294,11 @@ export interface VariableSummaryInfo {
   source: VariableSource
   /** Whether the credential store currently holds a value. */
   configured: boolean
+  /**
+   * Why `configured` has its value: the store answered that no value exists
+   * (`missing`), or the store itself could not be read (`unavailable`).
+   */
+  credential: 'present' | 'missing' | 'unavailable'
   /** Provider-masked preview, safe for every actor. */
   masked: string
   /** The value, only when the asking actor may read it. */

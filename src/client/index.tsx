@@ -15,6 +15,7 @@ import { PANEL_ID } from '../shared/identity.js'
 import type { ClientContext, ConfigFormHandle, McpManagerRemote } from './context.js'
 import { en, zh } from './locales.js'
 import { SlidersIcon } from './ui/icons.js'
+import { PanelBoundary } from './ui/PanelBoundary.js'
 import { ToolManagerPage } from './ui/Page.js'
 import type { ToolManagerPageProps } from './ui/Page.js'
 
@@ -22,25 +23,6 @@ import type { ToolManagerPageProps } from './ui/Page.js'
 const NS = 'toolManager'
 /** Loader row id whose `servers` map the MCP tab edits. */
 const MCP_ENTRY = 'mcp-manager'
-
-/**
- * Keep one broken tab from taking the whole panel down. The panel is the only
- * place these tools can be repaired, so a render error has to stay readable
- * instead of leaving an empty column.
- */
-class PanelBoundary extends React.Component<{ children: React.ReactNode }, { stack: string | null }> {
-  override state: { stack: string | null } = { stack: null }
-
-  static getDerivedStateFromError(error: unknown): { stack: string } {
-    const stack = error instanceof Error ? (error.stack ?? error.message) : String(error)
-    return { stack }
-  }
-
-  override render(): React.ReactNode {
-    if (this.state.stack !== null) return <pre className="tm-crash">{this.state.stack}</pre>
-    return this.props.children
-  }
-}
 
 /** The registered component: the panel behind a failure boundary. */
 function GuardedPage(props: ToolManagerPageProps): React.JSX.Element {

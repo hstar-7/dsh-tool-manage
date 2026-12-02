@@ -4,12 +4,12 @@
  * registry changes.
  */
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
-import { McpPolicyController, normalizePolicy } from '../lib/index.js'
+import { McpPolicyController, emptyPolicy, normalizePolicy } from '../lib/index.js'
 
 interface Call {
   deny: string[]
@@ -159,6 +159,48 @@ test('saving writes the document as JSON', async () => {
     )
     const parsed = JSON.parse(await readFile(path, 'utf8')) as { version: number }
     assert.equal(parsed.version, 5)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a broken policy file is isolated and reported instead of silently becoming empty', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tm-policy-'))
+  const path = join(dir, 'policy.json')
+  try {
+    await writeFile(path, '{ not json', 'utf8')
+    const { host } = fakeHost()
+    const warnings: string[] = []
+    Object.assign(host, { logger: { warn: (message: string) => warnings.push(message) } })
+    const controller = new McpPolicyController(host, path)
+    await controller.start()
+
+    const status = controller.status()
+    assert.match(status.error ?? '', /无法读取/)
+    assert.ok(status.backupPath !== undefined)
+    assert.match(await readFile(status.backupPath, 'utf8'), /not json/)
+    assert.deepEqual(controller.current(), emptyPolicy())
+    assert.equal(warnings.length, 1)
+
+    // A later save writes a new document and clears the degraded state; the
+    // original bytes remain in the backup.
+    await controller.save(emptyPolicy())
+    assert.deepEqual(controller.status(), {})
+    assert.equal((JSON.parse(await readFile(path, 'utf8')) as { version: number }).version, 5)
+    assert.match(await readFile(status.backupPath, 'utf8'), /not json/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a missing policy file is a silent first run, not a degraded state', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tm-policy-'))
+  const path = join(dir, 'policy.json')
+  try {
+    const controller = new McpPolicyController(fakeHost().host, path)
+    await controller.start()
+    assert.deepEqual(controller.status(), {})
+    assert.deepEqual(controller.current(), emptyPolicy())
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

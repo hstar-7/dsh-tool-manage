@@ -15,6 +15,7 @@ import type {
   McpStatusView,
   McpToolInfo,
   McpToolsResult,
+  PolicyStatusInfo,
   VariableSummaryInfo,
 } from '../../shared/contracts.js'
 import { mapEntryStrings, toNativeToken, toSugarToken } from '../../shared/variables.js'
@@ -23,7 +24,7 @@ import { fetchMcpTools, fetchPolicy, fetchVariables, savePolicy } from '../api.j
 import { AgentInjectionCard } from './AgentInjectionCard.js'
 import { VariableInput } from './VariablePicker.js'
 import { McpGlyph, McpIconButton } from './McpIcon.js'
-import { MCP_SERVER_NAME, cloneMcpEntry, defaultMcpEntry, normalizeMcpEntry } from '../../shared/mcp.js'
+import { MCP_SERVER_NAME, cloneMcpEntry, coerceMcpEntry, defaultMcpEntry, normalizeMcpEntry } from '../../shared/mcp.js'
 import {
   Button,
   Callout,
@@ -191,7 +192,16 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
 
   const [variables, setVariables] = React.useState<VariableSummaryInfo[]>([])
 
-  const servers = (snapshot.value?.servers ?? {}) as McpServerMap
+  // The settings mirror can hand back an entry written by an older release,
+  // by hand, or by another surface. Normalize before any consumer reads a
+  // nested field, so one incomplete row cannot crash the whole panel.
+  const servers = React.useMemo((): McpServerMap => {
+    const out: McpServerMap = {}
+    for (const [name, entry] of Object.entries(snapshot.value?.servers ?? {})) {
+      out[name] = coerceMcpEntry(entry)
+    }
+    return out
+  }, [snapshot.value])
   const names = Object.keys(servers).sort()
   const namesKey = names.join('|')
   const known = React.useMemo(() => new Set(variables.map((variable) => variable.name)), [variables])
@@ -251,6 +261,7 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
   const [tools, setTools] = React.useState<Record<string, McpToolInfo[]>>({})
   const [toolsError, setToolsError] = React.useState<string | null>(null)
   const [icons, setIcons] = React.useState<Record<string, string>>({})
+  const [policyStatus, setPolicyStatus] = React.useState<PolicyStatusInfo | undefined>(undefined)
 
   const viewNamesKey = Object.keys(views).sort().join('|')
 
@@ -274,7 +285,7 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
     if (selected === null) return
     const entry = serversView[selected]
     if (entry === undefined) return
-    setDraft(cloneMcpEntry(entry))
+    setDraft(cloneMcpEntry(coerceMcpEntry(entry)))
     setDraftNonce((previous) => previous + 1)
     setNameDraft(selected)
     setProbe(null)
@@ -304,7 +315,9 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
     let cancelled = false
     void fetchPolicy()
       .then((document) => {
-        if (!cancelled) setIcons(document.icons ?? {})
+        if (cancelled) return
+        setIcons(document.policy.icons ?? {})
+        setPolicyStatus(document.status)
       })
       .catch(() => {
         // An older Host may not expose icons yet; the derived glyph still works.
@@ -330,7 +343,7 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
   }, [snapshot.revision])
 
   const saveIcon = async (server: string, value: string): Promise<void> => {
-    const document = await fetchPolicy()
+    const document = (await fetchPolicy()).policy
     const next = { ...(document.icons ?? {}) }
     const glyph = Array.from(value.trim()).slice(0, 8).join('')
     if (glyph === '') delete next[server]
@@ -588,6 +601,13 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
       {watchError === null ? null : (
         <Callout tone="error" title={t('mcp.error.statusTitle')}>
           {watchError}
+        </Callout>
+      )}
+      {policyStatus?.error === undefined ? null : (
+        <Callout tone="warn" title={t('mcp.error.policyTitle')}>
+          {policyStatus.backupPath === undefined
+            ? policyStatus.error
+            : `${policyStatus.error}（已备份到 ${policyStatus.backupPath}；保存会写入一份新策略）`}
         </Callout>
       )}
       {snapshot.status === 'unavailable' ? (

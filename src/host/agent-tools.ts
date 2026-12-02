@@ -406,7 +406,13 @@ async function runSkillRootsAction(args: Record<string, unknown>): Promise<unkno
 /** Run one `visibility_manage` action. */
 async function runVisibilityAction(policy: McpPolicyController, args: Record<string, unknown>): Promise<unknown> {
   const action = requireEnum(args, 'action', VISIBILITY_ACTIONS)
-  if (action === 'get') return { policy: policy.current() }
+  if (action === 'get') {
+    const status = policy.status()
+    return {
+      policy: policy.current(),
+      ...(Object.keys(status).length === 0 ? {} : { status }),
+    }
+  }
   const next = JSON.parse(JSON.stringify(policy.current())) as InjectionPolicy
   if (action === 'remove_injection') {
     const kind = requireEnum(args, 'kind', ['mcp', 'skill'] as const)
@@ -601,6 +607,7 @@ export function createToolManagerTools(ctx: HostContext, policy: McpPolicyContro
         '`list` returns configured and plugin-provided servers with live status and tool names; `get` adds the stored entry and full tool schemas. ' +
         'Writes go through the shared settings queue, so the Host validates and rebuilds the connection without a restart. ' +
         'Plugin-provided servers are read-only except for test, restart, and label. ' +
+        'If the Host rejects a write as a nested configuration transaction, make that change in the panel instead. ' +
         'Entry strings may embed `{{name}}` variables; the Host stores them as native credential templates.',
       parameters: actionSchema([
         { action: 'list', description: 'List configured and plugin-provided servers with status and tool names.' },

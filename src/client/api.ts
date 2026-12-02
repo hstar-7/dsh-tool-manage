@@ -5,8 +5,9 @@
 import { ROUTE_BASE } from '../shared/identity.js'
 import type {
   InjectionPolicy,
-  OtherToolsResult,
   McpToolsResult,
+  OtherToolsResult,
+  PolicyResult,
   PresetListResult,
   SkillCreateRequest,
   SkillDocumentInfo,
@@ -150,10 +151,9 @@ export async function fetchPresets(signal?: AbortSignal): Promise<PresetListResu
   return await get<PresetListResult>(`${ROUTE_BASE}/presets`, signal)
 }
 
-/** Read the current per-preset policy document. */
-export async function fetchPolicy(signal?: AbortSignal): Promise<InjectionPolicy> {
-  const payload = await get<{ policy: InjectionPolicy }>(`${ROUTE_BASE}/policy`, signal)
-  return payload.policy
+/** Read the current per-preset policy document and its load state. */
+export async function fetchPolicy(signal?: AbortSignal): Promise<PolicyResult> {
+  return await get<PolicyResult>(`${ROUTE_BASE}/policy`, signal)
 }
 
 /** Replace the policy document. */

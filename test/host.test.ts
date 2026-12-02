@@ -17,6 +17,7 @@ import { test } from 'node:test'
 import {
   apply,
   applySkillFields,
+  coerceMcpEntry,
   createSkillContent,
   createSkillDocument,
   defaultSkillRoots,
@@ -250,4 +251,30 @@ test('every management route delegates admission to the web server', () => {
     assert.equal(route.auth, 'required')
     assert.match(route.path, /^\/dsh-tool-manage\//)
   }
+})
+
+test('coerces a partial stored MCP entry into the full form shape', () => {
+  const entry = coerceMcpEntry({
+    transport: 'streamable-http',
+    url: 'https://example.test/mcp',
+    headers: { Authorization: 'Bearer x' },
+    enabled: false,
+  })
+  assert.equal(entry.transport, 'streamable-http')
+  assert.equal(entry.url, 'https://example.test/mcp')
+  assert.deepEqual(entry.headers, { Authorization: 'Bearer x' })
+  assert.equal(entry.enabled, false)
+  assert.deepEqual(entry.reconnect, {
+    enabled: true,
+    initialDelayMs: 500,
+    maxDelayMs: 30_000,
+    maxAttempts: 10,
+  })
+  assert.equal(entry.startupTimeoutMs, 30_000)
+
+  // Garbage still yields a usable form instead of throwing during render.
+  const fallback = coerceMcpEntry({ transport: 'nope', args: [1, 'ok'], reconnect: { maxAttempts: -1 } })
+  assert.equal(fallback.transport, 'stdio')
+  assert.deepEqual(fallback.args, ['ok'])
+  assert.equal(fallback.reconnect.maxAttempts, 10)
 })

@@ -118,3 +118,18 @@ test('the plugin server rule and icon follow the renamed server', () => {
   assert.equal(policy.icons['dsh-tool-manage'], 'T')
   assert.equal(Object.hasOwn(policy.icons, 'tool-manager'), false)
 })
+
+test('when both server names have a rule, the legacy key is kept instead of dropped', () => {
+  const policy = normalizePolicy({
+    version: 5,
+    mcp: {
+      'tool-manager': { default: false, presets: { review: true } },
+      'dsh-tool-manage': { default: true, presets: {} },
+    },
+    icons: { 'tool-manager': 'T', 'dsh-tool-manage': 'D' },
+  })
+  assert.deepEqual(policy.mcp['dsh-tool-manage'], { default: true, presets: {} })
+  assert.deepEqual(policy.mcp['tool-manager'], { default: false, presets: { review: true } })
+  assert.equal(policy.icons['dsh-tool-manage'], 'D')
+  assert.equal(policy.icons['tool-manager'], 'T')
+})

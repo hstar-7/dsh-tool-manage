@@ -11,13 +11,14 @@ import type { McpServerEntry, McpServerMap, McpServerView, McpToolInfo } from '.
 import {
   DEFAULT_RECONNECT,
   MCP_SERVER_NAME,
+  coerceMcpEntry,
   defaultMcpEntry,
   isMcpTransport,
   normalizeMcpEntry,
 } from '../shared/mcp.js'
 import type { HostContext } from './context.js'
 import { groupMcpTools } from './mcp-tools.js'
-import { asRecord } from './tool-kit.js'
+import { ToolError, asRecord } from './tool-kit.js'
 
 /** One settings descriptor as the Host settings service returns it. */
 interface SettingsDescriptorFace {
@@ -95,8 +96,10 @@ export function readMcpConfig(ctx: HostContext): McpConfigSnapshot | undefined {
     const descriptor = exact ?? shaped
     if (descriptor === undefined) return undefined
     const value = asRecord(descriptor.value)
-    const servers = value === undefined ? {} : (asRecord(value['servers']) ?? {})
-    return { ns: descriptor.ns, revision: descriptor.revision, servers: servers as McpServerMap }
+    const raw = value === undefined ? {} : (asRecord(value['servers']) ?? {})
+    const servers: McpServerMap = {}
+    for (const [name, entry] of Object.entries(raw)) servers[name] = coerceMcpEntry(entry)
+    return { ns: descriptor.ns, revision: descriptor.revision, servers }
   } catch {
     return undefined
   }
@@ -105,7 +108,10 @@ export function readMcpConfig(ctx: HostContext): McpConfigSnapshot | undefined {
 /** The live configured map, used for reads when settings is unavailable. */
 export function liveMcpServers(ctx: HostContext): McpServerMap {
   try {
-    return managerOf(ctx)?.config?.servers?.get() ?? {}
+    const raw = managerOf(ctx)?.config?.servers?.get() ?? {}
+    const servers: McpServerMap = {}
+    for (const [name, entry] of Object.entries(raw)) servers[name] = coerceMcpEntry(entry)
+    return servers
   } catch {
     return {}
   }
@@ -148,7 +154,9 @@ export function listMcpServers(ctx: HostContext): { servers: McpServerSummary[];
       name,
       configured: entry !== undefined,
       registered: entry === undefined && view !== undefined,
-      enabled: entry?.enabled ?? true,
+      // A plugin-registered server has no stored entry; its durable switch is
+      // the live instance, so report that instead of assuming "enabled".
+      enabled: entry?.enabled ?? view?.status?.state !== 'disabled',
       transport: entry?.transport ?? 'unknown',
       endpoint: entry === undefined ? '' : entry.transport === 'stdio' ? entry.command : entry.url,
       ...(view === undefined ? {} : { status: view.status }),
@@ -214,6 +222,18 @@ function isConflict(error: unknown): boolean {
 }
 
 /**
+ * The Host serializes profile edits through its HMR transaction queue. A tool
+ * call that already runs inside one (the desktop path can do this) gets a
+ * nested-transaction rejection instead of a write. The queue cannot be
+ * re-entered safely from here — awaiting its tail from inside the current
+ * transaction would deadlock — so report an actionable failure instead of an
+ * opaque `internal`.
+ */
+function isNestedTransaction(error: unknown): boolean {
+  return error instanceof Error && error.message.includes('HMR transactions cannot be nested')
+}
+
+/**
  * Apply a mutation to the stored map, retrying once after a revision conflict.
  * @param ctx - Host services.
  * @param mutate - pure change from the current map to the next map.
@@ -235,6 +255,12 @@ async function writeMcpServers(
       return next
     } catch (error) {
       lastError = error
+      if (isNestedTransaction(error)) {
+        throw new ToolError(
+          'unavailable',
+          'MCP 配置写入被宿主的配置事务拒绝（HMR transactions cannot be nested）。请从「工具管理 → MCP 服务」面板修改；Agent 工具无法在配置事务内写宿主配置。',
+        )
+      }
       if (attempt > 0 || !isConflict(error)) throw error
     }
   }
