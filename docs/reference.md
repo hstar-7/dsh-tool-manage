@@ -7,7 +7,7 @@ answers:
   - 数据写到哪里？
   - 支持哪些安装方式？
 owner: hcstar
-last_check: 2026-12-02
+last_check: 2026-12-03
 sources:
   - src/host/routes.ts
   - src/host/agent-tools.ts
@@ -22,7 +22,7 @@ sources:
 > **不答**：为什么这样分层 → [architecture](architecture.md)；怎么构建/验证 → [development](development.md)。
 > **读我当**：查一个接口、一个工具动作，或确认某个文件归谁管。
 > **别读我当**：只需要安装步骤 → 根目录 `README.md` 的“安装”一节。
-> **依据**：`src/host/routes.ts`、`src/host/agent-tools.ts`、`src/host/variables.ts`、`src/host/state.ts`、`package.json`（最后核对 2026-12-02）。
+> **依据**：`src/host/routes.ts`、`src/host/agent-tools.ts`、`src/host/variables.ts`、`src/host/state.ts`、`package.json`（最后核对 2026-12-03）。
 
 ## 包与安装
 
@@ -36,12 +36,12 @@ sources:
 
 | 安装方式     | 命令                                                                              | 构建行为                                                          |
 | ------------ | --------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| npm（推荐）  | `dsh plugin --profile web add @hcstar/dsh-tool-manage@next`                       | 用包内预构建的 `lib/`，不跑构建脚本                               |
+| npm（推荐）  | `dsh plugin --profile web add @hcstar/dsh-tool-manage`                            | 用包内预构建的 `lib/`，不跑构建脚本                               |
 | GitHub       | `dsh plugin --profile web add "github:hstar-7/dsh-tool-manage#<commit>"`          | 使用最近一次发布提交的 `lib/`，不跑构建脚本，不需要 `allowBuilds` |
-| 本地 tarball | `pnpm pack`，再 `dsh plugin --profile web add ./hcstar-dsh-tool-manage-0.1.1.tgz` | 用 tarball 内的 `lib/`                                            |
+| 本地 tarball | `pnpm pack`，再 `dsh plugin --profile web add ./hcstar-dsh-tool-manage-0.1.2.tgz` | 用 tarball 内的 `lib/`                                            |
 | 源码目录     | `pnpm build` 后 `dsh plugin --profile web add file:/path/to/repo`                 | 读取仓库内的 `lib/`；改源码后先本地构建                           |
 
-当前所有 `0.x` 版本都是非稳定版：新版本发到 npm `next`，安装请用 `@next`；`latest` 保留给 `1.0.0`（旧的 `latest` 需要 2FA 才能移除）。安装后执行 `dsh restart`。GitHub 方式请固定 commit，不要用浮动分支；仓库内的 `lib/` 只在发版时更新，由 Release 工作流校验。
+当前 `0.x` 版本在 API 语义上仍是非稳定版，但普通版本发到 npm `latest`，默认安装即可拿到最新 patch；只有 `-rc`/`-beta` 预发布在 `next`。安装后执行 `dsh restart`。GitHub 方式请固定 commit，不要用浮动分支；仓库内的 `lib/` 只在发版时更新，由 Release 工作流校验。
 
 ## HTTP 路由
 

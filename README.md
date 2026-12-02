@@ -72,11 +72,11 @@
 ### 从 npm（推荐）
 
 ```bash
-dsh plugin --profile web add @hcstar/dsh-tool-manage@next
+dsh plugin --profile web add @hcstar/dsh-tool-manage
 dsh restart
 ```
 
-npm 包内已经带好 `lib/`，不会在安装时执行构建脚本。当前所有 `0.x` 版本都是非稳定版，发布在 npm 的 `next` tag；`1.0.0` 起才会成为稳定 `latest`。
+npm 包内已经带好 `lib/`，不会在安装时执行构建脚本。`0.x` 在语义化版本里仍是非稳定 API，但普通版本发布到 npm 的 `latest`；只有 `-rc`/`-beta` 预发布在 `next`。
 
 ### 从 GitHub
 

@@ -6,7 +6,7 @@ answers:
   - 为什么用 OIDC 而不是 npm token？
   - 第一次发布/重新发布怎么做？
 owner: hcstar
-last_check: 2026-12-02
+last_check: 2026-12-03
 sources:
   - .github/workflows/release.yml
   - .github/workflows/ci.yml
@@ -21,7 +21,7 @@ sources:
 > **不答**：日常构建/测试 → [development](development.md)；包内字段 → [reference](reference.md)。
 > **读我当**：要发版、第一次发布、或 Release 失败要判断能不能重跑。
 > **别读我当**：只是安装 → 根目录 `README.md`。
-> **依据**：`.github/workflows/release.yml`、`.github/workflows/ci.yml`、`scripts/release-notes.mjs`、`package.json`（最后核对 2026-12-02）。
+> **依据**：`.github/workflows/release.yml`、`.github/workflows/ci.yml`、`scripts/release-notes.mjs`、`package.json`（最后核对 2026-12-03）。
 
 发布完全由 annotated Git tag 驱动。推一个匹配 `v<semver>` 的 tag 会触发 **Release** 工作流：校验 tag 与 `package.json` 版本一致、跑 `pnpm release:check`、用 **OIDC trusted publishing** 发 npm、再用 CHANGELOG 建 GitHub Release。
 
@@ -33,21 +33,22 @@ sources:
 - tag 必须是 annotated，命名 `vX.Y.Z`（例如 `v0.1.0`）；不要 `release-` 前缀、不要裸版本号、不要空格。
 - tag 必须指向 `main` 上的提交，且与 `package.json` 的 `version` 完全一致；不一致时工作流在发布前失败。
 - 已发布的 tag 不要移动、删除或复用；需要修复就发新的 patch。
-- **所有 `0.x` 都是非稳定版**：即使 tag 没有 `-rc`，也发 npm `next` + GitHub prerelease；`1.0.0` 起才发 `latest`。
-- `0.x` 发布后不要给 `latest`；如果历史版本还占着 `latest`，用 `npm dist-tag rm @hcstar/dsh-tool-manage latest` 移除。
-- 预发布可以用 `vX.Y.Z-rc.N`（或 `-beta.N`），同样走 `next`。
+- **`0.x` 的 API 仍是非稳定版**，但普通 `0.x` 版本发 npm `latest` + 普通 GitHub Release；只有带 `-rc`/`-beta` 的预发布才发 `next` + prerelease。
+- `latest` 应始终指向最新的普通版本；历史 `latest` 偏旧时用 `npm dist-tag add @hcstar/dsh-tool-manage@X.Y.Z latest` 修正（需要 npm 登录/2FA）。
+- 预发布用 `vX.Y.Z-rc.N`（或 `-beta.N`），走 `next` + prerelease。
 
-| tag      | npm dist-tag             | GitHub Release    |
-| -------- | ------------------------ | ----------------- |
-| `v0.1.0` | `latest`（历史，已移除） | 已改为 prerelease |
-| `v0.1.1` | `next`                   | prerelease        |
-| `v1.0.0` | `latest`                 | 普通              |
+| tag           | npm dist-tag       | GitHub Release |
+| ------------- | ------------------ | -------------- |
+| `v0.1.1`      | `next`（历史规则） | prerelease     |
+| `v0.1.2`      | `latest`           | 普通           |
+| `v0.2.0-rc.1` | `next`             | prerelease     |
+| `v1.0.0`      | `latest`           | 普通           |
 
 ## 首次发布（bootstrap）
 
 npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能配置 trusted publisher（[npm/cli#8544](https://github.com/npm/cli/issues/8544)）。所以新包要先用交互式 2FA 发一个 `0.0.0`，再配置信任。
 
-**当前包已完成这一步**：`@hcstar/dsh-tool-manage` 已有 `0.0.0`（`bootstrap` tag）、`0.1.0`（历史版本，`latest` 仍指向它，待 2FA 移除）和 `0.1.1`（`next`、prerelease、provenance）。下面保留给未来新包或重建场景。
+**当前包已完成这一步**：`@hcstar/dsh-tool-manage` 已有 `0.0.0`（`bootstrap` tag）、`0.1.0`（历史版本）、`0.1.1`（历史 `next`）和 `0.1.2`（`latest`、普通 Release）。下面保留给未来新包或重建场景。
 
 1. 用能发布 `@hcstar` scope 的账号登录（保存短期 session，不是长期 automation token）：
 
@@ -115,9 +116,9 @@ npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能�
    - 校验 tag 版本等于 `package.json` 的 `version`；
    - 跑 `pnpm release:check`（`pnpm verify` + `git diff --exit-code -- lib`，确保 tag 里的构建产物与源码一致）；
    - 从 `CHANGELOG.md` 抽对应段落；
-   - `npm publish --access public --tag <next|latest>`，用 OIDC；`0.x` 固定用 `next`，该版本已存在则跳过发布；
+   - `npm publish --access public --tag <latest|next>`，用 OIDC；普通版本用 `latest`，带 `-rc`/`-beta` 的预发布用 `next`，该版本已存在则跳过发布；
    - 用该段落建 GitHub Release。
-7. 检查 npm 页面和 GitHub Release。`npm dist-tag ls @hcstar/dsh-tool-manage` 目标只有 `next`（和历史的 `bootstrap`）；如果 `latest` 仍在（指向 0.1.0），需要 2FA 执行 `npm dist-tag rm @hcstar/dsh-tool-manage latest` 移除。GitHub 上所有 `0.x` Release 都应为 prerelease。发布后工作流失败也不要复用 tag；发新的 patch 向前修。
+7. 检查 npm 页面和 GitHub Release。`npm dist-tag ls @hcstar/dsh-tool-manage` 的 `latest` 应指向刚发布的普通版本；`next` 只留给预发布（`bootstrap` 可保留或删除）。GitHub 上只有预发布 tag 应为 prerelease。发布后工作流失败也不要复用 tag；发新的 patch 向前修。
 
 ## 要求
 
@@ -152,7 +153,7 @@ Actions 不可用时，在 tag 对应的干净 checkout 里用交互登录发布
 npm login --registry https://registry.npmjs.org/
 pnpm install --frozen-lockfile
 pnpm verify
-npm publish --access public --tag next   # 0.x 用 next；1.x 起用 latest
+npm publish --access public --tag latest   # 预发布改用 next
 npm logout
 ```
 

@@ -64,25 +64,20 @@ jobs:
             echo "::notice::${name}@${version} is already published; skipping npm publish"
             exit 0
           fi
-          # Every 0.x release is unstable, even without a -rc suffix.
+          # Only an explicit pre-release suffix uses next; a plain 0.x patch
+          # still becomes the default install (latest).
           dist_tag=latest
-          case "$version" in
-            0.*) dist_tag=next ;;
-            *) case "$GITHUB_REF_NAME" in *-*) dist_tag=next ;; esac ;;
-          esac
+          case "$GITHUB_REF_NAME" in *-*) dist_tag=next ;; esac
           npm publish --access public --tag "$dist_tag"
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Every 0.x release is a GitHub prerelease.
+          # Only a pre-release tag is a GitHub prerelease; 0.1.2 is a normal
+          # release even though its major version is still 0.
           prerelease=()
-          version="$(node -p "require('./package.json').version")"
-          case "$version" in
-            0.*) prerelease=(--prerelease) ;;
-            *) case "$GITHUB_REF_NAME" in *-*) prerelease=(--prerelease) ;; esac ;;
-          esac
+          case "$GITHUB_REF_NAME" in *-*) prerelease=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
             --notes-file "$RUNNER_TEMP/release-notes.md" \

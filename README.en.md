@@ -72,11 +72,11 @@ Requirements: DSH `0.2.3-alpha.2` or a later `0.2.x`; building from source needs
 ### From npm (recommended)
 
 ```bash
-dsh plugin --profile web add @hcstar/dsh-tool-manage@next
+dsh plugin --profile web add @hcstar/dsh-tool-manage
 dsh restart
 ```
 
-The npm package ships a prebuilt `lib/`, so no install-time build script runs. Every `0.x` release is unstable and published under the npm `next` tag; `latest` starts at `1.0.0`.
+The npm package ships a prebuilt `lib/`, so no install-time build script runs. A `0.x` API is still unstable, but plain releases go to npm `latest`; only `-rc`/`-beta` pre-releases use `next`.
 
 ### From GitHub
 
