@@ -119,7 +119,7 @@ npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能�
    - 从 `CHANGELOG.md` 抽对应段落；
    - `npm publish --access public --tag <latest|next>`，用 OIDC；普通版本用 `latest`，带 `-rc`/`-beta` 的预发布用 `next`，该版本已存在则跳过发布；
    - 用该段落建 GitHub Release。
-7. 检查 npm 页面和 GitHub Release。`npm dist-tag ls @hcstar/dsh-tool-manage` 的 `latest` 应指向刚发布的普通版本；`next` 只留给预发布（`bootstrap` 可保留或删除）。GitHub 上只有预发布 tag 应为 prerelease。发布后工作流失败也不要复用 tag；发新的 patch 向前修。
+7. 检查 npm 页面和 GitHub Release。`npm dist-tag ls @hcstar/dsh-tool-manage` 的 `latest` 应指向刚发布的普通版本；`next` 只留给预发布；当前历史 `next` 仍指向 0.1.2，清理需要 npm 2FA（见 G-010，`bootstrap` 可保留或删除）。GitHub 上只有预发布 tag 应为 prerelease。发布后工作流失败也不要复用 tag；发新的 patch 向前修。
 
 ## 要求
 
