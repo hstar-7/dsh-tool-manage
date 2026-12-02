@@ -41,7 +41,7 @@ sources:
 | 本地 tarball | `pnpm pack`，再 `dsh plugin --profile web add ./hcstar-dsh-tool-manage-0.1.1.tgz` | 用 tarball 内的 `lib/`                                            |
 | 源码目录     | `pnpm build` 后 `dsh plugin --profile web add file:/path/to/repo`                 | 读取仓库内的 `lib/`；改源码后先本地构建                           |
 
-当前所有 `0.x` 版本都是非稳定版：npm 只发到 `next`，没有 `latest`；`1.0.0` 起才发 `latest`。安装后执行 `dsh restart`。GitHub 方式请固定 commit，不要用浮动分支；仓库内的 `lib/` 只在发版时更新，由 Release 工作流校验。
+当前所有 `0.x` 版本都是非稳定版：新版本发到 npm `next`，安装请用 `@next`；`latest` 保留给 `1.0.0`（旧的 `latest` 需要 2FA 才能移除）。安装后执行 `dsh restart`。GitHub 方式请固定 commit，不要用浮动分支；仓库内的 `lib/` 只在发版时更新，由 Release 工作流校验。
 
 ## HTTP 路由
 

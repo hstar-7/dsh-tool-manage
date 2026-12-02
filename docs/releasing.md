@@ -47,7 +47,7 @@ sources:
 
 npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能配置 trusted publisher（[npm/cli#8544](https://github.com/npm/cli/issues/8544)）。所以新包要先用交互式 2FA 发一个 `0.0.0`，再配置信任。
 
-**当前包已完成这一步**：`@hcstar/dsh-tool-manage` 已有 `0.0.0`（`bootstrap` tag）、`0.1.0`（历史版本，`latest` 已移除）和 `0.1.1`（`next`、prerelease、provenance）。下面保留给未来新包或重建场景。
+**当前包已完成这一步**：`@hcstar/dsh-tool-manage` 已有 `0.0.0`（`bootstrap` tag）、`0.1.0`（历史版本，`latest` 仍指向它，待 2FA 移除）和 `0.1.1`（`next`、prerelease、provenance）。下面保留给未来新包或重建场景。
 
 1. 用能发布 `@hcstar` scope 的账号登录（保存短期 session，不是长期 automation token）：
 
@@ -117,7 +117,7 @@ npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能�
    - 从 `CHANGELOG.md` 抽对应段落；
    - `npm publish --access public --tag <next|latest>`，用 OIDC；`0.x` 固定用 `next`，该版本已存在则跳过发布；
    - 用该段落建 GitHub Release。
-7. 检查 npm 页面和 GitHub Release。`npm dist-tag ls @hcstar/dsh-tool-manage` 应只有 `next`（和历史的 `bootstrap`），没有 `latest`；GitHub 上所有 `0.x` Release 都应为 prerelease。发布后工作流失败也不要复用 tag；发新的 patch 向前修。
+7. 检查 npm 页面和 GitHub Release。`npm dist-tag ls @hcstar/dsh-tool-manage` 目标只有 `next`（和历史的 `bootstrap`）；如果 `latest` 仍在（指向 0.1.0），需要 2FA 执行 `npm dist-tag rm @hcstar/dsh-tool-manage latest` 移除。GitHub 上所有 `0.x` Release 都应为 prerelease。发布后工作流失败也不要复用 tag；发新的 patch 向前修。
 
 ## 要求
 
