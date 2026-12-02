@@ -855,13 +855,6 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
                 </div>
               </div>
 
-              <div className="tm-pathRow">
-                <code className="tm-code tm-code--sm">{doc.path ?? '—'}</code>
-                <span className="tm-pathStats">
-                  {t('skills.stats', { lines: String(doc.content.split('\n').length), bytes: bytes(doc.bytes) })}
-                </span>
-              </div>
-
               {doc.valid ? null : (
                 <Callout tone="error" title={t('skills.invalidTitle')}>
                   {doc.issue === undefined ? t('skills.invalidHint') : doc.issue}
@@ -884,6 +877,18 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
                     <div className="tm-sectionHead">
                       <h3 className="tm-sectionTitle">{t('skills.meta.title')}</h3>
                       <span className="tm-sectionStat">{t('skills.meta.hint')}</span>
+                    </div>
+                    <div className="tm-readonlyRow tm-readonlyRow--path">
+                      <span className="tm-readonlyLabel">{t('skills.field.path')}</span>
+                      <code className="tm-code tm-code--sm" title={doc.path}>
+                        {doc.path ?? '—'}
+                      </code>
+                      <span className="tm-pathStats">
+                        {t('skills.stats', {
+                          lines: String(doc.content.split('\n').length),
+                          bytes: bytes(doc.bytes),
+                        })}
+                      </span>
                     </div>
                     {doc.valid ? (
                       <div className="tm-readonlyRow">

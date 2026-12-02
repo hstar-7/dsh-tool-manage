@@ -1053,21 +1053,6 @@
   padding-bottom: 2px;
 }
 
-.tm-pathRow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.tm-pathRow .tm-code {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .tm-pathStats {
   margin-left: auto;
   font-size: 11px;
@@ -1102,6 +1087,19 @@
 .tm-readonlyHint {
   font-size: 11px;
   color: var(--dsw-alias-label-tertiary);
+}
+
+/* The skill's SKILL.md location: a long path ellipsizes, stats stay visible. */
+.tm-readonlyRow--path .tm-code {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-readonlyRow--path .tm-pathStats {
+  flex: 0 0 auto;
 }
 
 /* ---------------------------------------------------------------- sections */

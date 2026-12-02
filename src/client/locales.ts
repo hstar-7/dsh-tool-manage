@@ -263,6 +263,7 @@ export const zh: Record<string, string> = {
   'skills.field.name': '技能名称',
   'skills.field.nameHint': '小写 kebab-case，例如 my-skill',
   'skills.field.nameLocked': '名称由 frontmatter 决定；目录名可以不同',
+  'skills.field.path': '文件路径',
   'skills.field.description': '描述',
   'skills.field.descriptionHint': '一句话说明这个 Skill 做什么；模型用它判断是否加载。',
   'skills.field.whenToUse': '触发条件 / 何时使用',
@@ -588,6 +589,7 @@ export const en: Record<string, string> = {
   'skills.field.name': 'Skill name',
   'skills.field.nameHint': 'Lower-case kebab-case, e.g. my-skill',
   'skills.field.nameLocked': 'The frontmatter owns the name; the directory may differ',
+  'skills.field.path': 'File path',
   'skills.field.description': 'Description',
   'skills.field.descriptionHint':
     'One sentence on what this skill does; the model uses it to decide whether to load the skill.',
