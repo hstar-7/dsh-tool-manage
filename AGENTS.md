@@ -1,6 +1,6 @@
-# AGENTS.md
+# 维护指南（AGENTS.md）
 
-This is the entry point for anyone (human or AI) changing this repository. Keep it short; put detail in `docs/` and link it from the problem index below.
+这是任何人（人类或 AI）修改本仓库的入口。保持简短；细节放在 `docs/`，并在下面的问题索引里链接。
 
 ## 最小上下文
 

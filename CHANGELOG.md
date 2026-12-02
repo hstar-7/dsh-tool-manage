@@ -1,49 +1,45 @@
-# Changelog
+# 变更日志
 
-All notable changes to this project are documented in this file.
+本项目所有值得记录的变更都写在这里。
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
-adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+格式参考 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循
+[语义化版本](https://semver.org/spec/v2.0.0.html)。
 
-## [Unreleased]
+## [未发布]
 
 ## [0.1.1] - 2026-12-02
 
-### Added
+### 新增
 
-- Chinese-first README with real lab screenshots for desktop and mobile, plus an English
-  `README.en.md`.
-- `AGENTS.md` and a `docs/` knowledge layer: architecture, reference, development, release,
-  decisions, and gaps, with a dependency-free `scripts/check-docs.sh` budget/link/index check.
-- Committed `lib/` so direct GitHub installs work without pnpm build approval; removed the
-  `prepare`/`prepack` lifecycle scripts and added an `engines.dsh` compatibility range.
-- `lib/` is now a release-only artifact: `pnpm release:prepare` validates, builds, and stages it;
-  `pnpm release:check` verifies it in the Release workflow. Daily commits must not include `lib/`.
+- 中文优先的 README，包含桌面端和移动端的 lab 实拍截图，另有英文
+  `README.en.md`。
+- `AGENTS.md` 与 `docs/` 知识层：架构、参考、开发、发布、决策和缺口，以及零依赖的
+  `scripts/check-docs.sh` 预算/链接/索引检查。
+- 提交 `lib/`，使 GitHub 直装无需 pnpm 构建授权；移除 `prepare`/`prepack` 生命周期脚本，
+  并增加 `engines.dsh` 兼容范围。
+- `lib/` 改为仅发布产物：`pnpm release:prepare` 负责校验、构建并暂存；`pnpm release:check`
+  在 Release 工作流中校验。日常提交不得包含 `lib/`。
 
-### Changed
+### 变更
 
-- README split into a usage-only guide; development and release details moved to `docs/`.
-- Mobile layout: section headers wrap instead of squeezing their titles, and the save bar stays in
-  normal document flow at `<=720px`.
-- All `0.x` releases now publish under npm `next` and GitHub prereleases; `latest` is reserved for
-  `1.0.0`.
+- README 拆分为纯使用指南；开发与发布细节移入 `docs/`。
+- 移动端布局：区块标题换行，不再被挤压；`<=720px` 时保存栏保持在正常文档流中。
+- 所有 `0.x` 版本改为发布到 npm `next` 并标记 GitHub prerelease；`latest` 保留给
+  `1.0.0`。
 
 ## [0.1.0] - 2026-12-02
 
-### Added
+### 新增
 
-- Standalone repository layout (`src/host`, `src/client`, `src/shared`) with vendored tsup build
-  presets and a client-bundle contract checker.
-- A single **Tool manager** panel covering MCP servers, Agent Skills, variables, and the rest of
-  the tool registry.
-- Form-based editing of `mcp-manager` entries through the settings service, with live status,
-  probe, restart, enable/disable, and per-server glyphs.
-- On-disk Agent Skill discovery, editing, creation, deletion, custom scan roots, and resource
-  reading under the built-in and custom skill roots.
-- Named variables with `{{name}}` tokens, credential-store values, and separate human/model
-  permissions.
-- An in-Host MCP server exposing `mcp_manage`, `skill_manage`, `skill_roots`,
-  `visibility_manage`, `catalog`, and `variable_manage`.
-- Visibility policy v5 with per-server and per-skill Agent-preset injection rules.
-- English and Simplified Chinese documentation, a Keep-a-Changelog release history, and an
-  MIT license.
+- 独立仓库结构（`src/host`、`src/client`、`src/shared`），内置 tsup 构建预设和客户端
+  bundle 契约检查。
+- 一个 **工具管理** 面板，覆盖 MCP 服务、Agent Skills、变量以及工具注册表的其余内容。
+- 通过设置服务以表单方式编辑 `mcp-manager` 条目，支持实时状态、探测、重启、启用/停用，
+  以及每个服务的图标。
+- 在内置和自定义 skill roots 下发现、编辑、创建、删除 Agent Skill，读取资源，并支持
+  自定义扫描根。
+- 具名变量与 `{{name}}` 令牌、凭据存储值，以及人类/模型分离的权限。
+- Host 内 MCP 服务，暴露 `mcp_manage`、`skill_manage`、`skill_roots`、
+  `visibility_manage`、`catalog` 和 `variable_manage`。
+- 可见性策略 v5，支持按服务和按 Skill 的 Agent 预设注入规则。
+- 英文与简体中文文档、Keep-a-Changelog 发布历史和 MIT 许可证。

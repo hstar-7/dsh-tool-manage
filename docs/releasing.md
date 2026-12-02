@@ -91,7 +91,7 @@ npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能�
 
 **日常开发不提交 `lib/`。** 先把本轮源码改动作为普通提交推上 `main`（不要带 `lib/`），再发版；否则 `lib/` 会从脏工作区构建，和 tag 里的源码对不上。
 
-1. 在 `CHANGELOG.md` 把 `## [Unreleased]` 的内容移到新的 `## [X.Y.Z] - YYYY-MM-DD`。
+1. 在 `CHANGELOG.md` 把 `## [未发布]` 的内容移到新的 `## [X.Y.Z] - YYYY-MM-DD`。
 2. 把 `package.json` 的 `version` 改成同一个 `X.Y.Z`。
 3. 运行 `pnpm release:prepare`。它会：
    - 校验 `CHANGELOG.md` 有 `## [X.Y.Z]`；
