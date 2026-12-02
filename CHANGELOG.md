@@ -5,6 +5,12 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循
 [语义化版本](https://semver.org/spec/v2.0.0.html)。
 
+## [0.1.4] - 2026-12-03
+
+### 变更
+
+- 生产构建不再生成 `.js.map`；仓库删除 `lib/index.js.map`，并忽略 `lib/*.map`，npm 包与 GitHub 直装都不再携带 source map。
+
 ## [0.1.3] - 2026-12-03
 
 ### 变更
