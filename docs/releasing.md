@@ -128,14 +128,14 @@ npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能�
 
 ## Registry 说明
 
-仓库 `.npmrc` 为大陆安装速度固定了镜像，但 `@hcstar/*` 仍走 npmjs：
+仓库 `.npmrc` 为安装速度固定了镜像，但 `@hcstar/*` 仍走 npmjs：
 
 ```ini
 registry=https://registry.npmmirror.com/
 @hcstar:registry=https://registry.npmjs.org/
 ```
 
-CI 和 Release 都设置 `NPM_CONFIG_REGISTRY=https://registry.npmjs.org/`，忽略镜像。因为默认 registry 是镜像，本地 npm 登录/发布/trust 要显式指向 npmjs：
+CI 和 Release 都设置 `NPM_CONFIG_REGISTRY=https://registry.npmjs.org/`，忽略镜像。本仓库的 `.npmrc` 默认走镜像，因此登录/发布/trust 要显式指向 npmjs：
 
 ```bash
 export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/

@@ -140,7 +140,7 @@ dsh restart
 - [AGENTS.md](AGENTS.md)：维护者/AI 的入口、问题索引和文档规则。
 - [架构](docs/architecture.md)：Host/Client 分工、数据流、内置 MCP 服务、可见性策略。
 - [参考](docs/reference.md)：路由、Agent MCP 工具、存储位置、安装方式。
-- [开发与验证](docs/development.md)：构建、测试、lab 环境、`lib/` 与源码构建。
+- [开发与验证](docs/development.md)：构建、测试、本地验证、`lib/` 与源码构建。
 - [发布](docs/releasing.md)：版本规则、OIDC trusted publishing、bootstrap。
 - [决策记录](docs/decisions/registry.md)：为什么单包、中文 README、双安装路径。
 - [缺口](docs/_gaps.md)：还没验证或没回答的问题。

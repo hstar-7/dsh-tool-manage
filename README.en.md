@@ -140,7 +140,7 @@ For the full route list, Agent-side MCP tools, and policy shape, see [Reference]
 - [AGENTS.md](AGENTS.md): maintainer/AI entry, problem index, and documentation rules.
 - [Architecture](docs/architecture.md): Host/Client split, data flow, built-in MCP server, visibility policy.
 - [Reference](docs/reference.md): routes, Agent MCP tools, storage, install modes.
-- [Development](docs/development.md): build, test, lab environment, `lib/` and source builds.
+- [Development](docs/development.md): build, test, local verification, `lib/` and source builds.
 - [Releasing](docs/releasing.md): version rules, OIDC trusted publishing, bootstrap.
 - [Decisions](docs/decisions/registry.md): why a single package, Chinese-first README, and two install paths.
 - [Gaps](docs/_gaps.md): what is not verified yet.
