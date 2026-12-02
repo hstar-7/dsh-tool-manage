@@ -5,6 +5,14 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循
 [语义化版本](https://semver.org/spec/v2.0.0.html)。
 
+## [0.1.3] - 2026-12-03
+
+### 变更
+
+- 技能详情把 `SKILL.md` 路径、行数和大小移入「基本信息」卡片；长路径省略显示，统计始终可见。
+- 发布策略修正：普通 `0.x` 版本发布到 npm `latest` 和普通 GitHub Release；只有 `-rc`/`-beta` 预发布使用 `next` + prerelease，`latest` 不再停在旧版本。
+- 文档移除与本机开发环境绑定的描述，改为通用的隔离 profile 验证说明。
+
 ## [0.1.2] - 2026-12-02
 
 ### 修复

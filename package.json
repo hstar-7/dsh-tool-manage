@@ -1,6 +1,6 @@
 {
   "name": "@hcstar/dsh-tool-manage",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "One left-panel surface for DeepSeek Harness tooling: form-based MCP servers, on-disk Agent Skills, named variables, MCP/skill injection, and the rest of the tool registry.",
   "repository": {
     "type": "git",
