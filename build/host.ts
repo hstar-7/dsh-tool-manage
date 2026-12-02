@@ -1,6 +1,6 @@
 import { defineConfig, type Options } from 'tsup'
 
-/** `DSH_BUILD_MODE=dev` inlines the Host sourcemap for a lab profile; unset ships external maps. */
+/** `DSH_BUILD_MODE=dev` inlines the Host sourcemap for a lab profile; production ships no map. */
 const DEV_BUILD = process.env.DSH_BUILD_MODE === 'dev'
 
 /** Output directory relative to the package; `build:dev` points it at the staged `temp-dev/lib`. */
@@ -27,7 +27,7 @@ export function hostConfig(options: HostBuildOptions = {}) {
     external: [/^@deepseek-ai\//, 'undici', ...(options.external ?? [])],
     dts: true,
     splitting: false,
-    sourcemap: DEV_BUILD ? 'inline' : true,
+    sourcemap: DEV_BUILD ? 'inline' : false,
     clean: DEV_BUILD,
     ...options.extra,
   })

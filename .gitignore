@@ -3,3 +3,4 @@ temp-dev/
 *.tgz
 *.log
 .DS_Store
+lib/*.map
