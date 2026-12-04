@@ -4,7 +4,7 @@
 
 ## 最小上下文
 
-- 仓库：npm 包 `@hcstar/dsh-tool-manage`，单包，当前 `0.2.0-alpha.1`。
+- 仓库：npm 包 `@hcstar/dsh-tool-manage`，单包，当前 `0.2.0`。
 - 单包结构：`src/host`（Cordis 插件/路由/MCP 服务）、`src/client`（侧边栏面板）、`src/shared`（契约）；不是 monorepo。
 - 工具链：Node `>=24.9.0`、pnpm `12.18.0`、DSH `^0.2.3-alpha.2`（当前运行 `0.2.3-alpha.2`）。
 - 提交前：`pnpm verify`（build + typecheck + test + docs check）；CI 另跑 `pnpm lint`、`pnpm format:check`。日常 CI 不校验 `lib/` 同步。
@@ -23,10 +23,10 @@
 | 本地怎么构建、测试、看界面？                    | [docs/development.md](docs/development.md)               | 已验证 | 2026-12-02 |
 | GitHub 安装为什么能直接装、不用 `allowBuilds`？ | [docs/development.md](docs/development.md)               | 已验证 | 2026-12-02 |
 | 日常开发要不要提交 `lib/`？                     | [docs/development.md](docs/development.md)               | 已验证 | 2026-12-02 |
-| 怎么发版、OIDC、bootstrap？                     | [docs/releasing.md](docs/releasing.md)                   | 已验证 | 2026-12-03 |
+| 怎么发版、上架市场、OIDC、bootstrap？           | [docs/releasing.md](docs/releasing.md)                   | 已验证 | 2026-12-04 |
 | `0.x` 版本发到哪个 npm tag？                    | [docs/releasing.md](docs/releasing.md)                   | 已验证 | 2026-12-03 |
 | 为什么单包、中文 README、双安装路径？           | [docs/decisions/registry.md](docs/decisions/registry.md) | 已定   | 2026-12-03 |
-| 还有哪些没验证/没回答？                         | [docs/_gaps.md](docs/_gaps.md)                           | 有缺口 | 2026-12-03 |
+| 还有哪些没验证/没回答？                         | [docs/_gaps.md](docs/_gaps.md)                           | 有缺口 | 2026-12-04 |
 | 源码入口在哪？                                  | `src/host/index.ts`、`src/client/index.tsx`              | —      | 2026-12-02 |
 | 文档规范、预算、检查命令？                      | 本文件「文档规则」                                       | —      | 2026-12-02 |
 

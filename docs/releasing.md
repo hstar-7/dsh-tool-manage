@@ -5,14 +5,16 @@ answers:
   - 怎么发布新版本？
   - 为什么用 OIDC 而不是 npm token？
   - 第一次发布/重新发布怎么做？
+  - 怎么上架 DSH 插件市场？
 owner: hcstar
-last_check: 2026-12-03
+last_check: 2026-12-04
 sources:
   - .github/workflows/release.yml
   - .github/workflows/ci.yml
   - scripts/release-prepare.sh
   - scripts/release-notes.mjs
   - package.json
+  - screenshots.json
 ---
 
 # 发布
@@ -44,14 +46,14 @@ sources:
 | `v0.1.3`         | `latest`（历史）   | 普通           |
 | `v0.1.4`         | `latest`           | 普通           |
 | `v0.2.0-alpha.1` | `next`             | prerelease     |
-| `v0.2.0-rc.1`    | `next`             | prerelease     |
+| `v0.2.0`         | `latest`           | 普通           |
 | `v1.0.0`         | `latest`           | 普通           |
 
 ## 首次发布（bootstrap）
 
 npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能配置 trusted publisher（[npm/cli#8544](https://github.com/npm/cli/issues/8544)）。所以新包要先用交互式 2FA 发一个 `0.0.0`，再配置信任。
 
-**当前包已完成这一步**：`@hcstar/dsh-tool-manage` 已有 `0.0.0`（`bootstrap` tag）、`0.1.0`（历史版本）、`0.1.1`（历史 `next`）、`0.1.2`（历史 `latest`）、`0.1.3`（历史 `latest`）和 `0.1.4`（`latest`、普通 Release）。下面保留给未来新包或重建场景。
+**当前包已完成这一步**：`@hcstar/dsh-tool-manage` 已有 `0.0.0`（`bootstrap` tag）、`0.1.0`（历史版本）、`0.1.1`（历史 `next`）、`0.1.2`（历史 `latest`）、`0.1.3`（历史 `latest`）和 `0.1.4`（历史 `latest`）和 `0.2.0`（`latest`、普通 Release）。下面保留给未来新包或重建场景。
 
 1. 用能发布 `@hcstar` scope 的账号登录（保存短期 session，不是长期 automation token）：
 
@@ -121,7 +123,28 @@ npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能�
    - 从 `CHANGELOG.md` 抽对应段落；
    - `npm publish --access public --tag <latest|next>`，用 OIDC；普通版本用 `latest`，带 `-alpha`/`-rc`/`-beta` 的预发布用 `next`，该版本已存在则跳过发布；
    - 用该段落建 GitHub Release。
-7. 检查 npm 页面和 GitHub Release。`npm dist-tag ls @hcstar/dsh-tool-manage` 的 `latest` 应指向刚发布的普通版本；`next` 只留给预发布；当前历史 `next` 仍指向 0.1.2，清理需要 npm 2FA（见 G-010，`bootstrap` 可保留或删除）。GitHub 上只有预发布 tag 应为 prerelease。发布后工作流失败也不要复用 tag；发新的 patch 向前修。
+7. 检查 npm 页面和 GitHub Release。`npm dist-tag ls @hcstar/dsh-tool-manage` 的 `latest` 应指向刚发布的普通版本；`next` 只留给预发布；当前 `next` 指向 0.2.0-alpha.1（比 `latest` 旧），清理需要 npm 2FA（见 G-010，`bootstrap` 可保留或删除）。GitHub 上只有预发布 tag 应为 prerelease。发布后工作流失败也不要复用 tag；发新的 patch 向前修。
+
+## 上架插件市场
+
+DSH 的社区目录是 [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)；`dshmarket` 和宿主发现页都读它的 `plugins.json`。上架不是再发一次 npm，而是向这个仓库提一个 YAML 条目的 PR。
+
+1. 确认仓库满足门槛：`package.json` 声明 `dsh.bundle`；仓库创建满 1 天；有 `dsh-plugin` topic；能安装运行。
+2. 新增 `data/plugins/<owner>__<repo>.yml`，只改这一个文件：
+
+   ```yaml
+   url: https://github.com/owner/repo
+   name: owner/repo
+   category: tools
+   description:
+     en: One line ending with a period.
+     zh: 一句话描述，以句号结尾。
+   icon: https://raw.githubusercontent.com/owner/repo/main/assets/icon-180.png
+   ```
+
+3. 提 PR。CI 校验文件名、`url`、`category`、`description.en`、`icon`；合并后目录与市场按天刷新。
+4. 市场安装优先用目录生成的 npm 映射（读 `dist-tags.latest`），所以上架前先把最新正式版发到 `latest`，否则用户会装到旧版本。
+5. 截图放在仓库自己的 `screenshots.json`（1–8 张，相对路径），改图不用再提 PR。
 
 ## 要求
 
