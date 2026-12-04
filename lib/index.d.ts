@@ -600,8 +600,14 @@ interface ToolDefinitionFace {
     };
     execute(args: unknown, exec: ToolRunContextFace): Promise<unknown>;
 }
+/** A tool failure with a stable machine-readable code. */
+declare class ToolError extends Error {
+    /** Stable code the caller can branch on. */
+    readonly code: string;
+    constructor(code: string, message: string);
+}
 
-/** The six model-facing tool definitions this plugin exposes. */
+/** The seven model-facing tool definitions this plugin exposes. */
 declare function createToolManagerTools(ctx: HostContext, policy: McpPolicyController): ToolDefinitionFace[];
 
 /** The Host-internal MCP server for the tool manager. */
@@ -869,6 +875,187 @@ declare function saveVariable(host: VariableHost, input: VariableSaveRequest, ac
 declare function deleteVariable(host: VariableHost, name: string, actor: VariableActor): Promise<void>;
 
 /**
+ * Shared issue-report contracts.
+ *
+ * The Agent reports a defect against one tool or skill; the panel reads the
+ * same records. Targets stay structural so the Host can validate them against
+ * the live registry and the browser can render a stable label without parsing
+ * a combined string.
+ */
+/** What an issue is about. */
+type IssueTargetKind = 'mcp' | 'skill' | 'tool' | 'unbound';
+/** Lifecycle of one issue. */
+type IssueStatus = 'open' | 'resolved' | 'dismissed';
+/** How much the issue hurts. */
+type IssueSeverity = 'suggestion' | 'normal' | 'severe' | 'blocking';
+/** One report target, normalized by the Host. */
+interface IssueTarget {
+    kind: IssueTargetKind;
+    /** mcp/tool: public tool name; skill: frontmatter name; unbound: reported text. */
+    name: string;
+    /** mcp only: display split of the public name; never the identity. */
+    server?: string;
+    /** mcp only: display split of the public name; never the identity. */
+    tool?: string;
+    /** skill only: absolute SKILL.md path. */
+    path?: string;
+    /** skill only: scanned root key. */
+    rootKey?: string;
+    /** skill only: whether the resolved file may be edited. */
+    writable?: boolean;
+    /** skill only: discovery source (`user-dsh`, `bundled`, …). */
+    source?: string;
+}
+/** One stored issue. */
+interface IssueRecord {
+    id: string;
+    target: IssueTarget;
+    title: string;
+    detail: string;
+    evidence?: string;
+    status: IssueStatus;
+    /** Impact; old records default to `normal` when read. */
+    severity: IssueSeverity;
+    /** Set to `human` when a person changes severity; later reports must not raise it again. */
+    severitySource?: 'agent' | 'human';
+    /** How many reports hit this target + normalized title. */
+    count: number;
+    firstSeen: string;
+    lastSeen: string;
+    /** Set when a resolved issue received a new report and reopened. */
+    reopenedAt?: string;
+}
+/** Aggregate counts shown on the tab and in the list header. */
+interface IssueCounts {
+    open: number;
+    resolved: number;
+    dismissed: number;
+    total: number;
+}
+/** `GET /dsh-tool-manage/issues` answer. */
+interface IssueListResult {
+    issues: IssueRecord[];
+    counts: IssueCounts;
+    warnings: string[];
+    /** True when the stored document could not be quarantined, so writes are refused. */
+    writeBlocked?: boolean;
+}
+/** One prompt template document. */
+interface IssueSettings {
+    version: 1;
+    promptTemplate: string;
+}
+/** Fields one report writes. */
+interface IssueReportInput {
+    target: IssueTarget;
+    title: string;
+    detail: string;
+    evidence?: string;
+    severity?: IssueSeverity;
+}
+
+/** Document shape version. */
+declare const DOCUMENT_VERSION = 1;
+declare const MAX_ISSUE_TITLE = 200;
+declare const MAX_ISSUE_DETAIL = 4000;
+declare const MAX_ISSUE_EVIDENCE = 2000;
+/** One stored document. */
+interface IssueDocument {
+    version: typeof DOCUMENT_VERSION;
+    issues: IssueRecord[];
+}
+/** Result of one read, including non-fatal problems. */
+interface IssueReadResult {
+    document: IssueDocument;
+    warnings: string[];
+    /** True when the file cannot be quarantined or has an unsupported version. */
+    writeBlocked: boolean;
+}
+/** Filter options accepted by `listIssues`. */
+interface IssueListOptions {
+    status?: IssueStatus;
+    kind?: IssueTargetKind;
+    severity?: IssueSeverity;
+}
+/** The path of the issues document. */
+declare function issuesPath(environment?: NodeJS.ProcessEnv, home?: string): string;
+/** Read the document; a missing file is an empty one. */
+declare function readIssueDocument(path?: string): Promise<IssueReadResult>;
+/** Read and filter every issue. */
+declare function listIssues(options?: IssueListOptions): Promise<IssueListResult>;
+/**
+ * Validate one reported target against the live registry and fill in what the
+ * panel needs. Unknown names are rejected so a typo cannot create an orphan;
+ * genuinely unidentified defects use `kind: 'unbound'`.
+ */
+declare function resolveIssueTarget(ctx: HostContext, raw: IssueTarget): Promise<IssueTarget>;
+/** One report result. */
+interface IssueReportResult {
+    issue: IssueRecord;
+    created: boolean;
+    reopened: boolean;
+}
+/** Record one report, deduplicating against the same target and normalized title. */
+declare function reportIssue(ctx: HostContext, input: IssueReportInput): Promise<IssueReportResult>;
+/** Change one issue's severity; the panel is the only caller. */
+declare function setIssueSeverity(id: string, severity: IssueSeverity): Promise<IssueRecord>;
+/** Read only the status counts, for the panel tab badge. */
+declare function countIssues(): Promise<IssueCounts>;
+/** Result of one batch status change. */
+interface IssueStatusBatchResult {
+    issues: IssueRecord[];
+    missing: string[];
+}
+/** Change many statuses in one read/write transaction; ids are capped to keep one request bounded. */
+declare function setIssueStatuses(ids: readonly string[], status: IssueStatus): Promise<IssueStatusBatchResult>;
+/** Change one issue's status; the panel is the only caller. */
+declare function setIssueStatus(id: string, status: IssueStatus): Promise<IssueRecord>;
+
+/** One read plus non-fatal problems. */
+interface IssueSettingsRead {
+    settings: IssueSettings;
+    warnings: string[];
+    /** True when the existing file must not be overwritten. */
+    writeBlocked: boolean;
+}
+/** The path of the settings document. */
+declare function issueSettingsPath(environment?: NodeJS.ProcessEnv, home?: string): string;
+/** The built-in document. */
+declare function defaultIssueSettings(): IssueSettings;
+/** Read the template; a missing file yields the built-in one. */
+declare function readIssueSettings(path?: string): Promise<IssueSettingsRead>;
+/** Persist the template. */
+declare function saveIssueSettings(template: string, path?: string): Promise<IssueSettings>;
+
+/**
+ * Prompt assembly for the issue "one-click handle" flow.
+ *
+ * The template is user-editable and stored by the Host; this module only
+ * performs literal placeholder replacement. It never evaluates template text
+ * and never calls a model, so rendering is deterministic and testable.
+ */
+
+/** Built-in template used until the user saves their own. */
+declare const DEFAULT_ISSUE_PROMPT_TEMPLATE = "\u8BF7\u5904\u7406\u4EE5\u4E0B {{count}} \u4E2A\u95EE\u9898\u3002\u5B83\u4EEC\u662F AI \u5728\u4F7F\u7528\u4E2D\u4E0A\u62A5\u3001\u7531\u4EBA\u7B5B\u9009\u786E\u8BA4\u7684\uFF1B\u5148\u786E\u8BA4\u95EE\u9898\u771F\u5B9E\u5B58\u5728\uFF0C\u518D\u52A8\u624B\u3002\n\n{{issues}}\n\n\u989D\u5916\u8981\u6C42\uFF1A\n{{extra}}\n\n\u8981\u6C42\uFF1A\n1. \u5148\u590D\u73B0\u6216\u786E\u8BA4\u95EE\u9898\uFF1B\u65E0\u6CD5\u590D\u73B0\u5C31\u8BF4\u660E\u539F\u56E0\u5E76\u505C\u4E0B\u3002\n2. \u6709\u672C\u5730\u53EF\u5199\u6587\u4EF6\u7684\uFF08Skill\uFF09\uFF0C\u5148\u8BFB\u5BF9\u5E94\u6587\u4EF6\uFF0C\u53EA\u6539\u4E0E\u8BE5\u95EE\u9898\u76F8\u5173\u7684\u90E8\u5206\uFF0C\u4FDD\u6301\u5176\u5B83\u5185\u5BB9\u4E0D\u53D8\u3002\n3. MCP \u5DE5\u5177\u3001\u53EA\u8BFB Skill \u548C\u7CFB\u7EDF\u5DE5\u5177\u53EA\u505A\u8BCA\u65AD/\u8BB0\u5F55\uFF0C\u4E0D\u8981\u4FEE\u6539\u4E0A\u6E38\u6E90\u7801\uFF1B\u7ED9\u51FA\u590D\u73B0\u6B65\u9AA4\u3001\u8BC1\u636E\u548C\u4FEE\u590D\u5EFA\u8BAE\u3002\n4. \u73AF\u5883\u7C7B\u95EE\u9898\u5148\u6536\u96C6\u7248\u672C\u3001\u65E5\u5FD7\u3001\u914D\u7F6E\u7B49\u8BC1\u636E\uFF0C\u518D\u7ED9\u7ED3\u8BBA\u3002\n5. \u5982\u679C\u5F53\u524D\u5DE5\u4F5C\u533A\u6216\u6C99\u7BB1\u6CA1\u6709\u5199\u6743\u9650\uFF0C\u5148\u505C\u4E0B\u5E76\u544A\u8BC9\u6211\u3002\n6. \u5904\u7406\u5B8C\u8BF4\u660E\u6539\u4E86\u4EC0\u4E48\u3001\u4E3A\u4EC0\u4E48\uFF0C\u5E76\u63D0\u9192\u6211\u56DE\u201C\u5DE5\u5177\u7BA1\u7406 \u2192 \u95EE\u9898\u201D\u66F4\u65B0\u5BF9\u5E94\u8BB0\u5F55\u7684\u72B6\u6001\u3002";
+/** Hard cap, matching the Host-side validation. */
+declare const MAX_ISSUE_PROMPT_TEMPLATE = 20000;
+/** Labels the client injects so the shared module stays language-neutral. */
+interface IssuePromptLabels {
+    severity: (severity: IssueSeverity) => string;
+    target: (target: IssueTarget) => string;
+    handling: (issue: IssueRecord) => string;
+}
+/**
+ * Render the final prompt.
+ * @param template - user template with `{{issues}}`, `{{extra}}`, `{{count}}`.
+ * @param issues - selected issues, in display order.
+ * @param extra - free-form instruction; empty becomes a placeholder sentence.
+ * @param labels - localized severity/target/handling labels.
+ * @returns the prompt with every known placeholder replaced.
+ */
+declare function renderIssuePrompt(template: string, issues: readonly IssueRecord[], extra: string, labels: IssuePromptLabels): string;
+
+/**
  * dsh-tool-manage — Host half.
  *
  * One Loader row with no configuration of its own. It adds the management
@@ -884,4 +1071,4 @@ declare function deleteVariable(host: VariableHost, name: string, actor: Variabl
 /** Register the management routes; headless compositions without a web server simply get none. */
 declare function apply(ctx: HostContext): void;
 
-export { McpPolicyController, POLICY_VERSION, ToolManagerMcpServer, apply, applySkillFields, attachMcpServer, coerceMcpEntry, collectOtherTools, compileSkillHides, compileToolDeny, createSkillContent, createSkillDocument, createToolManagerTools, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteSkillDocument, deleteVariable, dshHome, emptyPolicy, entryToNative, entryToSugar, findMcpEntry, getVariable, groupMcpTools, isInside, isVariableName, listLocalSkills, listMcpServers, listSkills, listVariables, mcpToolName, mergeMcpEntry, normalizeMcpEntry, normalizePolicy, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, readMcpConfig, readSkillDocument, removeMcpServer, restartMcpServer, saveSkillDocument, saveVariable, splitDocument, splitMcpToolName, stateDir, statePath, summarizeSkillFile, toNativeToken, toSugarToken, upsertMcpServer, variableNames, variablesPath };
+export { DEFAULT_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_DETAIL, MAX_ISSUE_EVIDENCE, MAX_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_TITLE, McpPolicyController, POLICY_VERSION, ToolError, ToolManagerMcpServer, apply, applySkillFields, attachMcpServer, coerceMcpEntry, collectOtherTools, compileSkillHides, compileToolDeny, countIssues, createSkillContent, createSkillDocument, createToolManagerTools, defaultIssueSettings, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteSkillDocument, deleteVariable, dshHome, emptyPolicy, entryToNative, entryToSugar, findMcpEntry, getVariable, groupMcpTools, isInside, isVariableName, issueSettingsPath, issuesPath, listIssues, listLocalSkills, listMcpServers, listSkills, listVariables, mcpToolName, mergeMcpEntry, normalizeMcpEntry, normalizePolicy, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, readIssueDocument, readIssueSettings, readMcpConfig, readSkillDocument, removeMcpServer, renderIssuePrompt, reportIssue, resolveIssueTarget, restartMcpServer, saveIssueSettings, saveSkillDocument, saveVariable, setIssueSeverity, setIssueStatus, setIssueStatuses, splitDocument, splitMcpToolName, stateDir, statePath, summarizeSkillFile, toNativeToken, toSugarToken, upsertMcpServer, variableNames, variablesPath };
