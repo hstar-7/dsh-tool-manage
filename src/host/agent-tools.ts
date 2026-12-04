@@ -17,8 +17,10 @@ import type {
   VariablePermissions,
   VariableSaveRequest,
 } from '../shared/contracts.js'
+import type { IssueRecord, IssueTarget } from '../shared/issues.js'
 import { toSugarToken } from '../shared/variables.js'
 import type { HostContext } from './context.js'
+import { listIssues, reportIssue } from './issues.js'
 import {
   findMcpEntry,
   listMcpServers,
@@ -53,6 +55,7 @@ import {
 import {
   argsRecord,
   readBoolean,
+  readEnum,
   readNumber,
   readObject,
   readString,
@@ -89,6 +92,7 @@ const MCP_ACTIONS = [
 const VISIBILITY_ACTIONS = ['get', 'set_mcp_injection', 'set_skill_injection', 'remove_injection'] as const
 const CATALOG_ACTIONS = ['tools', 'tool', 'presets'] as const
 const VARIABLE_ACTIONS = ['list', 'get', 'create', 'update', 'delete'] as const
+const ISSUE_ACTIONS = ['report', 'list'] as const
 
 /** One resolved writable-or-readonly skill file. */
 interface ResolvedSkill {
@@ -502,6 +506,55 @@ async function runVariableAction(ctx: HostContext, args: Record<string, unknown>
   return { variable: await saveVariable(ctx, input, 'ai') }
 }
 
+/** Compact list row for the model; the full record stays in the panel. */
+function issueRow(issue: IssueRecord): Record<string, unknown> {
+  return {
+    id: issue.id,
+    target: issue.target,
+    title: issue.title,
+    status: issue.status,
+    severity: issue.severity,
+    count: issue.count,
+    lastSeen: issue.lastSeen,
+  }
+}
+
+/** Run one `issue_manage` action. Status changes stay in the human panel. */
+async function runIssueAction(ctx: HostContext, args: Record<string, unknown>): Promise<unknown> {
+  const action = requireEnum(args, 'action', ISSUE_ACTIONS)
+  if (action === 'list') {
+    const status = readEnum(args, 'status', ['open', 'resolved', 'dismissed'] as const)
+    const kind = readEnum(args, 'kind', ['mcp', 'skill', 'tool', 'unbound'] as const)
+    const severity = readEnum(args, 'severity', ['suggestion', 'normal', 'severe', 'blocking'] as const)
+    const limit = Math.min(Math.max(Math.floor(readNumber(args, 'limit') ?? 20), 1), 100)
+    const result = await listIssues({
+      ...(status === undefined ? {} : { status }),
+      ...(kind === undefined ? {} : { kind }),
+      ...(severity === undefined ? {} : { severity }),
+    })
+    return {
+      issues: result.issues.slice(0, limit).map(issueRow),
+      counts: result.counts,
+      warnings: result.warnings,
+      ...(result.writeBlocked === true ? { writeBlocked: true } : {}),
+    }
+  }
+  const target = readObject(args, 'target')
+  if (target === undefined) throw new ToolError('invalid_argument', '"target" is required')
+  const kind = requireEnum(target, 'kind', ['mcp', 'skill', 'tool', 'unbound'] as const)
+  // Environment/general issues may omit the target name; other kinds are checked by the Host.
+  const name = readString(target, 'name') ?? ''
+  const evidence = readString(args, 'evidence')
+  const severity = readEnum(args, 'severity', ['suggestion', 'normal', 'severe', 'blocking'] as const)
+  return await reportIssue(ctx, {
+    target: { kind, name } satisfies IssueTarget,
+    title: requireString(args, 'title'),
+    detail: requireString(args, 'detail'),
+    ...(evidence === undefined ? {} : { evidence }),
+    ...(severity === undefined ? {} : { severity }),
+  })
+}
+
 /** One action variant in a tool's `oneOf` input schema. */
 interface ActionVariant {
   action: string
@@ -597,7 +650,27 @@ const VARIABLE_PERMISSIONS_SCHEMA: Record<string, unknown> = {
   },
 }
 
-/** The six model-facing tool definitions this plugin exposes. */
+/** One issue target: kind plus the exact public name. */
+const ISSUE_TARGET_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    kind: {
+      type: 'string',
+      enum: ['mcp', 'skill', 'tool', 'unbound'],
+      description:
+        'mcp: an MCP tool; skill: an Agent Skill; tool: a core/plugin tool; unbound: the target cannot be identified.',
+    },
+    name: {
+      type: 'string',
+      description:
+        'Exact public name. mcp uses the full mcp__<server>__<tool> name shown to the model (for example mcp__dsh-tool-manage__catalog); skill uses the frontmatter name; tool uses the public name; unbound uses the observed text and may be omitted for a general environment issue.',
+    },
+  },
+  required: ['kind'],
+}
+
+/** The seven model-facing tool definitions this plugin exposes. */
 export function createToolManagerTools(ctx: HostContext, policy: McpPolicyController): ToolDefinitionFace[] {
   return [
     {
@@ -867,6 +940,52 @@ export function createToolManagerTools(ctx: HostContext, policy: McpPolicyContro
       output: { schema: {}, render: renderResult },
       async execute(rawArgs) {
         return await runVariableAction(ctx, argsRecord(rawArgs))
+      },
+    },
+    {
+      name: 'issue_manage',
+      description:
+        'Report and list defects found while using a Skill, MCP tool, or core tool. Reports are for the human to review in the Tool manager panel; this tool never edits the tool or skill. ' +
+        'A report needs a target that resolves against the live registry: use the exact public tool name (mcp__<server>__<tool> for MCP) or the skill frontmatter name. ' +
+        'When the defect cannot be attributed to a known target, use target.kind="unbound" instead of guessing. ' +
+        'Reports with the same target and normalized title increment the count instead of adding a row, and a resolved issue reopens when it is reported again. ' +
+        'Severity is suggestion, normal, severe, or blocking; a repeat report can escalate it but never lower it. ' +
+        'Use target.kind="unbound" with no name for a general runtime-environment issue that is not tied to a specific tool. ' +
+        'MCP issues are recorded only; fix those upstream. Status and severity changes are intentionally not exposed here: the human decides in the panel.',
+      parameters: actionSchema([
+        {
+          action: 'report',
+          description: 'Record one defect report against a resolved target.',
+          properties: {
+            target: ISSUE_TARGET_SCHEMA,
+            title: { type: 'string', description: 'One-line symptom, at most 200 characters.' },
+            detail: { type: 'string', description: 'What happened and what was expected, at most 4000 characters.' },
+            evidence: {
+              type: 'string',
+              description: 'Optional arguments, error text, or reproduction notes; at most 2000 characters.',
+            },
+            severity: {
+              type: 'string',
+              enum: ['suggestion', 'normal', 'severe', 'blocking'],
+              description: 'Impact; defaults to normal. A repeat report can escalate it, never lower it.',
+            },
+          },
+          required: ['target', 'title', 'detail'],
+        },
+        {
+          action: 'list',
+          description: 'List reports for dedupe checks, newest open first; rows are compact.',
+          properties: {
+            status: { type: 'string', enum: ['open', 'resolved', 'dismissed'] },
+            kind: { type: 'string', enum: ['mcp', 'skill', 'tool', 'unbound'] },
+            severity: { type: 'string', enum: ['suggestion', 'normal', 'severe', 'blocking'] },
+            limit: { type: 'number', description: 'Rows to return, 1–100; defaults to 20.' },
+          },
+        },
+      ]),
+      output: { schema: {}, render: renderResult },
+      async execute(rawArgs) {
+        return await runIssueAction(ctx, argsRecord(rawArgs))
       },
     },
   ]

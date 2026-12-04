@@ -1,11 +1,12 @@
-/** The global panel: one header and four preserved tabs. */
+/** The global panel: one header and five preserved tabs. */
 import React from 'react'
 
-import type { ConfigFormHandle, McpManagerRemote, Translator } from '../context.js'
+import type { ConfigFormHandle, McpManagerRemote, Translator, UiWorkspaceFace, WorkspacesFace } from '../context.js'
+import { IssuesTab } from './IssuesTab.js'
 import { McpTab } from './McpTab.js'
 import { PanelBoundary } from './PanelBoundary.js'
 import { SkillsTab } from './SkillsTab.js'
-import { BookIcon, CloseIcon, SlidersIcon, TerminalIcon, VariableIcon, WrenchIcon } from './icons.js'
+import { AlertIcon, BookIcon, CloseIcon, SlidersIcon, TerminalIcon, VariableIcon, WrenchIcon } from './icons.js'
 import { OtherTab } from './OtherTab.js'
 import { VariablesTab } from './VariablesTab.js'
 
@@ -16,15 +17,32 @@ export interface ToolManagerPageProps {
   remote?: McpManagerRemote
   /** Leaves the panel; rendered as an explicit close button on touch layouts. */
   onClose?: () => void
+  /** Resolved at click time so the fix flow works without a hard workspace dependency. */
+  getUiWorkspace?: () => UiWorkspaceFace | undefined
+  /** Resolved at click time so the workspace list is optional. */
+  getWorkspaces?: () => WorkspacesFace | undefined
 }
 
 /** The panel's tab ids, in display order. */
-type TabId = 'mcp' | 'skills' | 'variables' | 'other'
+type TabId = 'mcp' | 'skills' | 'issues' | 'variables' | 'other'
 
 /** Render the tool manager panel. */
-export function ToolManagerPage({ t, configForms, remote, onClose }: ToolManagerPageProps): React.JSX.Element {
+export function ToolManagerPage({
+  t,
+  configForms,
+  remote,
+  onClose,
+  getUiWorkspace,
+  getWorkspaces,
+}: ToolManagerPageProps): React.JSX.Element {
   const [tab, setTab] = React.useState<TabId>('mcp')
-  const [counts, setCounts] = React.useState<Record<TabId, number>>({ mcp: 0, skills: 0, variables: 0, other: 0 })
+  const [counts, setCounts] = React.useState<Record<TabId, number>>({
+    mcp: 0,
+    skills: 0,
+    issues: 0,
+    variables: 0,
+    other: 0,
+  })
   const counter = React.useCallback(
     (id: TabId) => (count: number) => {
       setCounts((previous) => (previous[id] === count ? previous : { ...previous, [id]: count }))
@@ -33,6 +51,7 @@ export function ToolManagerPage({ t, configForms, remote, onClose }: ToolManager
   )
   const onMcpCount = React.useMemo(() => counter('mcp'), [counter])
   const onSkillCount = React.useMemo(() => counter('skills'), [counter])
+  const onIssueCount = React.useMemo(() => counter('issues'), [counter])
   const onVariableCount = React.useMemo(() => counter('variables'), [counter])
   const onOtherCount = React.useMemo(() => counter('other'), [counter])
 
@@ -64,6 +83,11 @@ export function ToolManagerPage({ t, configForms, remote, onClose }: ToolManager
             <span className="tm-tabLabel">{t('tab.skills')}</span>
             <span className="tm-tabCount">{counts.skills}</span>
           </button>
+          <button type="button" className="tm-tab" data-active={tab === 'issues'} onClick={() => setTab('issues')}>
+            <AlertIcon size={15} />
+            <span className="tm-tabLabel">{t('tab.issues')}</span>
+            <span className="tm-tabCount">{counts.issues}</span>
+          </button>
           <button
             type="button"
             className="tm-tab"
@@ -91,6 +115,17 @@ export function ToolManagerPage({ t, configForms, remote, onClose }: ToolManager
         <div className="tm-panel" hidden={tab !== 'skills'}>
           <PanelBoundary label={t('tab.skills')}>
             <SkillsTab t={t} onCount={onSkillCount} />
+          </PanelBoundary>
+        </div>
+        <div className="tm-panel" hidden={tab !== 'issues'}>
+          <PanelBoundary label={t('tab.issues')}>
+            <IssuesTab
+              t={t}
+              active={tab === 'issues'}
+              onCount={onIssueCount}
+              getUiWorkspace={getUiWorkspace}
+              getWorkspaces={getWorkspaces}
+            />
           </PanelBoundary>
         </div>
         <div className="tm-panel" hidden={tab !== 'variables'}>

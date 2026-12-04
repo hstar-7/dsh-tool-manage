@@ -12,7 +12,7 @@ import './style.css'
 import React from 'react'
 
 import { PANEL_ID } from '../shared/identity.js'
-import type { ClientContext, ConfigFormHandle, McpManagerRemote } from './context.js'
+import type { ClientContext, ConfigFormHandle, McpManagerRemote, UiWorkspaceFace, WorkspacesFace } from './context.js'
 import { en, zh } from './locales.js'
 import { SlidersIcon } from './ui/icons.js'
 import { PanelBoundary } from './ui/PanelBoundary.js'
@@ -90,7 +90,21 @@ export function apply(ctx: ClientContext): void {
               // A Host without the layout service: the sidebar remains the way out.
             }
           }
-          return { t, configForms: form, remote, onClose }
+          const getUiWorkspace = (): UiWorkspaceFace | undefined => {
+            try {
+              return ctx.get('uiWorkspace') as UiWorkspaceFace | undefined
+            } catch {
+              return undefined
+            }
+          }
+          const getWorkspaces = (): WorkspacesFace | undefined => {
+            try {
+              return ctx.get('workspaces') as WorkspacesFace | undefined
+            } catch {
+              return undefined
+            }
+          }
+          return { t, configForms: form, remote, onClose, getUiWorkspace, getWorkspaces }
         },
       },
       GuardedPage,

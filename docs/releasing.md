@@ -33,18 +33,19 @@ sources:
 - tag 必须是 annotated，命名 `vX.Y.Z`（例如 `v0.1.0`）；不要 `release-` 前缀、不要裸版本号、不要空格。
 - tag 必须指向 `main` 上的提交，且与 `package.json` 的 `version` 完全一致；不一致时工作流在发布前失败。
 - 已发布的 tag 不要移动、删除或复用；需要修复就发新的 patch。
-- **`0.x` 的 API 仍是非稳定版**，但普通 `0.x` 版本发 npm `latest` + 普通 GitHub Release；只有带 `-rc`/`-beta` 的预发布才发 `next` + prerelease。
+- **`0.x` 的 API 仍是非稳定版**，但普通 `0.x` 版本发 npm `latest` + 普通 GitHub Release；带 `-alpha`/`-rc`/`-beta` 的预发布发 `next` + prerelease。
 - `latest` 应始终指向最新的普通版本；历史 `latest` 偏旧时用 `npm dist-tag add @hcstar/dsh-tool-manage@X.Y.Z latest` 修正（需要 npm 登录/2FA）。
-- 预发布用 `vX.Y.Z-rc.N`（或 `-beta.N`），走 `next` + prerelease。
+- 预发布用 `vX.Y.Z-alpha.N`、`vX.Y.Z-rc.N` 或 `vX.Y.Z-beta.N`，走 `next` + prerelease。
 
-| tag           | npm dist-tag       | GitHub Release |
-| ------------- | ------------------ | -------------- |
-| `v0.1.1`      | `next`（历史规则） | prerelease     |
-| `v0.1.2`      | `latest`（历史）   | 普通           |
-| `v0.1.3`      | `latest`（历史）   | 普通           |
-| `v0.1.4`      | `latest`           | 普通           |
-| `v0.2.0-rc.1` | `next`             | prerelease     |
-| `v1.0.0`      | `latest`           | 普通           |
+| tag              | npm dist-tag       | GitHub Release |
+| ---------------- | ------------------ | -------------- |
+| `v0.1.1`         | `next`（历史规则） | prerelease     |
+| `v0.1.2`         | `latest`（历史）   | 普通           |
+| `v0.1.3`         | `latest`（历史）   | 普通           |
+| `v0.1.4`         | `latest`           | 普通           |
+| `v0.2.0-alpha.1` | `next`             | prerelease     |
+| `v0.2.0-rc.1`    | `next`             | prerelease     |
+| `v1.0.0`         | `latest`           | 普通           |
 
 ## 首次发布（bootstrap）
 
@@ -118,7 +119,7 @@ npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能�
    - 校验 tag 版本等于 `package.json` 的 `version`；
    - 跑 `pnpm release:check`（`pnpm verify` + `git diff --exit-code -- lib`，确保 tag 里的构建产物与源码一致）；
    - 从 `CHANGELOG.md` 抽对应段落；
-   - `npm publish --access public --tag <latest|next>`，用 OIDC；普通版本用 `latest`，带 `-rc`/`-beta` 的预发布用 `next`，该版本已存在则跳过发布；
+   - `npm publish --access public --tag <latest|next>`，用 OIDC；普通版本用 `latest`，带 `-alpha`/`-rc`/`-beta` 的预发布用 `next`，该版本已存在则跳过发布；
    - 用该段落建 GitHub Release。
 7. 检查 npm 页面和 GitHub Release。`npm dist-tag ls @hcstar/dsh-tool-manage` 的 `latest` 应指向刚发布的普通版本；`next` 只留给预发布；当前历史 `next` 仍指向 0.1.2，清理需要 npm 2FA（见 G-010，`bootstrap` 可保留或删除）。GitHub 上只有预发布 tag 应为 prerelease。发布后工作流失败也不要复用 tag；发新的 patch 向前修。
 

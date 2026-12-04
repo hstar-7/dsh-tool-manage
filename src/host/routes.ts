@@ -9,8 +9,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 import { ROUTE_BASE } from '../shared/identity.js'
+import type { IssueSeverity, IssueStatus } from '../shared/issues.js'
+import { DEFAULT_ISSUE_PROMPT_TEMPLATE } from '../shared/issue-prompt.js'
 import type { HostContext } from './context.js'
 import type { McpPolicyController } from './policy.js'
+import { countIssues, listIssues, setIssueSeverity, setIssueStatus, setIssueStatuses } from './issues.js'
+import { readIssueSettings, saveIssueSettings } from './issue-settings.js'
 import {
   createSkillDocument,
   deleteSkillDocument,
@@ -55,6 +59,18 @@ export const VARIABLES_PATH = `${BASE}/variables`
 export const VARIABLE_SAVE_PATH = `${BASE}/variable/save`
 /** Remove one variable. */
 export const VARIABLE_DELETE_PATH = `${BASE}/variable/delete`
+/** The issue report collection. */
+export const ISSUES_PATH = `${BASE}/issues`
+/** Change one issue's status from the human panel. */
+export const ISSUE_STATUS_PATH = `${BASE}/issue/status`
+/** Change many issue statuses in one write. */
+export const ISSUE_STATUS_BATCH_PATH = `${BASE}/issue/status/batch`
+/** Change one issue's severity from the human panel. */
+export const ISSUE_SEVERITY_PATH = `${BASE}/issue/severity`
+/** Status counts for the panel tab badge. */
+export const ISSUE_COUNTS_PATH = `${BASE}/issue/counts`
+/** Read or replace the prompt template. */
+export const ISSUE_SETTINGS_PATH = `${BASE}/issue/settings`
 
 /** Read cap: a skill is a document, and an 8 MB body is already generous. */
 const MAX_BODY_BYTES = 4_000_000
@@ -322,6 +338,78 @@ export function attachToolManagerRoutes(ctx: HostContext, policy: McpPolicyContr
       }
       await deleteVariable(ctx, name, 'human')
       sendJson(res, 200, { ok: true })
+    })
+
+    register(ISSUES_PATH, async (req, res) => {
+      if (!requireGet(req, res)) return
+      sendJson(res, 200, { ok: true, ...(await listIssues()) })
+    })
+
+    register(ISSUE_STATUS_PATH, async (req, res) => {
+      if (!requirePost(req, res)) return
+      const body = await readJson(req)
+      const id = stringOf(body, 'id')
+      const status = stringOf(body, 'status')
+      if (id === undefined || status === undefined) {
+        sendJson(res, 400, { ok: false, error: '缺少 id / status' })
+        return
+      }
+      const issue = await setIssueStatus(id, status as IssueStatus)
+      sendJson(res, 200, { ok: true, issue })
+    })
+
+    register(ISSUE_STATUS_BATCH_PATH, async (req, res) => {
+      if (!requirePost(req, res)) return
+      const body = await readJson(req)
+      const ids = typeof body === 'object' && body !== null ? Reflect.get(body, 'ids') : undefined
+      const status = stringOf(body, 'status')
+      if (!Array.isArray(ids) || status === undefined) {
+        sendJson(res, 400, { ok: false, error: '缺少 ids / status' })
+        return
+      }
+      const result = await setIssueStatuses(ids as string[], status as IssueStatus)
+      sendJson(res, 200, { ok: true, issues: result.issues, missing: result.missing })
+    })
+
+    register(ISSUE_SEVERITY_PATH, async (req, res) => {
+      if (!requirePost(req, res)) return
+      const body = await readJson(req)
+      const id = stringOf(body, 'id')
+      const severity = stringOf(body, 'severity')
+      if (id === undefined || severity === undefined) {
+        sendJson(res, 400, { ok: false, error: '缺少 id / severity' })
+        return
+      }
+      const issue = await setIssueSeverity(id, severity as IssueSeverity)
+      sendJson(res, 200, { ok: true, issue })
+    })
+
+    register(ISSUE_COUNTS_PATH, async (req, res) => {
+      if (!requireGet(req, res)) return
+      sendJson(res, 200, { ok: true, counts: await countIssues() })
+    })
+
+    register(ISSUE_SETTINGS_PATH, async (req, res) => {
+      if (req.method === 'GET') {
+        const read = await readIssueSettings()
+        sendJson(res, 200, {
+          ok: true,
+          promptTemplate: read.settings.promptTemplate,
+          defaultTemplate: DEFAULT_ISSUE_PROMPT_TEMPLATE,
+          warnings: read.warnings,
+          ...(read.writeBlocked ? { writeBlocked: true } : {}),
+        })
+        return
+      }
+      if (!requirePost(req, res)) return
+      const body = await readJson(req)
+      const promptTemplate = stringOf(body, 'promptTemplate')
+      if (promptTemplate === undefined) {
+        sendJson(res, 400, { ok: false, error: '缺少 promptTemplate' })
+        return
+      }
+      const settings = await saveIssueSettings(promptTemplate)
+      sendJson(res, 200, { ok: true, promptTemplate: settings.promptTemplate })
     })
 
     register(PRESETS_PATH, async (req, res) => {

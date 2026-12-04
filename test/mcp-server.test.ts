@@ -4,6 +4,9 @@
  * over HTTP exactly as the manager's client does, without importing the MCP SDK.
  */
 import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { emptyPolicy, ToolManagerMcpServer } from '../lib/index.js'
@@ -71,7 +74,8 @@ async function rpc(
   }
 }
 
-test('MCP server negotiates, lists the five tools, and calls them', async () => {
+test('MCP server negotiates, lists the six tools, and calls them', async () => {
+  process.env.DSH_HOME = await mkdtemp(join(tmpdir(), 'dsh-mcp-issues-'))
   const server = new ToolManagerMcpServer(host() as never, policy() as never)
   const { url } = await server.start()
   try {
@@ -98,7 +102,7 @@ test('MCP server negotiates, lists the five tools, and calls them', async () => 
     ).tools
     assert.deepEqual(
       tools.map((tool) => tool.name),
-      ['mcp_manage', 'skill_manage', 'skill_roots', 'visibility_manage', 'catalog', 'variable_manage'],
+      ['mcp_manage', 'skill_manage', 'skill_roots', 'visibility_manage', 'catalog', 'variable_manage', 'issue_manage'],
     )
     assert.equal(tools[0]?.inputSchema.type, 'object')
     assert.ok(Array.isArray(tools[0]?.inputSchema.oneOf))
@@ -131,9 +135,75 @@ test('MCP server negotiates, lists the five tools, and calls them', async () => 
     })
     assert.equal((unknown.body['error'] as { code?: number } | undefined)?.code, -32602)
 
-    const wrongPath = await rpc(url, { jsonrpc: '2.0', id: 6, method: 'ping' }, '/mcp/wrong-token')
+    const reported = await rpc(url, {
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'tools/call',
+      params: {
+        name: 'issue_manage',
+        arguments: {
+          action: 'report',
+          target: { kind: 'unbound', name: 'mystery tool' },
+          title: 'fails on empty input',
+          detail: 'It exits 1.',
+          severity: 'severe',
+        },
+      },
+    })
+    const reportedResult = reported.body['result'] as { content: { text?: string }[]; isError?: boolean }
+    assert.match(reportedResult.content[0]?.text ?? '', /"created": true/)
+    assert.match(reportedResult.content[0]?.text ?? '', /"severity": "severe"/)
+    assert.equal(reportedResult.isError, undefined)
+
+    const environment = await rpc(url, {
+      jsonrpc: '2.0',
+      id: 61,
+      method: 'tools/call',
+      params: {
+        name: 'issue_manage',
+        arguments: {
+          action: 'report',
+          target: { kind: 'unbound' },
+          title: 'slow startup',
+          detail: 'The first turn takes 20s.',
+        },
+      },
+    })
+    const environmentResult = environment.body['result'] as { content: { text?: string }[]; isError?: boolean }
+    assert.equal(environmentResult.isError, undefined)
+
+    const issues = await rpc(url, {
+      jsonrpc: '2.0',
+      id: 7,
+      method: 'tools/call',
+      params: { name: 'issue_manage', arguments: { action: 'list' } },
+    })
+    const issuesResult = issues.body['result'] as { content: { text?: string }[] }
+    assert.match(issuesResult.content[0]?.text ?? '', /fails on empty input/)
+    assert.match(issuesResult.content[0]?.text ?? '', /"severity": "severe"/)
+
+    const badTarget = await rpc(url, {
+      jsonrpc: '2.0',
+      id: 8,
+      method: 'tools/call',
+      params: {
+        name: 'issue_manage',
+        arguments: {
+          action: 'report',
+          target: { kind: 'tool', name: 'nope' },
+          title: 't',
+          detail: 'd',
+        },
+      },
+    })
+    const badTargetResult = badTarget.body['result'] as { content: { text?: string }[]; isError?: boolean }
+    assert.equal(badTargetResult.isError, true)
+    assert.match(badTargetResult.content[0]?.text ?? '', /unknown tool/)
+
+    const wrongPath = await rpc(url, { jsonrpc: '2.0', id: 9, method: 'ping' }, '/mcp/wrong-token')
     assert.equal(wrongPath.status, 404)
   } finally {
     await server.close()
+    if (process.env.DSH_HOME !== undefined) await rm(process.env.DSH_HOME, { recursive: true, force: true })
   }
 })

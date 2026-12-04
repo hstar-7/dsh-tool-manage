@@ -80,6 +80,39 @@ export interface McpManagerRemote {
   restart(name: string): Promise<RemoteResult<void>>
 }
 
+/** The subset of workspace navigation the fix flow uses. */
+export interface UiWorkspaceFace {
+  startSession(
+    workspaceId?: string,
+    options?: {
+      prompt?: string
+      agentPreset?: string
+      whenDraftExists?: 'replace' | 'append' | 'keep'
+    },
+  ): void
+}
+
+/** The workspace fields the one-click modal shows. */
+export interface WorkspaceSummary {
+  workspaceId: string
+  title: string
+  path: string
+}
+
+/** The Workspace list snapshot fields this panel reads. */
+export interface WorkspaceSnapshot {
+  items: readonly WorkspaceSummary[]
+  state?: 'idle' | 'loading' | 'error'
+}
+
+/** The client Workspace service face used to list targets. */
+export interface WorkspacesFace {
+  list: {
+    getSnapshot(): WorkspaceSnapshot
+    subscribe?(listener: () => void): () => void
+  }
+}
+
 /** The browser plugin context surface this plugin uses. */
 export interface ClientContext {
   effect(callback: () => void | (() => void), name?: string): void

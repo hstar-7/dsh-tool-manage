@@ -4,7 +4,7 @@ status: verified
 answers:
   - 还有哪些没验证、没回答的问题？
 owner: hcstar
-last_check: 2026-12-03
+last_check: 2026-12-04
 sources:
   - AGENTS.md
   - docs/development.md
@@ -16,7 +16,7 @@ sources:
 > **不答**：已定方案 → [决策记录](decisions/registry.md)；当前实现 → [参考](reference.md)。
 > **读我当**：接手维护、准备发版，或想找“下一件该做什么”。
 > **别读我当**：找安装命令或架构说明。
-> **依据**：AGENTS.md、docs/development.md（最后核对 2026-12-03）。
+> **依据**：AGENTS.md、docs/development.md（最后核对 2026-12-04）。
 
 | #     | 问题                                                                                                                       | 来源                          | 日期       | 下一步                                                                                                                            |
 | ----- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -29,6 +29,10 @@ sources:
 | G-007 | GitHub 直装尚未在可访问 GitHub 的网络中实测，目前只用 `git+file://` 做过等价验证                                           | 直装改造                      | 2026-12-02 | 在能访问 GitHub 的环境执行一次 `dsh plugin ... add "github:hstar-7/dsh-tool-manage#<commit>"`，确认不再出现 allowBuilds 提示      |
 | G-009 | Agent 工具写 MCP 配置在桌面端可能撞上宿主 HMR 嵌套事务；当前 Linux 环境未复现，现返回明确的 `unavailable` 错误并引导到面板 | issue #1                      | 2026-12-02 | 在 Windows 桌面版复现并确认是否可绕过；若宿主提供脱离事务的写入 API，再让工具侧真正可写                                           |
 | G-010 | npm `next` 仍指向 0.1.2（旧规则产物），比 `latest` 旧；清理需要 npm 登录/2FA                                               | 0.1.3 发布收尾                | 2026-12-03 | 有 npm 权限时执行 `npm dist-tag rm @hcstar/dsh-tool-manage next`（或在下一个预发布时把 `next` 指过去），确认默认安装只走 `latest` |
+| G-011 | `issues.json` 与 `issue-settings.json` 只做进程内串行写，按 DSH 单 Host 假设；多 Host 共用同一 `DSH_HOME` 时未验证         | issue 上报设计                | 2026-12-04 | 若出现共用场景，加跨进程文件锁，或在文档里明确不支持                                                                              |
+| G-012 | `GET /issues` 一次返回全量记录；500 条上限、单条 detail 4KB 时最坏约 2MB，未拆摘要/详情                                    | G1 评审建议                   | 2026-12-04 | 列表明显变慢时改成摘要列表 + 按 id 取详情，再给面板加按需加载                                                                     |
+| G-013 | 一键处理依赖 `ctx.get('workspaces').list.getSnapshot().items`；该快照形状只在 lab 浏览器实测过，未在窄屏/无工作区场景复验  | Phase 2 设计                  | 2026-12-04 | 在无工作区与手机宽度各跑一次；失败就退回「当前工作区」并隐藏下拉                                                                  |
+| G-014 | `uiWorkspace.startSession` 的 `agentPreset` 选项来自 dsh-doc 的 API 记载，尚未验证传错 id 时的行为                         | Phase 2 设计                  | 2026-12-04 | lab E2E 选一个非默认预设创建会话，确认落库的 preset；传错 id 时确认是否回退默认                                                   |
 
 ## 规则
 

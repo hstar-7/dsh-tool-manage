@@ -7,11 +7,13 @@ answers:
   - 数据写到哪里？
   - 支持哪些安装方式？
 owner: hcstar
-last_check: 2026-12-03
+last_check: 2026-12-04
 sources:
   - src/host/routes.ts
   - src/host/agent-tools.ts
   - src/host/variables.ts
+  - src/host/issues.ts
+  - src/shared/issues.ts
   - src/host/state.ts
   - package.json
 ---
@@ -26,43 +28,34 @@ sources:
 
 ## 包与安装
 
-| 项       | 值                                                                        |
-| -------- | ------------------------------------------------------------------------- |
-| npm 包   | `@hcstar/dsh-tool-manage`                                                 |
-| 当前版本 | `0.1.1`                                                                   |
-| DSH 兼容 | `^0.2.3-alpha.2`（`engines.dsh`）                                         |
-| Node     | `>=24.9.0`                                                                |
-| 导出     | `.` → `lib/index.js`；`./client` → `lib/client.js`；`./icon` → `icon.svg` |
-
-| 安装方式     | 命令                                                                              | 构建行为                                                          |
-| ------------ | --------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| npm（推荐）  | `dsh plugin --profile web add @hcstar/dsh-tool-manage`                            | 用包内预构建的 `lib/`，不跑构建脚本                               |
-| GitHub       | `dsh plugin --profile web add "github:hstar-7/dsh-tool-manage#<commit>"`          | 使用最近一次发布提交的 `lib/`，不跑构建脚本，不需要 `allowBuilds` |
-| 本地 tarball | `pnpm pack`，再 `dsh plugin --profile web add ./hcstar-dsh-tool-manage-0.1.4.tgz` | 用 tarball 内的 `lib/`                                            |
-| 源码目录     | `pnpm build` 后 `dsh plugin --profile web add file:/path/to/repo`                 | 读取仓库内的 `lib/`；改源码后先本地构建                           |
-
-当前 `0.x` 版本在 API 语义上仍是非稳定版，但普通版本发到 npm `latest`，默认安装即可拿到最新 patch；只有 `-rc`/`-beta` 预发布在 `next`。安装后执行 `dsh restart`。GitHub 方式请固定 commit，不要用浮动分支；仓库内的 `lib/` 只在发版时更新，由 Release 工作流校验。
+npm 包 `@hcstar/dsh-tool-manage`；DSH `^0.2.3-alpha.2`，Node `>=24.9.0`。安装命令见根目录 README，发版规则见 [releasing](releasing.md)。
 
 ## HTTP 路由
 
 所有路由的 `base` 是 `/dsh-tool-manage`，要求浏览器 token（`auth: 'required'`），返回 `application/json; charset=utf-8` 且 `cache-control: no-store`。请求体上限 4,000,000 字节；非 GET 路由只接受 `POST`（`policy` 例外，接受 `PUT`）。错误统一为 `{ "ok": false, "error": "..." }`，HTTP 400。
 
-| 方法     | 路径                               | 用途                                                                    |
-| -------- | ---------------------------------- | ----------------------------------------------------------------------- |
-| GET      | `/dsh-tool-manage/skills`          | 技能根目录、技能列表、非致命警告                                        |
-| GET/POST | `/dsh-tool-manage/skill/roots`     | 读根目录；`{"directories": [...]}` 整体替换自定义根目录                 |
-| POST     | `/dsh-tool-manage/skill/resource`  | 读技能目录下的一个资源文件（`path`, `resource`）                        |
-| POST     | `/dsh-tool-manage/skill/read`      | 读一个完整技能文档（`path`）                                            |
-| POST     | `/dsh-tool-manage/skill/save`      | 表单字段或原文保存（`path` + `fields`/`body` 或 `content`）             |
-| POST     | `/dsh-tool-manage/skill/create`    | 在可写根目录创建技能（`rootKey`, `name`, `description`）                |
-| POST     | `/dsh-tool-manage/skill/delete`    | 删除技能（`path`）                                                      |
-| GET      | `/dsh-tool-manage/variables`       | 变量元数据、掩码、权限（人视角）                                        |
-| POST     | `/dsh-tool-manage/variable/save`   | 新建/更新变量（`name`, `label`, `description`, `value`, `permissions`） |
-| POST     | `/dsh-tool-manage/variable/delete` | 删除变量及凭据（`name`）                                                |
-| GET      | `/dsh-tool-manage/presets`         | Agent 预设列表与默认预设                                                |
-| GET/PUT  | `/dsh-tool-manage/policy`          | 读/写注入策略（PUT body `{"policy": ...}`）                             |
-| GET      | `/dsh-tool-manage/mcp/tools`       | 按服务分组的 MCP 工具元数据                                             |
-| GET      | `/dsh-tool-manage/tools`           | 非 MCP 工具（插件、预设、核心）与警告                                   |
+| 方法     | 路径                                  | 用途                                                                    |
+| -------- | ------------------------------------- | ----------------------------------------------------------------------- |
+| GET      | `/dsh-tool-manage/skills`             | 技能根目录、技能列表、非致命警告                                        |
+| GET/POST | `/dsh-tool-manage/skill/roots`        | 读/整体替换自定义根目录（`directories`）                                |
+| POST     | `/dsh-tool-manage/skill/resource`     | 读技能目录下的资源文件（`path`, `resource`）                            |
+| POST     | `/dsh-tool-manage/skill/read`         | 读完整技能文档（`path`）                                                |
+| POST     | `/dsh-tool-manage/skill/save`         | 表单或原文保存（`path` + `fields`/`body` 或 `content`）                 |
+| POST     | `/dsh-tool-manage/skill/create`       | 在可写根目录创建技能（`rootKey`, `name`, `description`）                |
+| POST     | `/dsh-tool-manage/skill/delete`       | 删除技能（`path`）                                                      |
+| GET      | `/dsh-tool-manage/variables`          | 变量元数据、掩码、权限（人视角）                                        |
+| POST     | `/dsh-tool-manage/variable/save`      | 新建/更新变量（`name`, `label`, `description`, `value`, `permissions`） |
+| POST     | `/dsh-tool-manage/variable/delete`    | 删除变量及凭据（`name`）                                                |
+| GET      | `/dsh-tool-manage/presets`            | Agent 预设列表与默认预设                                                |
+| GET/PUT  | `/dsh-tool-manage/policy`             | 读/写注入策略（PUT body `{"policy": ...}`）                             |
+| GET      | `/dsh-tool-manage/mcp/tools`          | 按服务分组的 MCP 工具元数据                                             |
+| GET      | `/dsh-tool-manage/tools`              | 非 MCP 工具（插件、预设、核心）与警告                                   |
+| GET      | `/dsh-tool-manage/issues`             | 问题列表、计数与警告                                                    |
+| POST     | `/dsh-tool-manage/issue/status`       | 人改问题状态（`id`, `status`）                                          |
+| POST     | `/dsh-tool-manage/issue/status/batch` | 批量改状态（`ids`, `status`），一次读写                                 |
+| POST     | `/dsh-tool-manage/issue/severity`     | 人改问题级别（`id`, `severity`：suggestion/normal/severe/blocking）     |
+| GET      | `/dsh-tool-manage/issue/counts`       | 只读状态计数，供面板角标使用                                            |
+| GET/POST | `/dsh-tool-manage/issue/settings`     | 读/写提示词模板（`promptTemplate`，上限 20,000 字符）                   |
 
 路由实现：`src/host/routes.ts`；客户端调用：`src/client/api.ts`。
 
@@ -70,14 +63,15 @@ sources:
 
 内置 MCP 服务名为 `dsh-tool-manage`，由插件在回环地址随机端口启动并注册进 `mcp-manager`。它暴露以下管理工具：
 
-| 工具                | 动作                                                                                                     |
-| ------------------- | -------------------------------------------------------------------------------------------------------- |
-| `mcp_manage`        | `list` / `get` / `create` / `update` / `delete` / `test` / `restart` / `enable` / `disable` / `set_icon` |
-| `skill_manage`      | `list` / `get` / `create` / `update` / `delete` / `read_resource`                                        |
-| `skill_roots`       | `list` / `set`（`set` 整体替换自定义根目录，`[]` 清空）                                                  |
-| `visibility_manage` | `get` / `set_mcp_injection` / `set_skill_injection` / `remove_injection`                                 |
-| `catalog`           | `tools`（列全部非 MCP 工具）/ `tool`（读一个工具的 schema）/ `presets`（预设与当前预设）                 |
-| `variable_manage`   | `list` / `get` / `create` / `update` / `delete`                                                          |
+| 工具                | 动作                                                                                                            |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `mcp_manage`        | `list` / `get` / `create` / `update` / `delete` / `test` / `restart` / `enable` / `disable` / `set_icon`        |
+| `skill_manage`      | `list` / `get` / `create` / `update` / `delete` / `read_resource`                                               |
+| `skill_roots`       | `list` / `set`（`set` 整体替换自定义根目录，`[]` 清空）                                                         |
+| `visibility_manage` | `get` / `set_mcp_injection` / `set_skill_injection` / `remove_injection`                                        |
+| `catalog`           | `tools`（列全部非 MCP 工具）/ `tool`（读一个工具的 schema）/ `presets`（预设与当前预设）                        |
+| `variable_manage`   | `list` / `get` / `create` / `update` / `delete`                                                                 |
+| `issue_manage`      | `report`（四类 target + title/detail/evidence/severity；环境类可不填 name）/ `list`；状态和级别只能由人在面板改 |
 
 `delete` 类动作要求显式 `confirm: true`。变量值只有在调用方的读权限允许时才返回；写权限和删除权限按人/AI 分开记录。
 
@@ -88,6 +82,8 @@ sources:
 | MCP 服务条目   | profile 的 `mcp-manager` 配置                               | `dsh-mcp-manager`；面板通过 settings 写同一份 |
 | MCP 运行时状态 | `mcp-manager` 内存/服务状态                                 | `dsh-mcp-manager`；面板只读                   |
 | Skills         | `$DSH_HOME/skills`、`$DSH_AGENTS_HOME/skills`、自定义根目录 | 文件系统；插件按根目录读写                    |
+| 问题上报       | `$DSH_HOME/dsh-tool-manage/issues.json`                     | 本插件（0600）                                |
+| 提示词模板     | `$DSH_HOME/dsh-tool-manage/issue-settings.json`             | 本插件（0600；`{version:1,promptTemplate}`）  |
 | 变量元数据     | `$DSH_HOME/dsh-tool-manage/variables.json`                  | 本插件（0600；值由凭据库单独管理）            |
 | 变量值         | `$DSH_HOME/.credentials.yaml`                               | Harness 凭据库（`ctx.credentials`）           |
 | 注入策略       | `$DSH_HOME/dsh-tool-manage/policy.json`                     | 本插件                                        |
@@ -121,6 +117,7 @@ sources:
 - 技能文件可以是根目录下的扁平 `<name>.md`，或 `<dir>/SKILL.md`；单文件/单资源上限 1 MB。
 - 技能路径必须落在已注册根目录内；越界路径被拒绝。
 - HTTP body 上限 4 MB；JSON 解析失败、缺字段、方法不对都会得到明确错误。
+- 问题上限：name/title ≤200、detail ≤4000、evidence ≤2000；超限拒绝，读侧逐条截断坏记录。
 - 资源文件按 UTF-8 读取；二进制内容标记 `binary: true` 且不返回文本。
 
 ## 相关文档

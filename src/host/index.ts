@@ -71,6 +71,23 @@ export {
   variableNames,
   variablesPath,
 } from './variables.js'
+export {
+  countIssues,
+  issuesPath,
+  listIssues,
+  MAX_ISSUE_DETAIL,
+  MAX_ISSUE_EVIDENCE,
+  MAX_ISSUE_TITLE,
+  readIssueDocument,
+  reportIssue,
+  resolveIssueTarget,
+  setIssueSeverity,
+  setIssueStatus,
+  setIssueStatuses,
+} from './issues.js'
+export { defaultIssueSettings, issueSettingsPath, readIssueSettings, saveIssueSettings } from './issue-settings.js'
+export { DEFAULT_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_PROMPT_TEMPLATE, renderIssuePrompt } from '../shared/issue-prompt.js'
+export { ToolError } from './tool-kit.js'
 export { isVariableName, toNativeToken, toSugarToken } from '../shared/variables.js'
 export {
   compileSkillHides,

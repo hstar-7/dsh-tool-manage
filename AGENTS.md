@@ -4,13 +4,13 @@
 
 ## 最小上下文
 
-- 仓库：npm 包 `@hcstar/dsh-tool-manage`，单包，当前 `0.1.4`。
+- 仓库：npm 包 `@hcstar/dsh-tool-manage`，单包，当前 `0.2.0-alpha.1`。
 - 单包结构：`src/host`（Cordis 插件/路由/MCP 服务）、`src/client`（侧边栏面板）、`src/shared`（契约）；不是 monorepo。
 - 工具链：Node `>=24.9.0`、pnpm `12.18.0`、DSH `^0.2.3-alpha.2`（当前运行 `0.2.3-alpha.2`）。
 - 提交前：`pnpm verify`（build + typecheck + test + docs check）；CI 另跑 `pnpm lint`、`pnpm format:check`。日常 CI 不校验 `lib/` 同步。
 - `lib/` 只在**确定发布版本**时构建并提交；日常开发不提交 `lib/`。GitHub 直装用最近一次发布的构建。
 - 验证：用隔离的 DSH profile 安装本仓库，不要在生产 profile 上验证；端口、profile 名和本机启动方式属于本机环境，不写入本仓库。
-- 发布：annotated `vX.Y.Z` tag 驱动 `.github/workflows/release.yml`，OIDC 发 npm，不存长期 token。`0.x` 普通版本发 npm `latest` + 普通 GitHub Release；只有带 `-rc`/`-beta` 的预发布发 `next` + prerelease。`1.0.0` 只表示 API 稳定，不改变 tag 规则。
+- 发布：annotated `vX.Y.Z` tag 驱动 `.github/workflows/release.yml`，OIDC 发 npm，不存长期 token。`0.x` 普通版本发 npm `latest` + 普通 GitHub Release；只有带 `-alpha`/`-rc`/`-beta` 的预发布发 `next` + prerelease。`1.0.0` 只表示 API 稳定，不改变 tag 规则。
 - 文档：中文 `README.md` 是默认用户文档；英文 `README.en.md`；开发文档在 `docs/`。README 只讲使用，不塞架构/发布细节。
 - 图片：`docs/assets/screenshots/` 是实际界面截图；README 用 GitHub raw 绝对 URL，避免 npm tarball 膨胀。
 
@@ -18,8 +18,8 @@
 
 | 问题                                            | 看这里                                                   | 状态   | 最后核对   |
 | ----------------------------------------------- | -------------------------------------------------------- | ------ | ---------- |
-| 这个插件整体怎么工作？                          | [docs/architecture.md](docs/architecture.md)             | 已验证 | 2026-12-02 |
-| HTTP 路由、Agent MCP 工具、数据写到哪里？       | [docs/reference.md](docs/reference.md)                   | 已验证 | 2026-12-02 |
+| 这个插件整体怎么工作？                          | [docs/architecture.md](docs/architecture.md)             | 已验证 | 2026-12-04 |
+| HTTP 路由、Agent MCP 工具、数据写到哪里？       | [docs/reference.md](docs/reference.md)                   | 已验证 | 2026-12-04 |
 | 本地怎么构建、测试、看界面？                    | [docs/development.md](docs/development.md)               | 已验证 | 2026-12-02 |
 | GitHub 安装为什么能直接装、不用 `allowBuilds`？ | [docs/development.md](docs/development.md)               | 已验证 | 2026-12-02 |
 | 日常开发要不要提交 `lib/`？                     | [docs/development.md](docs/development.md)               | 已验证 | 2026-12-02 |

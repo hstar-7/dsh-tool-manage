@@ -19,6 +19,7 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 - **Skills are files**: browse, edit, create, and delete them in place; changes are synced to disk, with no second skill library.
 - **Variables are separate from secrets**: the plugin owns metadata, labels, descriptions, and permissions; values stay in the Harness credential store, with separate human/model read/write/delete rights.
 - **The Agent can operate too**: a built-in MCP server exposes the same management actions to the Agent.
+- **The Agent reports, the human decides**: the Agent records defects in Skills, MCP tools, core tools, or the runtime; the Issues tab filters and grades them, and turns any report into a repair prompt.
 - **Works on narrow screens**: below 720px the panel becomes a single column with a capped list, naturally scrolling detail, and a save bar in normal flow.
 
 ## Features
@@ -40,6 +41,12 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 - A duplicate Skill name keeps only the highest-priority copy, and the panel shows which source was shadowed.
 
 ![Skills](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/skills.png)
+
+### Issues
+
+- The Agent reports through the built-in `issue_manage` tool: a Skill, an MCP tool, a core tool, or the current runtime, with severity suggestion / normal / severe / blocking. Repeats increment the count and raise severity only until a person sets it; a resolved issue reopens.
+- Filter by status, kind, and severity; copy one or many reports as Markdown; bulk mark resolved or dismissed.
+- Select any report and choose Handle: pick a workspace and Agent preset, add extra instructions, render the repair prompt, and request a new session draft. The prompt template is editable from the gear button on the Issues tab. MCP and core-tool reports are diagnosed and recorded, not edited upstream.
 
 ### Variables
 

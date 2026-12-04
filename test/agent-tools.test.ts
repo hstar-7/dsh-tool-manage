@@ -85,7 +85,7 @@ test('every tool declares a supported object schema and an action enum', () => {
   )
   assert.deepEqual(
     tools.map((tool) => tool.name),
-    ['mcp_manage', 'skill_manage', 'skill_roots', 'visibility_manage', 'catalog', 'variable_manage'],
+    ['mcp_manage', 'skill_manage', 'skill_roots', 'visibility_manage', 'catalog', 'variable_manage', 'issue_manage'],
   )
   for (const tool of tools) {
     assert.equal(tool.parameters['type'], 'object')

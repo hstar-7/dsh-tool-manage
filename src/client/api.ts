@@ -4,6 +4,15 @@
  */
 import { ROUTE_BASE } from '../shared/identity.js'
 import type {
+  IssueCounts,
+  IssueListResult,
+  IssueRecord,
+  IssueSeverity,
+  IssueSettingsResult,
+  IssueStatus,
+  IssueStatusBatchResult,
+} from '../shared/issues.js'
+import type {
   InjectionPolicy,
   McpToolsResult,
   OtherToolsResult,
@@ -160,4 +169,43 @@ export async function fetchPolicy(signal?: AbortSignal): Promise<PolicyResult> {
 export async function savePolicy(policy: InjectionPolicy, signal?: AbortSignal): Promise<InjectionPolicy> {
   const payload = await put<{ policy: InjectionPolicy }>(`${ROUTE_BASE}/policy`, { policy }, signal)
   return payload.policy
+}
+
+/** Read the issue report collection. */
+export async function fetchIssues(signal?: AbortSignal): Promise<IssueListResult> {
+  return await get<IssueListResult>(`${ROUTE_BASE}/issues`, signal)
+}
+
+/** Change one issue's status from the panel. */
+export async function setIssueStatus(id: string, status: IssueStatus): Promise<IssueRecord> {
+  const payload = await post<{ issue: IssueRecord }>(`${ROUTE_BASE}/issue/status`, { id, status })
+  return payload.issue
+}
+
+/** Change many statuses in one request. */
+export async function setIssueStatuses(ids: string[], status: IssueStatus): Promise<IssueStatusBatchResult> {
+  return await post<IssueStatusBatchResult>(`${ROUTE_BASE}/issue/status/batch`, { ids, status })
+}
+
+/** Change one issue's severity from the panel. */
+export async function setIssueSeverity(id: string, severity: IssueSeverity): Promise<IssueRecord> {
+  const payload = await post<{ issue: IssueRecord }>(`${ROUTE_BASE}/issue/severity`, { id, severity })
+  return payload.issue
+}
+
+/** Read the status counts for the tab badge. */
+export async function fetchIssueCounts(signal?: AbortSignal): Promise<IssueCounts> {
+  const payload = await get<{ counts: IssueCounts }>(`${ROUTE_BASE}/issue/counts`, signal)
+  return payload.counts
+}
+
+/** Read the prompt template document. */
+export async function fetchIssueSettings(signal?: AbortSignal): Promise<IssueSettingsResult> {
+  return await get<IssueSettingsResult>(`${ROUTE_BASE}/issue/settings`, signal)
+}
+
+/** Persist one prompt template. */
+export async function saveIssueSettings(promptTemplate: string): Promise<string> {
+  const payload = await post<{ promptTemplate: string }>(`${ROUTE_BASE}/issue/settings`, { promptTemplate })
+  return payload.promptTemplate
 }
