@@ -72,38 +72,42 @@ export function ToolManagerPage({
             </button>
           )}
         </div>
-        <nav className="tm-tabs" aria-label={t('panel')}>
-          <button type="button" className="tm-tab" data-active={tab === 'mcp'} onClick={() => setTab('mcp')}>
-            <TerminalIcon size={15} />
-            <span className="tm-tabLabel">{t('tab.mcp')}</span>
-            <span className="tm-tabCount">{counts.mcp}</span>
-          </button>
-          <button type="button" className="tm-tab" data-active={tab === 'skills'} onClick={() => setTab('skills')}>
-            <BookIcon size={15} />
-            <span className="tm-tabLabel">{t('tab.skills')}</span>
-            <span className="tm-tabCount">{counts.skills}</span>
-          </button>
-          <button type="button" className="tm-tab" data-active={tab === 'issues'} onClick={() => setTab('issues')}>
-            <AlertIcon size={15} />
-            <span className="tm-tabLabel">{t('tab.issues')}</span>
-            <span className="tm-tabCount">{counts.issues}</span>
-          </button>
-          <button
-            type="button"
-            className="tm-tab"
-            data-active={tab === 'variables'}
-            onClick={() => setTab('variables')}
-          >
-            <VariableIcon size={15} />
-            <span className="tm-tabLabel">{t('tab.variables')}</span>
-            <span className="tm-tabCount">{counts.variables}</span>
-          </button>
-          <button type="button" className="tm-tab" data-active={tab === 'other'} onClick={() => setTab('other')}>
-            <WrenchIcon size={15} />
-            <span className="tm-tabLabel">{t('tab.other')}</span>
-            <span className="tm-tabCount">{counts.other}</span>
-          </button>
-        </nav>
+        <div className="tm-tabGroups">
+          <nav className="tm-tabs tm-tabs--tools" aria-label={t('tab.group.tools')}>
+            <button type="button" className="tm-tab" data-active={tab === 'mcp'} onClick={() => setTab('mcp')}>
+              <TerminalIcon size={15} />
+              <span className="tm-tabLabel">{t('tab.mcp')}</span>
+              <span className="tm-tabCount">{counts.mcp}</span>
+            </button>
+            <button type="button" className="tm-tab" data-active={tab === 'skills'} onClick={() => setTab('skills')}>
+              <BookIcon size={15} />
+              <span className="tm-tabLabel">{t('tab.skills')}</span>
+              <span className="tm-tabCount">{counts.skills}</span>
+            </button>
+            <button type="button" className="tm-tab" data-active={tab === 'other'} onClick={() => setTab('other')}>
+              <WrenchIcon size={15} />
+              <span className="tm-tabLabel">{t('tab.other')}</span>
+              <span className="tm-tabCount">{counts.other}</span>
+            </button>
+          </nav>
+          <nav className="tm-tabs tm-tabs--features" aria-label={t('tab.group.features')}>
+            <button
+              type="button"
+              className="tm-tab"
+              data-active={tab === 'variables'}
+              onClick={() => setTab('variables')}
+            >
+              <VariableIcon size={15} />
+              <span className="tm-tabLabel">{t('tab.variables')}</span>
+              <span className="tm-tabCount">{counts.variables}</span>
+            </button>
+            <button type="button" className="tm-tab" data-active={tab === 'issues'} onClick={() => setTab('issues')}>
+              <AlertIcon size={15} />
+              <span className="tm-tabLabel">{t('tab.issues')}</span>
+              <span className="tm-tabCount">{counts.issues}</span>
+            </button>
+          </nav>
+        </div>
       </header>
 
       <div className="tm-panels">

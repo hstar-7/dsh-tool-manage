@@ -245,7 +245,7 @@ test('every management route delegates admission to the web server', () => {
   }
   apply(ctx as unknown as Parameters<typeof apply>[0])
   assert.deepEqual(injected, [['webServer'], ['mcpManager']])
-  assert.equal(routes.length, 20)
+  assert.equal(routes.length, 23)
   for (const route of routes) {
     assert.equal(route.kind, 'exact')
     assert.equal(route.auth, 'required')

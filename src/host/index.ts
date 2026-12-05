@@ -11,6 +11,8 @@
  * @module @hcstar/dsh-tool-manage
  */
 import type { HostContext } from './context.js'
+import { attachDevMode } from './dev-mode.js'
+import { DevTargetStore } from './dev-targets.js'
 import { attachMcpServer } from './mcp-server.js'
 import { McpPolicyController, policyPath } from './policy.js'
 import { attachToolManagerRoutes } from './routes.js'
@@ -22,7 +24,12 @@ export function apply(ctx: HostContext): void {
   void policy.start().catch((error: unknown) => {
     ctx.logger?.warn(`dsh-tool-manage: policy controller failed to start: ${String(error)}`)
   })
-  attachToolManagerRoutes(ctx, policy)
+  const devStore = new DevTargetStore()
+  void devStore.load().catch((error: unknown) => {
+    ctx.logger?.warn(`dsh-tool-manage: DEV marks failed to load: ${String(error)}`)
+  })
+  attachDevMode(ctx, devStore)
+  attachToolManagerRoutes(ctx, policy, devStore)
   attachMcpServer(ctx, policy)
 }
 
@@ -45,7 +52,16 @@ export {
   summarizeSkillFile,
 } from './skills.js'
 export { createToolManagerTools } from './agent-tools.js'
-export { attachMcpServer, ToolManagerMcpServer } from './mcp-server.js'
+export { attachMcpServer, issueManagePublicName, ToolManagerMcpServer } from './mcp-server.js'
+export { attachDevMode } from './dev-mode.js'
+export {
+  DevTargetStore,
+  devNoticeText,
+  devTargetsPath,
+  matchDevTarget,
+  normalizeDevTarget,
+  readDevTargets,
+} from './dev-targets.js'
 export { dshHome, stateDir, statePath } from './state.js'
 export {
   findMcpEntry,

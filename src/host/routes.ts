@@ -10,11 +10,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 
 import { ROUTE_BASE } from '../shared/identity.js'
 import type { IssueSeverity, IssueStatus } from '../shared/issues.js'
+import type { DevTargetKind } from '../shared/dev.js'
 import { DEFAULT_ISSUE_PROMPT_TEMPLATE } from '../shared/issue-prompt.js'
 import type { HostContext } from './context.js'
 import type { McpPolicyController } from './policy.js'
 import { countIssues, listIssues, setIssueSeverity, setIssueStatus, setIssueStatuses } from './issues.js'
 import { readIssueSettings, saveIssueSettings } from './issue-settings.js'
+import { listMcpServers } from './mcp-config.js'
+import type { DevTargetStore } from './dev-targets.js'
 import {
   createSkillDocument,
   deleteSkillDocument,
@@ -71,6 +74,12 @@ export const ISSUE_SEVERITY_PATH = `${BASE}/issue/severity`
 export const ISSUE_COUNTS_PATH = `${BASE}/issue/counts`
 /** Read or replace the prompt template. */
 export const ISSUE_SETTINGS_PATH = `${BASE}/issue/settings`
+/** List configured, registered, and retained MCP servers. */
+export const MCP_SERVERS_PATH = `${BASE}/mcp/servers`
+/** Read every DEV mark. */
+export const DEV_TARGETS_PATH = `${BASE}/dev-targets`
+/** Add or remove one DEV mark. */
+export const DEV_TARGET_SET_PATH = `${BASE}/dev-target/set`
 
 /** Read cap: a skill is a document, and an 8 MB body is already generous. */
 const MAX_BODY_BYTES = 4_000_000
@@ -126,7 +135,7 @@ function stringOf(body: unknown, key: string): string | undefined {
 }
 
 /** Register every dsh-tool-manage route on the Host web server. */
-export function attachToolManagerRoutes(ctx: HostContext, policy: McpPolicyController): void {
+export function attachToolManagerRoutes(ctx: HostContext, policy: McpPolicyController, devStore: DevTargetStore): void {
   ctx.inject(['webServer'], (child) => {
     const register = (path: string, handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>): void => {
       child.effect(
@@ -387,6 +396,30 @@ export function attachToolManagerRoutes(ctx: HostContext, policy: McpPolicyContr
     register(ISSUE_COUNTS_PATH, async (req, res) => {
       if (!requireGet(req, res)) return
       sendJson(res, 200, { ok: true, counts: await countIssues() })
+    })
+
+    register(MCP_SERVERS_PATH, async (req, res) => {
+      if (!requireGet(req, res)) return
+      sendJson(res, 200, { ok: true, ...listMcpServers(ctx) })
+    })
+
+    register(DEV_TARGETS_PATH, async (req, res) => {
+      if (!requireGet(req, res)) return
+      sendJson(res, 200, { ok: true, ...devStore.list() })
+    })
+
+    register(DEV_TARGET_SET_PATH, async (req, res) => {
+      if (!requirePost(req, res)) return
+      const body = await readJson(req)
+      const kind = stringOf(body, 'kind')
+      const name = stringOf(body, 'name')
+      const enabled = typeof body === 'object' && body !== null ? Reflect.get(body, 'enabled') : undefined
+      if (kind === undefined || name === undefined || typeof enabled !== 'boolean') {
+        sendJson(res, 400, { ok: false, error: '缺少 kind / name / enabled' })
+        return
+      }
+      const result = await devStore.set(kind as DevTargetKind, name, enabled)
+      sendJson(res, 200, { ok: true, ...result })
     })
 
     register(ISSUE_SETTINGS_PATH, async (req, res) => {

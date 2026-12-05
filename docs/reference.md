@@ -7,13 +7,16 @@ answers:
   - 数据写到哪里？
   - 支持哪些安装方式？
 owner: hcstar
-last_check: 2026-12-04
+last_check: 2026-12-05
 sources:
   - src/host/routes.ts
   - src/host/agent-tools.ts
   - src/host/variables.ts
   - src/host/issues.ts
   - src/shared/issues.ts
+  - src/host/dev-targets.ts
+  - src/host/dev-mode.ts
+  - src/shared/dev.ts
   - src/host/state.ts
   - package.json
 ---
@@ -49,6 +52,7 @@ npm 包 `@hcstar/dsh-tool-manage`；DSH `^0.2.3-alpha.2`，Node `>=24.9.0`。安
 | GET      | `/dsh-tool-manage/presets`            | Agent 预设列表与默认预设                                                |
 | GET/PUT  | `/dsh-tool-manage/policy`             | 读/写注入策略（PUT body `{"policy": ...}`）                             |
 | GET      | `/dsh-tool-manage/mcp/tools`          | 按服务分组的 MCP 工具元数据                                             |
+| GET      | `/dsh-tool-manage/mcp/servers`        | 配置、插件注册、保留的 MCP 服务与工具名                                 |
 | GET      | `/dsh-tool-manage/tools`              | 非 MCP 工具（插件、预设、核心）与警告                                   |
 | GET      | `/dsh-tool-manage/issues`             | 问题列表、计数与警告                                                    |
 | POST     | `/dsh-tool-manage/issue/status`       | 人改问题状态（`id`, `status`）                                          |
@@ -56,6 +60,8 @@ npm 包 `@hcstar/dsh-tool-manage`；DSH `^0.2.3-alpha.2`，Node `>=24.9.0`。安
 | POST     | `/dsh-tool-manage/issue/severity`     | 人改问题级别（`id`, `severity`：suggestion/normal/severe/blocking）     |
 | GET      | `/dsh-tool-manage/issue/counts`       | 只读状态计数，供面板角标使用                                            |
 | GET/POST | `/dsh-tool-manage/issue/settings`     | 读/写提示词模板（`promptTemplate`，上限 20,000 字符）                   |
+| GET      | `/dsh-tool-manage/dev-targets`        | 全部测试模式标记与警告                                                  |
+| POST     | `/dsh-tool-manage/dev-target/set`     | 人改一条标记（`kind`/`name`/`enabled`）                                 |
 
 路由实现：`src/host/routes.ts`；客户端调用：`src/client/api.ts`。
 
@@ -75,6 +81,10 @@ npm 包 `@hcstar/dsh-tool-manage`；DSH `^0.2.3-alpha.2`，Node `>=24.9.0`。安
 
 `delete` 类动作要求显式 `confirm: true`。变量值只有在调用方的读权限允许时才返回；写权限和删除权限按人/AI 分开记录。
 
+### 测试模式（DEV）
+
+可在各详情页标 DEV；MCP 工具表格有「测试」列，可直接标记单个工具。AI 调用后，Host 用 `tools/post-execute` 追加 notice，提醒用 `issue_manage` 上报。服务标记覆盖新工具并遮蔽工具标记；每个 Agent 对每个生效标记只提醒一次。
+
 ## 存储位置
 
 | 数据           | 位置                                                        | 所有者                                        |
@@ -84,6 +94,7 @@ npm 包 `@hcstar/dsh-tool-manage`；DSH `^0.2.3-alpha.2`，Node `>=24.9.0`。安
 | Skills         | `$DSH_HOME/skills`、`$DSH_AGENTS_HOME/skills`、自定义根目录 | 文件系统；插件按根目录读写                    |
 | 问题上报       | `$DSH_HOME/dsh-tool-manage/issues.json`                     | 本插件（0600）                                |
 | 提示词模板     | `$DSH_HOME/dsh-tool-manage/issue-settings.json`             | 本插件（0600；`{version:1,promptTemplate}`）  |
+| DEV 标记       | `$DSH_HOME/dsh-tool-manage/dev-targets.json`                | 本插件（0600；上限 1000）                     |
 | 变量元数据     | `$DSH_HOME/dsh-tool-manage/variables.json`                  | 本插件（0600；值由凭据库单独管理）            |
 | 变量值         | `$DSH_HOME/.credentials.yaml`                               | Harness 凭据库（`ctx.credentials`）           |
 | 注入策略       | `$DSH_HOME/dsh-tool-manage/policy.json`                     | 本插件                                        |
@@ -118,6 +129,7 @@ npm 包 `@hcstar/dsh-tool-manage`；DSH `^0.2.3-alpha.2`，Node `>=24.9.0`。安
 - 技能路径必须落在已注册根目录内；越界路径被拒绝。
 - HTTP body 上限 4 MB；JSON 解析失败、缺字段、方法不对都会得到明确错误。
 - 问题上限：name/title ≤200、detail ≤4000、evidence ≤2000；超限拒绝，读侧逐条截断坏记录。
+- DEV 标记：name ≤300、最多 1000 条；原子写，损坏隔离。
 - 资源文件按 UTF-8 读取；二进制内容标记 `binary: true` 且不返回文本。
 
 ## 相关文档

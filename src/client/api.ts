@@ -14,6 +14,7 @@ import type {
 } from '../shared/issues.js'
 import type {
   InjectionPolicy,
+  McpServersResult,
   McpToolsResult,
   OtherToolsResult,
   PolicyResult,
@@ -29,6 +30,7 @@ import type {
   VariableSaveRequest,
   VariableSummaryInfo,
 } from '../shared/contracts.js'
+import type { DevTargetKind, DevTargetsResult } from '../shared/dev.js'
 
 /** A Host route failed; the message is already user-facing. */
 export class HostError extends Error {}
@@ -152,6 +154,11 @@ export async function fetchMcpTools(signal?: AbortSignal): Promise<McpToolsResul
   return await get<McpToolsResult>(`${ROUTE_BASE}/mcp/tools`, signal)
 }
 
+/** List configured, registered, and retained MCP servers. */
+export async function fetchMcpServers(signal?: AbortSignal): Promise<McpServersResult> {
+  return await get<McpServersResult>(`${ROUTE_BASE}/mcp/servers`, signal)
+}
+
 /** Convenience re-export for form saves. */
 export type { SkillFieldsInput, SkillSaveRequest }
 
@@ -208,4 +215,14 @@ export async function fetchIssueSettings(signal?: AbortSignal): Promise<IssueSet
 export async function saveIssueSettings(promptTemplate: string): Promise<string> {
   const payload = await post<{ promptTemplate: string }>(`${ROUTE_BASE}/issue/settings`, { promptTemplate })
   return payload.promptTemplate
+}
+
+/** Read every DEV mark. */
+export async function fetchDevTargets(signal?: AbortSignal): Promise<DevTargetsResult> {
+  return await get<DevTargetsResult>(`${ROUTE_BASE}/dev-targets`, signal)
+}
+
+/** Add or remove one DEV mark. */
+export async function setDevTarget(kind: DevTargetKind, name: string, enabled: boolean): Promise<DevTargetsResult> {
+  return await post<DevTargetsResult>(`${ROUTE_BASE}/dev-target/set`, { kind, name, enabled })
 }

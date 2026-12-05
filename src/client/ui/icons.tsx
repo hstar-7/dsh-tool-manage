@@ -50,6 +50,16 @@ export function SettingsIcon(props: IconProps): React.JSX.Element {
   )
 }
 
+/** DEV test mode. */
+export function DevIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Icon {...props}>
+      <path d="M9 3h6M10 3v6l-5 8a3 3 0 0 0 2.6 4.5h8.8A3 3 0 0 0 19 17l-5-8V3" />
+      <path d="M7.5 15h9" />
+    </Icon>
+  )
+}
+
 /** stdio transport. */
 export function TerminalIcon(props: IconProps): React.JSX.Element {
   return (

@@ -16,6 +16,8 @@ import type {
 } from '../../shared/contracts.js'
 import type { Translator } from '../context.js'
 import { AgentInjectionCard } from './AgentInjectionCard.js'
+import { DevToggle } from './DevToggle.js'
+import { useDevTargets } from '../dev-store.js'
 import {
   HostError,
   createSkill,
@@ -138,6 +140,7 @@ export interface SkillsTabProps {
 
 /** Render the skills master/detail surface. */
 export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
+  const devTargets = useDevTargets()
   const toast = useToast()
   const [list, setList] = React.useState<SkillListResult | null>(null)
   const [listLoading, setListLoading] = React.useState(true)
@@ -437,6 +440,9 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
                   <div className="tm-skillMain">
                     <div className="tm-skillTitleRow">
                       <span className="tm-skillName">{skill.name}</span>
+                      {devTargets.some((target) => target.kind === 'skill' && target.name === skill.name) ? (
+                        <Tag tone="dev">DEV</Tag>
+                      ) : null}
                       {skill.valid ? null : <Tag tone="danger">{t('skills.badge.invalid')}</Tag>}
                       {skill.writable ? null : <Tag tone="quiet">{t('skills.badge.readonly')}</Tag>}
                       {skill.modelInvocable ? null : <Tag tone="warn">{t('skills.badge.manual')}</Tag>}
@@ -950,6 +956,15 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
                           onChange={(next) => setFields({ ...fields, userInvocable: next })}
                         />
                       </div>
+                      <DevToggle
+                        t={t}
+                        kind="skill"
+                        name={doc.name}
+                        row
+                        disabled={!doc.valid || !doc.modelInvocable}
+                        label={t('dev.switch')}
+                        description={t('dev.skillHint')}
+                      />
                     </div>
                   </section>
 

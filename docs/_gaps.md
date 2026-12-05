@@ -4,7 +4,7 @@ status: verified
 answers:
   - 还有哪些没验证、没回答的问题？
 owner: hcstar
-last_check: 2026-12-04
+last_check: 2026-12-05
 sources:
   - AGENTS.md
   - docs/development.md
@@ -33,6 +33,7 @@ sources:
 | G-012 | `GET /issues` 一次返回全量记录；500 条上限、单条 detail 4KB 时最坏约 2MB，未拆摘要/详情                                    | G1 评审建议                   | 2026-12-04 | 列表明显变慢时改成摘要列表 + 按 id 取详情，再给面板加按需加载                                                                     |
 | G-013 | 一键处理依赖 `ctx.get('workspaces').list.getSnapshot().items`；该快照形状只在 lab 浏览器实测过，未在窄屏/无工作区场景复验  | Phase 2 设计                  | 2026-12-04 | 在无工作区与手机宽度各跑一次；失败就退回「当前工作区」并隐藏下拉                                                                  |
 | G-014 | `uiWorkspace.startSession` 的 `agentPreset` 选项来自 dsh-doc 的 API 记载，尚未验证传错 id 时的行为                         | Phase 2 设计                  | 2026-12-04 | lab E2E 选一个非默认预设创建会话，确认落库的 preset；传错 id 时确认是否回退默认                                                   |
+| G-015 | DEV 测试模式的「每个会话只提醒一次」实际是 live Agent 级 `WeakMap`；会话 resume 或插件重载后会重新提醒一次                 | DEV 测试模式设计              | 2026-12-05 | 若必须跨 resume 严格一次，需把已提醒 key 持久化到会话事件；否则保持现状并在文档写明                                               |
 
 ## 规则
 

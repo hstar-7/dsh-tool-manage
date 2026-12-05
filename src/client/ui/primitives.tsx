@@ -125,7 +125,7 @@ export function Tag({
   children,
   title,
 }: {
-  tone?: 'neutral' | 'brand' | 'ok' | 'warn' | 'danger' | 'quiet'
+  tone?: 'neutral' | 'brand' | 'dev' | 'ok' | 'warn' | 'danger' | 'quiet'
   children: React.ReactNode
   title?: string
 }): React.JSX.Element {

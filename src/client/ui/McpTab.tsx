@@ -22,6 +22,8 @@ import { mapEntryStrings, toNativeToken, toSugarToken } from '../../shared/varia
 import type { ConfigFormHandle, ConfigFormSnapshot, McpManagerRemote, McpProbeResult, Translator } from '../context.js'
 import { fetchMcpTools, fetchPolicy, fetchVariables, savePolicy } from '../api.js'
 import { AgentInjectionCard } from './AgentInjectionCard.js'
+import { DevToggle } from './DevToggle.js'
+import { useDevMark, useDevTargets } from '../dev-store.js'
 import { VariableInput } from './VariablePicker.js'
 import { McpGlyph, McpIconButton } from './McpIcon.js'
 import { MCP_SERVER_NAME, cloneMcpEntry, coerceMcpEntry, defaultMcpEntry, normalizeMcpEntry } from '../../shared/mcp.js'
@@ -258,6 +260,7 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
     { phase: 'running' } | { phase: 'done'; result: McpProbeResult } | { phase: 'error'; message: string } | null
   >(null)
   const [deleteTarget, setDeleteTarget] = React.useState<string | null>(null)
+  const devTargets = useDevTargets()
   const [tools, setTools] = React.useState<Record<string, McpToolInfo[]>>({})
   const [toolsError, setToolsError] = React.useState<string | null>(null)
   const [icons, setIcons] = React.useState<Record<string, string>>({})
@@ -534,6 +537,13 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
     )
   }
 
+  const hasTestingTool = (name: string): boolean =>
+    devTargets.some(
+      (target) =>
+        (target.kind === 'mcp-server' && target.name === name) ||
+        (target.kind === 'mcp-tool' && target.name.startsWith(`mcp__${name}__`)),
+    )
+
   const renderListRow = (name: string, entry: McpServerEntry | undefined): React.JSX.Element => {
     const isProvided = entry === undefined
     return (
@@ -567,6 +577,11 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
             <StatusTag view={views[name]} configured={!isProvided} t={t} />
             <Tag tone={isProvided ? 'quiet' : 'brand'}>{isProvided ? t('mcp.provided') : t('mcp.configured')}</Tag>
             <ToolCountTag view={views[name]} t={t} />
+            {hasTestingTool(name) ? (
+              <Tag tone="dev" title={t('dev.listTagHint')}>
+                DEV
+              </Tag>
+            ) : null}
           </div>
         </div>
         {entry === undefined ? (
@@ -716,7 +731,7 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
               <HintCard>{t('mcp.providedHint')}</HintCard>
               {renderProbe()}
               <AgentInjectionCard key={selected} target={selected} kind="mcp" t={t} />
-              <ToolList tools={availableTools} error={toolsError} t={t} />
+              <ToolList tools={availableTools} error={toolsError} t={t} server={selected} />
             </div>
           ) : (
             <div className="tm-detailScroll">
@@ -1017,7 +1032,7 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
                 </div>
               </details>
 
-              {selected === NEW ? null : <ToolList tools={availableTools} error={toolsError} t={t} />}
+              {selected === NEW ? null : <ToolList tools={availableTools} error={toolsError} t={t} server={selected} />}
             </div>
           )}
         </section>
@@ -1064,35 +1079,114 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
   )
 }
 
-/** The tool list of one server, with expandable parameter schemas. */
+/** Shorten one line for a table cell. */
+function clip(text: string, max: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim()
+  return clean.length <= max ? clean : `${clean.slice(0, max - 1)}…`
+}
+
+/** The tool list of one server: an expandable table with a server test switch. */
 function ToolList({
   tools,
   error,
   t,
+  server,
 }: {
   tools: readonly McpToolInfo[]
   error: string | null
   t: Translator
+  server: string
 }): React.JSX.Element {
+  const serverMark = useDevMark('mcp-server', server)
+  const [open, setOpen] = React.useState<string | null>(null)
   return (
     <Section title={t('mcp.tools.title')} hint={t('mcp.tools.hint')} action={<Tag tone="quiet">{tools.length}</Tag>}>
       {error === null ? null : <Callout tone="warn">{error}</Callout>}
+      <div className="tm-devBar">
+        <div className="tm-devBarText">
+          <span className="tm-devBarTitle">{t('dev.serverTitle')}</span>
+          <span className="tm-muted">{t('dev.serverHint')}</span>
+        </div>
+        <DevToggle t={t} kind="mcp-server" name={server} label={t('dev.enable')} />
+      </div>
       {tools.length === 0 ? (
         <p className="tm-muted">{t('mcp.tools.empty')}</p>
       ) : (
-        <div className="tm-tools">
+        <div className="tm-devTable">
+          <div className="tm-devTableHead">
+            <span />
+            <span>{t('dev.tools.name')}</span>
+            <span>{t('dev.tools.desc')}</span>
+            <span>{t('dev.columnTest')}</span>
+          </div>
           {tools.map((tool) => (
-            <details className="tm-tool" key={tool.name}>
-              <summary>
-                <span className="tm-toolName">{tool.name}</span>
-                <span className="tm-toolDesc">{tool.description}</span>
-              </summary>
-              <pre className="tm-pre">{JSON.stringify(tool.parameters, null, 2)}</pre>
-            </details>
+            <ToolRow
+              key={tool.name}
+              t={t}
+              server={server}
+              tool={tool}
+              open={open === tool.name}
+              onToggle={() => setOpen(open === tool.name ? null : tool.name)}
+              serverMarked={serverMark.marked}
+            />
           ))}
         </div>
       )}
     </Section>
+  )
+}
+
+/** One expandable MCP tool row. */
+function ToolRow({
+  t,
+  server,
+  tool,
+  open,
+  onToggle,
+  serverMarked,
+}: {
+  t: Translator
+  server: string
+  tool: McpToolInfo
+  open: boolean
+  onToggle: () => void
+  serverMarked: boolean
+}): React.JSX.Element {
+  const fullName = `mcp__${server}__${tool.name}`
+  // The reporting tool is skipped by the hook and must not be markable.
+  const selfReporting = tool.name === 'issue_manage' && server.startsWith('dsh-tool-manage')
+  return (
+    <>
+      <div className="tm-devTableRow" data-open={open}>
+        <button
+          type="button"
+          className="tm-devTableToggle"
+          aria-expanded={open}
+          aria-label={t('dev.expand', { name: tool.name })}
+          onClick={onToggle}
+        >
+          <ChevronRightIcon size={14} className="tm-devChevron" />
+        </button>
+        <span className="tm-devTableName">{tool.name}</span>
+        <span className="tm-devTableDesc">{clip(tool.description, 120)}</span>
+        <span className="tm-devTableTest">
+          {selfReporting ? (
+            <span className="tm-muted" title={t('dev.selfDisabled')}>
+              —
+            </span>
+          ) : (
+            <DevToggle t={t} compact kind="mcp-tool" name={fullName} inherited={serverMarked} label={t('dev.switch')} />
+          )}
+        </span>
+      </div>
+      {open ? (
+        <div className="tm-devTableDetail">
+          <p className="tm-toolDescription">{tool.description}</p>
+          <span className="tm-toolSectionTitle">{t('dev.params')}</span>
+          <pre className="tm-pre tm-pre--schema">{JSON.stringify(tool.parameters, null, 2)}</pre>
+        </div>
+      ) : null}
+    </>
   )
 }
 

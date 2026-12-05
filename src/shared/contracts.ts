@@ -136,6 +136,24 @@ export interface McpToolsResult {
   servers: Record<string, McpToolInfo[]>
 }
 
+/** One configured, registered, or retained MCP server. */
+export interface McpServerSummaryInfo {
+  name: string
+  configured: boolean
+  registered: boolean
+  enabled: boolean
+  transport: string
+  endpoint: string
+  status?: unknown
+  tools: string[]
+}
+
+/** `GET /dsh-tool-manage/mcp/servers` answer. */
+export interface McpServersResult {
+  servers: McpServerSummaryInfo[]
+  warnings: string[]
+}
+
 /** MCP transports the manager supports. */
 export type McpTransport = 'stdio' | 'streamable-http'
 

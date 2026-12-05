@@ -11,6 +11,7 @@ import type { Translator } from '../context.js'
 import { HostError, fetchOtherTools } from '../api.js'
 import { Button, Callout, EmptyState, Spinner, Tag, ToastView, useToast } from './primitives.js'
 import { CopyIcon, RefreshIcon, SearchIcon, WrenchIcon } from './icons.js'
+import { DevToggle } from './DevToggle.js'
 
 /** Props for the other-tools tab. */
 export interface OtherTabProps {
@@ -66,7 +67,20 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
     return () => controller.abort()
   }, [load])
 
-  const tools = data?.tools ?? []
+  const tools = React.useMemo(() => {
+    const listed = data?.tools ?? []
+    if (listed.some((tool) => tool.name === 'run_code')) return listed
+    return [
+      ...listed,
+      {
+        name: 'run_code',
+        description: t('other.runCodeDesc'),
+        parameters: {},
+        global: true,
+        presets: [],
+      },
+    ]
+  }, [data, t])
   React.useEffect(() => {
     onCount?.(tools.length)
   }, [onCount, tools.length])
@@ -211,6 +225,7 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
                   </div>
                 </div>
                 <div className="tm-detailActions">
+                  <DevToggle t={t} kind="tool" name={selectedTool.name} />
                   <Button
                     variant="ghost"
                     size="sm"

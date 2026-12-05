@@ -311,6 +311,14 @@ export class ToolManagerMcpServer {
  * entry and publishes its tools as `mcp__<serverName>__*`. A profile that has
  * no MCP manager simply gets no server: the panel's routes still work.
  */
+/** The public name of this plugin's own `issue_manage`, once registered. */
+let registeredServerName: string | undefined
+
+/** Resolve the exact public tool name, or undefined when the server is not registered. */
+export function issueManagePublicName(): string | undefined {
+  return registeredServerName === undefined ? undefined : `mcp__${registeredServerName}__issue_manage`
+}
+
 export function attachMcpServer(ctx: HostContext, policy: McpPolicyController): void {
   ctx.inject(['mcpManager'], (child) => {
     const manager = child.mcpManager
@@ -321,6 +329,7 @@ export function attachMcpServer(ctx: HostContext, policy: McpPolicyController): 
     child.effect(
       () => () => {
         disposed = true
+        registeredServerName = undefined
         try {
           disposeRegistration?.()
         } catch {
@@ -346,6 +355,7 @@ export function attachMcpServer(ctx: HostContext, policy: McpPolicyController): 
               startupTimeoutMs: 10_000,
               toolLoading: 'eager',
             })
+            registeredServerName = name
             return
           } catch (error) {
             lastError = error
