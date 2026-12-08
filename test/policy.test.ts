@@ -11,15 +11,15 @@ import { compileSkillHides, compileToolDeny, normalizePolicy, policyPath } from 
 
 const names = ['mcp__github__search', 'mcp__github__create_issue', 'bash', 'mnemon_recall', 'run_code']
 
-test('every older document becomes a v5 document without preset masks', () => {
+test('every older document becomes a v6 document without preset masks', () => {
   const v1 = normalizePolicy({ version: 1, presets: { review: { github: ['search'] } } })
-  assert.equal(v1.version, 5)
+  assert.equal(v1.version, 6)
   assert.equal(Object.hasOwn(v1, 'presets'), false)
   assert.deepEqual(v1.mcp, {})
 
   const v3 = normalizePolicy({ version: 3, presets: { review: { tools: { mode: 'deny-all', rules: [] } } } })
-  assert.equal(v3.version, 5)
-  assert.deepEqual(v3, { version: 5, mcp: {}, skillInjection: {}, icons: {} })
+  assert.equal(v3.version, 6)
+  assert.deepEqual(v3, { version: 6, mcp: {}, skillInjection: {}, toolGroups: {}, icons: {} })
 
   const v4 = normalizePolicy({
     version: 4,
@@ -27,7 +27,7 @@ test('every older document becomes a v5 document without preset masks', () => {
     mcp: { github: { default: false, presets: { review: true } } },
     icons: { github: 'GH' },
   })
-  assert.equal(v4.version, 5)
+  assert.equal(v4.version, 6)
   assert.equal(Object.hasOwn(v4, 'presets'), false)
   assert.deepEqual(v4.mcp['github'], { default: false, presets: { review: true } })
   assert.deepEqual(v4.icons, { github: 'GH' })
@@ -132,4 +132,54 @@ test('when both server names have a rule, the legacy key is kept instead of drop
   assert.deepEqual(policy.mcp['tool-manager'], { default: false, presets: { review: true } })
   assert.equal(policy.icons['dsh-tool-manage'], 'D')
   assert.equal(policy.icons['tool-manager'], 'T')
+})
+
+test('v6 tool groups deny by effective group and migrate v5 without them', () => {
+  const policy = normalizePolicy({
+    version: 6,
+    toolGroups: { ops: { default: false, presets: { review: true } } },
+  })
+  assert.deepEqual(policy.toolGroups['ops'], { default: false, presets: { review: true } })
+  const groupOf = (name: string): string | undefined => (name === 'bash' ? 'ops' : undefined)
+  assert.deepEqual(compileToolDeny(policy, 'standard', ['bash', 'read'], { groupOf }), ['bash'])
+  assert.deepEqual(compileToolDeny(policy, 'review', ['bash', 'read'], { groupOf }), [])
+  const v5 = normalizePolicy({ version: 5, mcp: {} })
+  assert.deepEqual(v5.toolGroups, {})
+  assert.throws(() => normalizePolicy({ version: 6, toolGroups: { 'Bad ID': {} } }), /invalid tool group id/)
+})
+
+test('protection always/never outranks group policy, and run_code is never denied', () => {
+  const policy = normalizePolicy({
+    version: 6,
+    toolGroups: {
+      ops: { default: false, presets: {} },
+      default: { default: false, presets: {} },
+    },
+  })
+  const protection = {
+    version: 1 as const,
+    groups: { ops: { locked: [], injection: 'always' as const } },
+    tools: {
+      bash: { group: 'ops', locked: [], injection: 'never' as const },
+      read: { group: 'ops', locked: [], injection: 'always' as const },
+      run_code: { group: 'default', locked: [], injection: 'always' as const },
+    },
+  }
+  const groupOf = (name: string): string => protection.tools[name as keyof typeof protection.tools]?.group ?? 'default'
+  const deny = compileToolDeny(policy, 'standard', ['bash', 'read', 'run_code'], { groupOf, protection })
+  assert.deepEqual(deny, ['bash'])
+})
+
+test('a group-level always overrides a false policy rule', () => {
+  const policy = normalizePolicy({ version: 6, toolGroups: { ops: { default: false, presets: {} } } })
+  const protection = {
+    version: 1 as const,
+    groups: { ops: { locked: [], injection: 'always' as const } },
+    tools: {},
+  }
+  const deny = compileToolDeny(policy, 'standard', ['bash'], {
+    groupOf: () => 'ops',
+    protection,
+  })
+  assert.deepEqual(deny, [])
 })

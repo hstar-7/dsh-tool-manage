@@ -13,6 +13,7 @@ import type {
   IssueStatusBatchResult,
 } from '../shared/issues.js'
 import type {
+  ConfigIssueDeleteRequest,
   InjectionPolicy,
   McpServersResult,
   McpToolsResult,
@@ -20,6 +21,10 @@ import type {
   PolicyResult,
   PresetListResult,
   SkillCreateRequest,
+  ToolGroupAssignRequest,
+  ToolGroupDeleteRequest,
+  ToolGroupSaveRequest,
+  ToolGroupsResult,
   SkillDocumentInfo,
   SkillFieldsInput,
   SkillListResult,
@@ -99,6 +104,33 @@ export async function deleteVariable(name: string): Promise<void> {
 
 export async function fetchOtherTools(signal?: AbortSignal): Promise<OtherToolsResult> {
   return await get<OtherToolsResult>(`${ROUTE_BASE}/tools`, signal)
+}
+
+/** List groups, assignments, protection state, and group-owned issues. */
+export async function fetchToolGroups(signal?: AbortSignal): Promise<ToolGroupsResult> {
+  return await get<ToolGroupsResult>(`${ROUTE_BASE}/tool-groups`, signal)
+}
+
+/** Create or rename one group; the Host answers with the complete Other page payload. */
+export async function saveToolGroup(request: ToolGroupSaveRequest): Promise<OtherToolsResult> {
+  return await post<OtherToolsResult>(`${ROUTE_BASE}/tool-group/save`, request)
+}
+
+/** Delete one group; members fall back to default. */
+export async function deleteToolGroup(request: ToolGroupDeleteRequest): Promise<OtherToolsResult> {
+  return await post<OtherToolsResult>(`${ROUTE_BASE}/tool-group/delete`, request)
+}
+
+/** Move one tool into a group. */
+export async function assignToolGroup(request: ToolGroupAssignRequest): Promise<OtherToolsResult> {
+  return await post<OtherToolsResult>(`${ROUTE_BASE}/tool-group/assign`, request)
+}
+
+/** Delete invalid rules or clear orphaned tool-group assignments. */
+export async function deleteConfigIssues(
+  request: ConfigIssueDeleteRequest,
+): Promise<{ deleted: number; skipped: number }> {
+  return await post<{ deleted: number; skipped: number }>(`${ROUTE_BASE}/config-issue/delete`, request)
 }
 
 /** List the global skill roots and everything in them. */

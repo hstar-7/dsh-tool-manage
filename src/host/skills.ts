@@ -263,7 +263,7 @@ export async function listLocalSkills(roots: SkillRootInfo[] = defaultSkillRoots
       if (leftRank !== rightRank) return leftRank - rightRank
       return left.name.localeCompare(right.name)
     })
-  return { roots, skills, warnings }
+  return { roots, skills, warnings, complete: warnings.length === 0, issues: [] }
 }
 
 /**
@@ -298,7 +298,13 @@ export async function listSkills(
       if (leftRank !== rightRank) return leftRank - rightRank
       return left.name.localeCompare(right.name)
     })
-  return { roots: local.roots, skills, warnings }
+  return {
+    roots: local.roots,
+    skills,
+    warnings,
+    complete: warnings.length === 0 && registry !== undefined,
+    issues: [],
+  }
 }
 
 /** A resolved instruction file and the root that owns it. */

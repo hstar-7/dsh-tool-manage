@@ -1,5 +1,6 @@
 node_modules/
 temp-dev/
+temp/
 *.tgz
 *.log
 .DS_Store

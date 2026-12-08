@@ -15,21 +15,36 @@ import { attachDevMode } from './dev-mode.js'
 import { DevTargetStore } from './dev-targets.js'
 import { attachMcpServer } from './mcp-server.js'
 import { McpPolicyController, policyPath } from './policy.js'
+import { loadProtectionSync, protectionPath } from './protection.js'
 import { attachToolManagerRoutes } from './routes.js'
+import { ToolGroupStore } from './tool-groups.js'
 
 /** Register the management routes; headless compositions without a web server simply get none. */
 export function apply(ctx: HostContext): void {
+  const protection = loadProtectionSync(protectionPath())
+  const groups = new ToolGroupStore(undefined, () => protection.config)
+  groups.loadSync()
+  const groupOf = (tool: string): string | undefined =>
+    tool.startsWith('mcp__') || tool === 'skill' ? undefined : groups.groupOf(tool)
+
   const policy = new McpPolicyController(ctx, policyPath())
+  policy.setToolContext({
+    protection: protection.config,
+    protectionStatus: protection.status,
+    groupOf,
+    denyMode: 'restrictable',
+  })
   ctx.effect(() => () => policy.dispose(), 'dsh-tool-manage: policy controller')
   void policy.start().catch((error: unknown) => {
     ctx.logger?.warn(`dsh-tool-manage: policy controller failed to start: ${String(error)}`)
   })
   const devStore = new DevTargetStore()
+  devStore.setGroupResolver(groupOf)
   void devStore.load().catch((error: unknown) => {
     ctx.logger?.warn(`dsh-tool-manage: DEV marks failed to load: ${String(error)}`)
   })
   attachDevMode(ctx, devStore)
-  attachToolManagerRoutes(ctx, policy, devStore)
+  attachToolManagerRoutes(ctx, policy, devStore, { protection: () => protection, groups })
   attachMcpServer(ctx, policy)
 }
 
@@ -114,3 +129,29 @@ export {
   POLICY_VERSION,
   policyPath,
 } from './policy.js'
+export { loadProtection, loadProtectionSync, protectionPath } from './protection.js'
+export { normalizeProtection } from '../shared/protection.js'
+export type {
+  ProtectionConfig,
+  ProtectionLock,
+  ProtectionInjection,
+  ProtectionStatusInfo,
+} from '../shared/protection.js'
+export {
+  ToolGroupStore,
+  assignedGroupOf,
+  buildToolGroups,
+  effectiveGroupOf,
+  enrichTool,
+  groupNameOf,
+  hasToolGroup,
+  protectionOf,
+  readToolGroups,
+  readToolGroupsSync,
+  runCodeTool,
+  toolGroupLabel,
+  toolGroupsPath,
+  writeToolGroups,
+} from './tool-groups.js'
+export { normalizeGroupName, normalizeToolGroupDocument } from '../shared/tool-groups.js'
+export { mcpIssues, skillIssues, sortIssues, toolGroupIssues } from './config-health.js'

@@ -4,6 +4,7 @@
  * The Host owns the only authoritative view of the filesystem and of the tool
  * registry; the browser renders these shapes without re-deriving them.
  */
+import type { ProtectionInjection, ProtectionLock, ProtectionStatusInfo } from './protection.js'
 
 /** One directory the skill manager scans. */
 export interface SkillRootInfo {
@@ -84,12 +85,30 @@ export interface SkillDocumentInfo extends SkillSummaryInfo {
   body: string
 }
 
+/** One persisted configuration row that no longer binds, or cannot be judged. */
+export interface ConfigIssue {
+  /** Which page owns the rule. */
+  source: 'mcp' | 'skill' | 'tool-group'
+  /** `invalid` is removable; `unknown` is read-only (tool assignments may still be cleared). */
+  kind: 'invalid' | 'unknown'
+  /** The owning group, server, or skill key. */
+  owner: string
+  /** The configured target name (a tool name, or the same key for a whole-owner rule). */
+  name: string
+  /** Short user-facing explanation. */
+  detail?: string
+}
+
 /** `GET /dsh-tool-manage/skills` answer. */
 export interface SkillListResult {
   roots: SkillRootInfo[]
   skills: SkillSummaryInfo[]
   /** Non-fatal discovery problems (unreadable roots, provider failures). */
   warnings: string[]
+  /** False when a source was unreadable, so missing skill rules are `unknown`, never `invalid`. */
+  complete: boolean
+  /** Persisted skill-injection rules whose target no longer binds. */
+  issues: ConfigIssue[]
 }
 
 /** Fields the form editor may change while preserving unknown frontmatter. */
@@ -152,6 +171,10 @@ export interface McpServerSummaryInfo {
 export interface McpServersResult {
   servers: McpServerSummaryInfo[]
   warnings: string[]
+  /** False when settings/manager/registry was unreadable. */
+  complete: boolean
+  /** Persisted MCP injection rules whose server no longer binds. */
+  issues: ConfigIssue[]
 }
 
 /** MCP transports the manager supports. */
@@ -219,16 +242,17 @@ export interface McpInjectionRule {
 /**
  * Injection policy, stored by the Host beside the profile.
  *
- * Version 5 drops the per-preset tool/skill masks: the panel no longer has a
- * preset page, and MCP servers and skills each carry their own injection rule
- * instead of one preset-wide mask list.
+ * Version 6 adds per-group injection for the Other tools page. MCP servers,
+ * skills, and tool groups each carry their own default-plus-preset rule.
  */
 export interface InjectionPolicy {
-  version: 5
+  version: 6
   /** Per-MCP-server injection across Agent presets. */
   mcp: Record<string, McpInjectionRule>
   /** Per-skill injection across Agent presets, keyed by skill name. */
   skillInjection: Record<string, McpInjectionRule>
+  /** Per-tool-group injection across Agent presets, keyed by group id. */
+  toolGroups: Record<string, McpInjectionRule>
   /**
    * Optional per-server text glyphs. A missing key falls back to the server's
    * first character; values may be one or two letters or an emoji.
@@ -265,6 +289,18 @@ export interface PolicyResult {
   policy: InjectionPolicy
   /** Set when the stored file existed but could not be used as-is. */
   status?: PolicyStatusInfo
+  /** Set when the last per-Agent deny application failed; cleared after a full success. */
+  applyError?: string
+}
+
+/** The effective protection state of one tool. */
+export interface OtherToolProtectionInfo {
+  /** Effective group after protection overrides. */
+  group: string
+  /** Tool-level locks; group locks that apply to a tool are merged in. */
+  locked: ProtectionLock[]
+  /** Effective injection mode: tool rule, else group rule, else configurable. */
+  injection: ProtectionInjection
 }
 
 /** One tool the Host registry exposes outside the MCP namespace. */
@@ -278,6 +314,44 @@ export interface OtherToolInfo {
   global: boolean
   /** Presets whose live Agents can see it; empty without a live Agent. */
   presets: string[]
+  /** Effective group id. */
+  group: string
+  /** Effective protection state, absent only for an unenriched legacy answer. */
+  protection?: OtherToolProtectionInfo
+  /** False when the Host cannot compile a deny for this tool (e.g. `run_code`, fallback mode). */
+  enforceable?: boolean
+}
+
+/** One group as the Other page renders it. */
+export interface ToolGroupInfo {
+  id: string
+  /** Host-provided name; the panel localizes the built-in `default` label. */
+  name: string
+  /** True for the virtual `default` group. */
+  builtin: boolean
+  /** Current member names, resolved from assignments and protection overrides. */
+  members: string[]
+  /** Stored injection rule, or the implicit allow-all rule. */
+  injection: McpInjectionRule
+  /** Capabilities the panel must not offer. */
+  locked: ProtectionLock[]
+  /** How the group's injection may be edited. */
+  injectionMode: ProtectionInjection
+  /** True when the group cannot be deleted (built-in or protected). */
+  protected: boolean
+}
+
+/** `GET /dsh-tool-manage/tool-groups` answer. */
+export interface ToolGroupsResult {
+  groups: ToolGroupInfo[]
+  assignments: Record<string, string>
+  /** Protection load state; absent when the internal document is healthy. */
+  protection?: ProtectionStatusInfo
+  /** Group-owned configuration issues. */
+  issues: ConfigIssue[]
+  warnings: string[]
+  /** `global` means the running DSH cannot expose per-Agent restrictable names. */
+  denyMode: 'restrictable' | 'global'
 }
 
 /** `GET /dsh-tool-manage/tools` answer. */
@@ -285,6 +359,43 @@ export interface OtherToolsResult {
   tools: OtherToolInfo[]
   /** Non-fatal problems while reading agent scopes. */
   warnings: string[]
+  /** False when the tool inventory may be incomplete; assignments are then `unknown`. */
+  complete: boolean
+  groups: ToolGroupInfo[]
+  assignments: Record<string, string>
+  /** Protection load state; absent when healthy. */
+  protection?: ProtectionStatusInfo
+  issues: ConfigIssue[]
+  denyMode: 'restrictable' | 'global'
+  /** Set when the last per-Agent deny application failed. */
+  applyError?: string
+}
+
+/** `POST /dsh-tool-manage/tool-group/save` request. */
+export interface ToolGroupSaveRequest {
+  /** Absent creates a group; present renames it. */
+  id?: string
+  name: string
+}
+
+/** `POST /dsh-tool-manage/tool-group/delete` request. */
+export interface ToolGroupDeleteRequest {
+  id: string
+}
+
+/** `POST /dsh-tool-manage/tool-group/assign` request. */
+export interface ToolGroupAssignRequest {
+  /** One tool, used by the row-level group selector. */
+  tool?: string
+  /** Batch form used by the add-tools picker. */
+  tools?: string[]
+  group: string
+}
+
+/** `POST /dsh-tool-manage/config-issue/delete` request. */
+export interface ConfigIssueDeleteRequest {
+  source: ConfigIssue['source']
+  items: { owner: string; name: string; kind?: ConfigIssue['kind'] }[]
 }
 
 /** One actor a variable's permission applies to: the human at the panel, or the model. */

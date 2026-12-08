@@ -6,11 +6,22 @@
  * the Host global plane defines it, and which live preset scopes can see it.
  * MCP tools belong to the MCP tab and are filtered out here.
  */
-import type { OtherToolInfo, OtherToolsResult } from '../shared/contracts.js'
+import type { OtherToolInfo } from '../shared/contracts.js'
 import { MCP_TOOL_PREFIX } from './mcp-tools.js'
 
-/** Bound the answer so a pathological registry cannot flood the panel. */
+/** Bound the rendered answer so a pathological registry cannot flood the panel. */
 const MAX_TOOLS = 500
+
+/** The collector row before the route adds group and protection state. */
+export type CollectedOtherTool = Omit<OtherToolInfo, 'group' | 'protection' | 'enforceable'>
+
+/** The collector answer. */
+export interface CollectedOtherTools {
+  tools: CollectedOtherTool[]
+  warnings: string[]
+  /** False when a registry or an agent scope could not be read completely. */
+  complete: boolean
+}
 
 interface ToolLike {
   name: string
@@ -49,7 +60,7 @@ function presetOf(host: OtherToolsHost, agent: AgentLike): string | undefined {
 
 /** Merge one definition into the accumulating map. */
 function remember(
-  map: Map<string, OtherToolInfo>,
+  map: Map<string, CollectedOtherTool>,
   definition: ToolLike,
   preset: string | undefined,
   global: boolean,
@@ -74,10 +85,10 @@ function remember(
 /**
  * Collect the non-MCP tool catalog.
  * @param host - the plugin Host context.
- * @returns sorted tools plus non-fatal read problems.
+ * @returns sorted tools plus non-fatal read problems and a completeness flag.
  */
-export function collectOtherTools(host: OtherToolsHost): OtherToolsResult {
-  const map = new Map<string, OtherToolInfo>()
+export function collectOtherTools(host: OtherToolsHost): CollectedOtherTools {
+  const map = new Map<string, CollectedOtherTool>()
   const warnings: string[] = []
 
   try {
@@ -105,5 +116,5 @@ export function collectOtherTools(host: OtherToolsHost): OtherToolsResult {
 
   const tools = [...map.values()].sort((left, right) => left.name.localeCompare(right.name)).slice(0, MAX_TOOLS)
   if (map.size > MAX_TOOLS) warnings.push(`工具数量超过 ${String(MAX_TOOLS)}，只展示前 ${String(MAX_TOOLS)} 个。`)
-  return { tools, warnings }
+  return { tools, warnings, complete: warnings.length === 0 }
 }

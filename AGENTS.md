@@ -16,25 +16,28 @@
 
 ## 问题索引
 
-| 问题                                            | 看这里                                                   | 状态   | 最后核对   |
-| ----------------------------------------------- | -------------------------------------------------------- | ------ | ---------- |
-| 这个插件整体怎么工作？                          | [docs/architecture.md](docs/architecture.md)             | 已验证 | 2026-12-05 |
-| HTTP 路由、Agent MCP 工具、数据写到哪里？       | [docs/reference.md](docs/reference.md)                   | 已验证 | 2026-12-05 |
-| 怎么把工具/Skill 标成测试模式？                 | [docs/reference.md](docs/reference.md)                   | 已验证 | 2026-12-05 |
-| 本地怎么构建、测试、看界面？                    | [docs/development.md](docs/development.md)               | 已验证 | 2026-12-02 |
-| GitHub 安装为什么能直接装、不用 `allowBuilds`？ | [docs/development.md](docs/development.md)               | 已验证 | 2026-12-02 |
-| 日常开发要不要提交 `lib/`？                     | [docs/development.md](docs/development.md)               | 已验证 | 2026-12-02 |
-| 怎么发版、上架市场、OIDC、bootstrap？           | [docs/releasing.md](docs/releasing.md)                   | 已验证 | 2026-12-04 |
-| `0.x` 版本发到哪个 npm tag？                    | [docs/releasing.md](docs/releasing.md)                   | 已验证 | 2026-12-03 |
-| 为什么单包、中文 README、双安装路径？           | [docs/decisions/registry.md](docs/decisions/registry.md) | 已定   | 2026-12-03 |
-| 还有哪些没验证/没回答？                         | [docs/_gaps.md](docs/_gaps.md)                           | 有缺口 | 2026-12-05 |
-| 源码入口在哪？                                  | `src/host/index.ts`、`src/client/index.tsx`              | —      | 2026-12-02 |
-| 文档规范、预算、检查命令？                      | 本文件「文档规则」                                       | —      | 2026-12-02 |
+| 问题                                            | 看这里                                                                   | 状态   | 最后核对   |
+| ----------------------------------------------- | ------------------------------------------------------------------------ | ------ | ---------- |
+| 这个插件整体怎么工作？                          | [docs/architecture.md](docs/architecture.md)                             | 已验证 | 2026-12-06 |
+| HTTP 路由、Agent MCP 工具、数据写到哪里？       | [docs/reference.md](docs/reference.md)、[docs/routes.md](docs/routes.md) | 已验证 | 2026-12-06 |
+| 非 MCP 工具怎么分组、保护配置固定了什么？       | [docs/tool-groups.md](docs/tool-groups.md)                               | 已验证 | 2026-12-06 |
+| 怎么把工具/Skill/分组标成测试模式？             | [docs/routes.md](docs/routes.md)                                         | 已验证 | 2026-12-06 |
+| 本地怎么构建、测试、看界面？                    | [docs/development.md](docs/development.md)                               | 已验证 | 2026-12-02 |
+| GitHub 安装为什么能直接装、不用 `allowBuilds`？ | [docs/development.md](docs/development.md)                               | 已验证 | 2026-12-02 |
+| 日常开发要不要提交 `lib/`？                     | [docs/development.md](docs/development.md)                               | 已验证 | 2026-12-02 |
+| 怎么发版、上架市场、OIDC、bootstrap？           | [docs/releasing.md](docs/releasing.md)                                   | 已验证 | 2026-12-04 |
+| `0.x` 版本发到哪个 npm tag？                    | [docs/releasing.md](docs/releasing.md)                                   | 已验证 | 2026-12-03 |
+| 为什么单包、中文 README、双安装路径？           | [docs/decisions/registry.md](docs/decisions/registry.md)                 | 已定   | 2026-12-03 |
+| 还有哪些没验证/没回答？                         | [docs/_gaps.md](docs/_gaps.md)                                           | 有缺口 | 2026-12-05 |
+| 源码入口在哪？                                  | `src/host/index.ts`、`src/client/index.tsx`                              | —      | 2026-12-02 |
+| 文档规范、预算、检查命令？                      | 本文件「文档规则」                                                       | —      | 2026-12-02 |
 
 ## 文档树
 
-- [docs/architecture.md](docs/architecture.md) — 两半一共享、数据流、MCP 服务、可见性策略、设计约束。
-- [docs/reference.md](docs/reference.md) — 路由、MCP 工具、存储位置、策略形状、安装方式。
+- [docs/architecture.md](docs/architecture.md) — 两半一共享、数据流、MCP 服务、可见性策略、工具分组与保护。
+- [docs/reference.md](docs/reference.md) — 包、存储位置、策略形状、输入边界。
+- [docs/routes.md](docs/routes.md) — HTTP 路由、Agent 管理工具、测试模式触发。
+- [docs/tool-groups.md](docs/tool-groups.md) — 工具分组、保护配置、组级注入/测试、失效与未知。
 - [docs/development.md](docs/development.md) — 构建/测试、代码结构、`lib/` 发版策略、本地验证。
 - [docs/releasing.md](docs/releasing.md) — 版本规则、bootstrap、OIDC 发布、手动兜底。
 - [docs/decisions/registry.md](docs/decisions/registry.md) — 已定决策及理由/代价，只追加不改写。

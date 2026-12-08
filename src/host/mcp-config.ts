@@ -118,11 +118,15 @@ export function liveMcpServers(ctx: HostContext): McpServerMap {
 }
 
 /** List configured, registered, and retained servers with their tool names. */
-export function listMcpServers(ctx: HostContext): { servers: McpServerSummary[]; warnings: string[] } {
+export function listMcpServers(ctx: HostContext): {
+  servers: McpServerSummary[]
+  warnings: string[]
+  complete: boolean
+} {
   const warnings: string[] = []
   const snapshot = readMcpConfig(ctx)
-  const servers = snapshot?.servers ?? liveMcpServers(ctx)
   const manager = managerOf(ctx)
+  const servers = snapshot?.servers ?? liveMcpServers(ctx)
   let views: readonly McpServerView[] = []
   if (manager?.list !== undefined) {
     try {
@@ -163,7 +167,11 @@ export function listMcpServers(ctx: HostContext): { servers: McpServerSummary[];
       tools: (tools[name] ?? []).map((tool) => tool.name),
     })
   }
-  return { servers: out, warnings }
+  return {
+    servers: out,
+    warnings,
+    complete: warnings.length === 0 && (snapshot !== undefined || manager !== undefined),
+  }
 }
 
 /** Read one server's stored entry, or undefined when it is only registered. */

@@ -21,7 +21,7 @@ const MAX_TARGETS = 1000
 /** Hard cap on one target name. */
 const MAX_NAME = 300
 /** Allowed kinds. */
-const KINDS: readonly DevTargetKind[] = ['mcp-server', 'mcp-tool', 'skill', 'tool']
+const KINDS: readonly DevTargetKind[] = ['mcp-server', 'mcp-tool', 'skill', 'tool', 'tool-group']
 
 /** One read plus non-fatal problems. */
 interface DevTargetRead extends DevTargetsResult {
@@ -132,8 +132,31 @@ export interface DevMatch {
   target: IssueTarget
 }
 
-/** Match one execution against the marks. Server marks shadow tool marks. */
-export function matchDevTarget(targets: readonly DevTarget[], execName: string, args: unknown): DevMatch | undefined {
+/**
+ * Match one execution against the marks. A group mark covers current and
+ * future members and wins over a per-tool mark; server marks shadow tool marks.
+ * @param resolveGroup - current tool -> group id; omit or return undefined for
+ *   MCP tools and the `skill` dispatcher, which are not group members.
+ */
+export function matchDevTarget(
+  targets: readonly DevTarget[],
+  execName: string,
+  args: unknown,
+  resolveGroup?: (tool: string) => string | undefined,
+): DevMatch | undefined {
+  if (execName !== 'skill' && !execName.startsWith('mcp__') && resolveGroup !== undefined) {
+    const group = resolveGroup(execName)
+    if (group !== undefined) {
+      const mark = targets.find((target) => target.kind === 'tool-group' && target.name === group)
+      if (mark !== undefined) {
+        return {
+          key: `tool-group:${group}`,
+          label: `工具组 ${group}（工具 ${execName}）`,
+          target: { kind: 'tool', name: execName },
+        }
+      }
+    }
+  }
   if (execName === 'skill') {
     if (!isRecord(args) || typeof args['name'] !== 'string') return undefined
     const name = args['name'].trim()
@@ -183,8 +206,14 @@ function serialized<T>(task: () => Promise<T>): Promise<T> {
 /** The in-memory snapshot plus atomic writers. */
 export class DevTargetStore {
   private snapshot: DevTargetsResult = { targets: [], warnings: [] }
+  private groupResolver: ((tool: string) => string | undefined) | undefined
 
   constructor(private readonly path: string = devTargetsPath()) {}
+
+  /** Install the current tool -> group resolver used by group marks. */
+  setGroupResolver(resolver: ((tool: string) => string | undefined) | undefined): void {
+    this.groupResolver = resolver
+  }
 
   /** Load the snapshot from disk. */
   async load(): Promise<DevTargetsResult> {
@@ -208,7 +237,7 @@ export class DevTargetStore {
 
   /** Match one execution against the current snapshot. */
   match(execName: string, args: unknown): DevMatch | undefined {
-    return matchDevTarget(this.snapshot.targets, execName, args)
+    return matchDevTarget(this.snapshot.targets, execName, args, this.groupResolver)
   }
 
   /** Add or remove one mark. */

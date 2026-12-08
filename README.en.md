@@ -58,8 +58,10 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 
 ### Other tools
 
-- Read-only view of non-MCP tools registered by the Host: core, plugin, and preset tools.
-- Grouped by source/preset; expand a row to inspect its full parameter schema. These tools are owned by the Host or a plugin and cannot be changed or disabled here.
+- Collect Host-registered non-MCP tools into custom groups, with the default group as the fallback.
+- Add or move tools in bulk from a group page or while creating a group; each group can inject its tools into selected Agent presets and enable test mode, and a row expands for its parameter schema or group selector.
+- `run_code` stays in the default group and is always visible; protected group capabilities cannot be changed.
+- Invalid or temporarily unreadable rules collect under "Issues" for batch deletion; unknown rows stay read-only to avoid accidental deletion.
 
 ![Other tools](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/other-tools.png)
 
@@ -117,11 +119,11 @@ A `file:` dependency reads the repository's `lib/` directly, so run `pnpm build`
 
 ## First run
 
-1. Open **Tool manager** in the left sidebar. The four tabs are MCP servers, Skills, Variables, and Other.
+1. Open **Tool manager** in the left sidebar. The tabs are MCP servers, Skills, and Other, with Variables and Issues as feature pages.
 2. In **MCP servers**, click **New server**, fill in the command or URL, and use **Test** before saving.
 3. In **Skills**, pick a skill, edit its description or body, then click **Save changes**. Read-only skills are marked.
 4. In **Variables**, create a variable and set human/model read/write/delete permissions; reference it as `{{name}}` in an MCP form.
-5. In **Other**, search or expand a tool to inspect its parameter schema. This tab is read-only.
+5. In **Other**, create a group and move tools into it; configure injection and test mode per group, and expand a tool to inspect its parameter schema.
 
 ## Where data lives
 

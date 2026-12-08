@@ -17,10 +17,12 @@ import type {
 import type { Translator } from '../context.js'
 import { AgentInjectionCard } from './AgentInjectionCard.js'
 import { DevToggle } from './DevToggle.js'
+import { InvalidConfigTable } from './InvalidConfigTable.js'
 import { useDevTargets } from '../dev-store.js'
 import {
   HostError,
   createSkill,
+  deleteConfigIssues,
   deleteSkill as removeSkill,
   fetchSkill,
   fetchSkillResource,
@@ -42,6 +44,7 @@ import {
   useToast,
 } from './primitives.js'
 import {
+  AlertIcon,
   BookIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -164,6 +167,7 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
   const [createOpen, setCreateOpen] = React.useState(false)
   const [deleteOpen, setDeleteOpen] = React.useState(false)
   const [settingsOpen, setSettingsOpen] = React.useState(false)
+  const [issuesOpen, setIssuesOpen] = React.useState(false)
   const [fileFullscreen, setFileFullscreen] = React.useState(false)
   const [collapsed, setCollapsed] = React.useState<Record<string, boolean>>({})
   const [selectedResource, setSelectedResource] = React.useState<string | null>(null)
@@ -717,6 +721,17 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
               />
             </div>
           </div>
+          <div className="tm-issueBar">
+            <button
+              type="button"
+              className="tm-issueLink"
+              disabled={(list?.issues.length ?? 0) === 0}
+              onClick={() => setIssuesOpen(true)}
+            >
+              <AlertIcon size={13} />
+              <span>{t('issues.badge', { count: String(list?.issues.length ?? 0) })}</span>
+            </button>
+          </div>
           {listLoading && list === null ? (
             <div className="tm-skeletonList">
               {[0, 1, 2].map((index) => (
@@ -1019,6 +1034,21 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
         </Modal>
       ) : null}
 
+      {issuesOpen ? (
+        <Modal title={t('issues.title')} onClose={() => setIssuesOpen(false)} width={860}>
+          <InvalidConfigTable
+            t={t}
+            source="skill"
+            issues={list?.issues ?? []}
+            embedded
+            onBack={() => setIssuesOpen(false)}
+            onDelete={async (items) => {
+              await deleteConfigIssues({ source: 'skill', items })
+              await load(undefined, true)
+            }}
+          />
+        </Modal>
+      ) : null}
       {toast.toast === null ? null : <ToastView toast={toast.toast} onClose={toast.clear} />}
     </div>
   )

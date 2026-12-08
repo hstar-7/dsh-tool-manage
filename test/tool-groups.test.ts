@@ -1,0 +1,121 @@
+/**
+ * Tool-group storage and membership: the default group is virtual, deleting a
+ * group returns its members to default, and protection fixes `run_code`.
+ */
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+
+import {
+  ToolGroupStore,
+  buildToolGroups,
+  emptyPolicy,
+  normalizeToolGroupDocument,
+  runCodeTool,
+  toolGroupIssues,
+} from '../lib/index.js'
+import type { ProtectionConfig } from '../lib/index.js'
+
+const roots: string[] = []
+async function scratch(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-tool-groups-'))
+  roots.push(dir)
+  return dir
+}
+after(async () => {
+  await Promise.all(roots.map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+const protection: ProtectionConfig = {
+  version: 1,
+  groups: { default: { locked: ['rename', 'delete', 'groupTest'], injection: 'configurable' } },
+  tools: { run_code: { group: 'default', locked: ['group', 'toolTest', 'config'], injection: 'always' } },
+}
+
+test('normalizes groups and assignments; default and bad records are dropped', () => {
+  const { document, warnings } = normalizeToolGroupDocument({
+    version: 1,
+    groups: {
+      ops: { name: 'Ops' },
+      default: { name: 'Default' },
+      'bad id': { name: 'Bad' },
+      dup: { name: 'ops' },
+    },
+    assignments: { bash: 'ops', read: 'default', bad: 'missing id', gone: 'removed' },
+  })
+  assert.deepEqual(Object.keys(document.groups), ['ops'])
+  assert.deepEqual(document.assignments, { bash: 'ops', gone: 'removed' })
+  assert.ok(warnings.length >= 3)
+})
+
+test('store creates, renames, assigns, and deletes with fallback to default', async () => {
+  const path = join(await scratch(), 'tool-groups.json')
+  const store = new ToolGroupStore(path, () => protection)
+  store.loadSync()
+  const created = await store.createGroup('Ops')
+  assert.equal(store.current().groups[created.id]?.name, 'Ops')
+  await store.renameGroup(created.id, 'Operations')
+  assert.equal(store.current().groups[created.id]?.name, 'Operations')
+  await store.assignTool('bash', created.id, new Set(['bash', 'read']))
+  assert.equal(store.groupOf('bash'), created.id)
+  await store.assignTool('bash', 'default', new Set(['bash', 'read']))
+  assert.equal(store.groupOf('bash'), 'default')
+  await store.assignTool('read', created.id)
+  const deleted = await store.deleteGroup(created.id)
+  assert.deepEqual(deleted.members, ['read'])
+  assert.equal(store.groupOf('read'), 'default')
+  const parsed = JSON.parse(await readFile(path, 'utf8')) as { groups: Record<string, unknown> }
+  assert.deepEqual(parsed.groups, {})
+})
+
+test('batch assignment writes all members in one pass and aborts on a protected tool', async () => {
+  const path = join(await scratch(), 'tool-groups.json')
+  const store = new ToolGroupStore(path, () => protection)
+  store.loadSync()
+  const created = await store.createGroup('Batch')
+  await store.assignTools(['bash', 'read'], created.id, new Set(['bash', 'read']))
+  assert.equal(store.groupOf('bash'), created.id)
+  assert.equal(store.groupOf('read'), created.id)
+  const before = await readFile(path, 'utf8')
+  await assert.rejects(() => store.assignTools(['bash', 'run_code'], created.id), /保护配置固定|受保护/)
+  assert.equal(await readFile(path, 'utf8'), before)
+})
+
+test('run_code cannot be moved and the default group cannot be deleted', async () => {
+  const path = join(await scratch(), 'tool-groups.json')
+  const store = new ToolGroupStore(path, () => protection)
+  store.loadSync()
+  await assert.rejects(() => store.assignTool('run_code', 'default'), /保护配置固定|受保护/)
+  await assert.rejects(() => store.deleteGroup('default'), /默认分组不能删除/)
+})
+
+test('a damaged document is quarantined and group health stays unknown', async () => {
+  const dir = await scratch()
+  const path = join(dir, 'tool-groups.json')
+  await writeFile(path, '{ not json', 'utf8')
+  const store = new ToolGroupStore(path, () => protection)
+  store.loadSync()
+  assert.equal(store.status().readable, false)
+  assert.equal(store.status().writeBlocked, false)
+  await store.createGroup('Ops')
+  const issues = toolGroupIssues(store.current(), emptyPolicy(), [], { groupsReadable: false, toolsComplete: false })
+  assert.equal(issues.length, 0)
+})
+
+test('buildToolGroups pins default first and assigns run_code to it', () => {
+  const document = {
+    version: 1 as const,
+    groups: { ops: { name: 'Ops', createdAt: 'x', updatedAt: 'x' } },
+    assignments: { bash: 'ops' },
+  }
+  const groups = buildToolGroups(document, emptyPolicy(), protection, ['bash', 'read', 'run_code'])
+  assert.equal(groups[0]?.id, 'default')
+  assert.deepEqual(groups[0]?.members, ['read', 'run_code'])
+  assert.deepEqual(groups[1]?.members, ['bash'])
+  const runCode = runCodeTool(protection)
+  assert.equal(runCode.group, 'default')
+  assert.equal(runCode.protection?.injection, 'always')
+  assert.equal(runCode.enforceable, false)
+})

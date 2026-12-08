@@ -7,7 +7,7 @@ answers:
   - 数据写到哪里？
   - 支持哪些安装方式？
 owner: hcstar
-last_check: 2026-12-05
+last_check: 2026-12-06
 sources:
   - src/host/routes.ts
   - src/host/agent-tools.ts
@@ -18,72 +18,24 @@ sources:
   - src/host/dev-mode.ts
   - src/shared/dev.ts
   - src/host/state.ts
+  - src/host/tool-groups.ts
+  - src/shared/tool-groups.ts
+  - src/shared/protection.ts
+  - protection.json
   - package.json
 ---
 
 # 参考
 
-> **答**：路由、MCP 工具、存储位置和安装方式的速查表。
-> **不答**：为什么这样分层 → [architecture](architecture.md)；怎么构建/验证 → [development](development.md)。
-> **读我当**：查一个接口、一个工具动作，或确认某个文件归谁管。
+> **答**：包、存储位置、策略字段和输入边界的速查表。
+> **不答**：路由与 Agent 工具 → [routes](routes.md)；为什么这样分层 → [architecture](architecture.md)。
+> **读我当**：确认一个文件归谁管、策略长什么样、输入上限是多少。
 > **别读我当**：只需要安装步骤 → 根目录 `README.md` 的“安装”一节。
-> **依据**：`src/host/routes.ts`、`src/host/agent-tools.ts`、`src/host/variables.ts`、`src/host/state.ts`、`package.json`（最后核对 2026-12-03）。
+> **依据**：`src/host/routes.ts`、`src/host/agent-tools.ts`、`src/host/variables.ts`、`src/host/state.ts`、`package.json`（最后核对 2026-12-06）。
 
 ## 包与安装
 
 npm 包 `@hcstar/dsh-tool-manage`；DSH `^0.2.3-alpha.2`，Node `>=24.9.0`。安装命令见根目录 README，发版规则见 [releasing](releasing.md)。
-
-## HTTP 路由
-
-所有路由的 `base` 是 `/dsh-tool-manage`，要求浏览器 token（`auth: 'required'`），返回 `application/json; charset=utf-8` 且 `cache-control: no-store`。请求体上限 4,000,000 字节；非 GET 路由只接受 `POST`（`policy` 例外，接受 `PUT`）。错误统一为 `{ "ok": false, "error": "..." }`，HTTP 400。
-
-| 方法     | 路径                                  | 用途                                                                    |
-| -------- | ------------------------------------- | ----------------------------------------------------------------------- |
-| GET      | `/dsh-tool-manage/skills`             | 技能根目录、技能列表、非致命警告                                        |
-| GET/POST | `/dsh-tool-manage/skill/roots`        | 读/整体替换自定义根目录（`directories`）                                |
-| POST     | `/dsh-tool-manage/skill/resource`     | 读技能目录下的资源文件（`path`, `resource`）                            |
-| POST     | `/dsh-tool-manage/skill/read`         | 读完整技能文档（`path`）                                                |
-| POST     | `/dsh-tool-manage/skill/save`         | 表单或原文保存（`path` + `fields`/`body` 或 `content`）                 |
-| POST     | `/dsh-tool-manage/skill/create`       | 在可写根目录创建技能（`rootKey`, `name`, `description`）                |
-| POST     | `/dsh-tool-manage/skill/delete`       | 删除技能（`path`）                                                      |
-| GET      | `/dsh-tool-manage/variables`          | 变量元数据、掩码、权限（人视角）                                        |
-| POST     | `/dsh-tool-manage/variable/save`      | 新建/更新变量（`name`, `label`, `description`, `value`, `permissions`） |
-| POST     | `/dsh-tool-manage/variable/delete`    | 删除变量及凭据（`name`）                                                |
-| GET      | `/dsh-tool-manage/presets`            | Agent 预设列表与默认预设                                                |
-| GET/PUT  | `/dsh-tool-manage/policy`             | 读/写注入策略（PUT body `{"policy": ...}`）                             |
-| GET      | `/dsh-tool-manage/mcp/tools`          | 按服务分组的 MCP 工具元数据                                             |
-| GET      | `/dsh-tool-manage/mcp/servers`        | 配置、插件注册、保留的 MCP 服务与工具名                                 |
-| GET      | `/dsh-tool-manage/tools`              | 非 MCP 工具（插件、预设、核心）与警告                                   |
-| GET      | `/dsh-tool-manage/issues`             | 问题列表、计数与警告                                                    |
-| POST     | `/dsh-tool-manage/issue/status`       | 人改问题状态（`id`, `status`）                                          |
-| POST     | `/dsh-tool-manage/issue/status/batch` | 批量改状态（`ids`, `status`），一次读写                                 |
-| POST     | `/dsh-tool-manage/issue/severity`     | 人改问题级别（`id`, `severity`：suggestion/normal/severe/blocking）     |
-| GET      | `/dsh-tool-manage/issue/counts`       | 只读状态计数，供面板角标使用                                            |
-| GET/POST | `/dsh-tool-manage/issue/settings`     | 读/写提示词模板（`promptTemplate`，上限 20,000 字符）                   |
-| GET      | `/dsh-tool-manage/dev-targets`        | 全部测试模式标记与警告                                                  |
-| POST     | `/dsh-tool-manage/dev-target/set`     | 人改一条标记（`kind`/`name`/`enabled`）                                 |
-
-路由实现：`src/host/routes.ts`；客户端调用：`src/client/api.ts`。
-
-## Agent 侧 MCP 工具
-
-内置 MCP 服务名为 `dsh-tool-manage`，由插件在回环地址随机端口启动并注册进 `mcp-manager`。它暴露以下管理工具：
-
-| 工具                | 动作                                                                                                            |
-| ------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `mcp_manage`        | `list` / `get` / `create` / `update` / `delete` / `test` / `restart` / `enable` / `disable` / `set_icon`        |
-| `skill_manage`      | `list` / `get` / `create` / `update` / `delete` / `read_resource`                                               |
-| `skill_roots`       | `list` / `set`（`set` 整体替换自定义根目录，`[]` 清空）                                                         |
-| `visibility_manage` | `get` / `set_mcp_injection` / `set_skill_injection` / `remove_injection`                                        |
-| `catalog`           | `tools`（列全部非 MCP 工具）/ `tool`（读一个工具的 schema）/ `presets`（预设与当前预设）                        |
-| `variable_manage`   | `list` / `get` / `create` / `update` / `delete`                                                                 |
-| `issue_manage`      | `report`（四类 target + title/detail/evidence/severity；环境类可不填 name）/ `list`；状态和级别只能由人在面板改 |
-
-`delete` 类动作要求显式 `confirm: true`。变量值只有在调用方的读权限允许时才返回；写权限和删除权限按人/AI 分开记录。
-
-### 测试模式（DEV）
-
-可在各详情页标 DEV；MCP 工具表格有「测试」列，可直接标记单个工具。AI 调用后，Host 用 `tools/post-execute` 追加 notice，提醒用 `issue_manage` 上报。服务标记覆盖新工具并遮蔽工具标记；每个 Agent 对每个生效标记只提醒一次。
 
 ## 存储位置
 
@@ -97,30 +49,30 @@ npm 包 `@hcstar/dsh-tool-manage`；DSH `^0.2.3-alpha.2`，Node `>=24.9.0`。安
 | DEV 标记       | `$DSH_HOME/dsh-tool-manage/dev-targets.json`                | 本插件（0600；上限 1000）                     |
 | 变量元数据     | `$DSH_HOME/dsh-tool-manage/variables.json`                  | 本插件（0600；值由凭据库单独管理）            |
 | 变量值         | `$DSH_HOME/.credentials.yaml`                               | Harness 凭据库（`ctx.credentials`）           |
-| 注入策略       | `$DSH_HOME/dsh-tool-manage/policy.json`                     | 本插件                                        |
+| 工具分组       | `$DSH_HOME/dsh-tool-manage/tool-groups.json`                | 本插件（0600；上限 50 组/1000 归属）          |
+| 保护配置       | 包内 `protection.json`                                      | 本插件随包发布；用户不可改                    |
+| 注入策略       | `$DSH_HOME/dsh-tool-manage/policy.json`                     | 本插件（当前 v6，含 `toolGroups`）            |
 | 自定义技能根   | 上述 `variables.json` 同目录的状态文件                      | 本插件                                        |
 
 插件首次读取状态时会把旧的 `$DSH_HOME/tool-manager/` 迁移到 `$DSH_HOME/dsh-tool-manage/`，保留策略、变量和扫描根。
 
 ## 策略文件
 
-`policy.json` 由 Host 规范化后读写，当前 `version: 5`：
+`policy.json` 由 Host 规范化后读写，当前 `version: 6`：
 
 ```json
 {
-  "version": 5,
-  "mcp": {
-    "my-server": { "default": true, "presets": { "standard": false } }
-  },
-  "skillInjection": {
-    "my-skill": { "default": true, "presets": {} }
-  },
+  "version": 6,
+  "mcp": { "my-server": { "default": true, "presets": { "standard": false } } },
+  "skillInjection": { "my-skill": { "default": true, "presets": {} } },
+  "toolGroups": { "ops": { "default": true, "presets": {} } },
   "icons": { "my-server": "M" }
 }
 ```
 
 - `default` 是该资源对所有预设的默认注入开关；`presets` 按预设 id 覆盖。
 - `skillInjection` 按 Skill 名索引；同名 Skill 只保留优先级最高的那个。
+- `toolGroups` 按分组 id 索引；组级保护与 `run_code` 规则见 [工具分组与保护配置](tool-groups.md)。
 - `icons` 是可选图标，缺省回退到服务名首字符。
 
 ## 文件与输入边界
@@ -135,6 +87,8 @@ npm 包 `@hcstar/dsh-tool-manage`；DSH `^0.2.3-alpha.2`，Node `>=24.9.0`。安
 ## 相关文档
 
 - [架构](architecture.md)
+- [路由与管理工具](routes.md)
+- [工具分组与保护配置](tool-groups.md)
 - [开发与验证](development.md)
 - [发布](releasing.md)
 - [决策记录](decisions/registry.md)

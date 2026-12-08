@@ -108,3 +108,22 @@ test('reminder text is short and carries the exact target and issue tool', () =>
   assert.ok(text.length < 160)
   assert.doesNotMatch(text, /参数|severity|title/)
 })
+
+test('a group mark covers current members and wins over a per-tool mark', () => {
+  const targets = [
+    { kind: 'tool-group' as const, name: 'ops' },
+    { kind: 'tool' as const, name: 'bash' },
+  ]
+  const resolve = (tool: string): string | undefined => (tool === 'bash' ? 'ops' : undefined)
+  const match = matchDevTarget(targets, 'bash', {}, resolve)
+  assert.equal(match?.key, 'tool-group:ops')
+  assert.deepEqual(match?.target, { kind: 'tool', name: 'bash' })
+  // A member added later is covered by the same mark.
+  assert.equal(matchDevTarget(targets, 'read', {}, () => 'ops')?.key, 'tool-group:ops')
+  // MCP and the skill dispatcher are not group members.
+  assert.equal(matchDevTarget(targets, 'mcp__demo__search', {}, resolve), undefined)
+  assert.equal(
+    matchDevTarget(targets, 'skill', {}, () => 'ops'),
+    undefined,
+  )
+})

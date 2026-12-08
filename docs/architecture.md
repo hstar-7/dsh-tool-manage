@@ -6,7 +6,7 @@ answers:
   - Host 和浏览器各自负责什么？
   - 面板改动的数据写到哪里？
 owner: hcstar
-last_check: 2026-12-05
+last_check: 2026-12-06
 sources:
   - src/host/index.ts
   - src/host/routes.ts
@@ -18,6 +18,9 @@ sources:
   - src/shared/dev.ts
   - src/host/dev-targets.ts
   - src/host/dev-mode.ts
+  - src/host/tool-groups.ts
+  - src/shared/protection.ts
+  - protection.json
 ---
 
 # 架构
@@ -50,7 +53,7 @@ sources:
 
 ## 测试模式
 
-人是唯一写方：面板在 MCP 服务、Skill、工具详情页直接写 `dev-targets.json`，MCP 工具没有写标记动作。标记分 `mcp-server` / `mcp-tool` / `skill` / `tool` 四类；server 标记覆盖当前和以后新增的工具，并遮蔽其下 tool 标记。
+人是唯一写方：面板在 MCP 服务、Skill、工具详情页直接写 `dev-targets.json`，MCP 工具没有写标记动作。标记分 `mcp-server` / `mcp-tool` / `skill` / `tool` / `tool-group` 五类；server 和 group 标记覆盖当前和以后新增的成员，并遮蔽其下 tool 标记。
 
 提醒走 `tools/post-execute`：监听器委托 `next()` 后，从**实际执行的工具名和参数**推导上报 target，插入一条 `source.kind='dsh-tool-manage-dev'`、`form:'notice'` 的 `additionalContexts` 用户消息，不修改工具结果。`WeakMap<Agent, Set<markKey>>` 保证每个 live Agent 对每个生效标记只提醒一次；PTC 嵌套调用同样生效（不加 `parent` 过滤），被拒绝/取消的调用不提醒。`issue_manage` 的公共名由注册成功时的 server 名解析，找不到或对当前 Agent 不可见时跳过，不硬编码。
 
@@ -64,13 +67,22 @@ sources:
 
 ## 可见性策略
 
-策略文件是 `policy.json`，当前 `version: 5`，包含：
+策略文件是 `policy.json`，当前 `version: 6`，包含：
 
 - `mcp`：每个 MCP 服务一条规则，`default` 加按 Agent 预设的 `presets` 覆盖；
 - `skillInjection`：每个 Skill 一条同样的规则，按 Skill 名索引；
+- `toolGroups`：每个工具分组一条规则，`default` 加预设覆盖；
 - `icons`：可选的单/双字符或 emoji 图标。
 
-v5 不再有“按预设的工具/Skill 掩码列表”；每个资源自己带注入规则。同名 Skill 按技能根目录的优先级只保留一个，后面的被遮蔽，面板会显示遮蔽来源。
+v6 不再有“按预设的工具/Skill 掩码列表”；每个资源自己带注入规则。同名 Skill 按技能根目录的优先级只保留一个，后面的被遮蔽，面板会显示遮蔽来源。
+
+## 工具分组与保护
+
+非 MCP 工具按用户分组管理：每个工具恰好属于一个组，未分配就归 `default`。`default` 不落盘、不可改名/删除、组级测试固定受保护；自定义分组存在 `tool-groups.json`，可改名、删除、配置组级注入和组级测试。组级测试标记覆盖当前和以后新增的成员，并遮蔽工具自己的测试标记。
+
+`protection.json` 是包内不可被面板修改的配置，固定少数不变量：`default` 的锁定能力与 `run_code` 的归属、单测开关和始终可见。缺文件或格式错误时 Host 报“保护配置不可用”，拒绝分组/测试/注入写入，不回退默认值。注入 deny 由每个 Agent 自己可 `restrict` 的工具名列表计算；`run_code` 是 DSH 保留的 PTC 通道，永远不进入 deny。
+
+配置失效是派生状态：清单完整但目标不存在才算 `invalid`；清单暂时不可读（分组文件损坏、MCP 重连/待授权、工具注册表不完整）算 `unknown`。详见 [工具分组与保护配置](tool-groups.md)。
 
 ## 设计约束
 
@@ -87,7 +99,9 @@ v5 不再有“按预设的工具/Skill 掩码列表”；每个资源自己带�
 
 ## 相关文档
 
-- [HTTP 路由、MCP 工具与存储](reference.md)
+- [HTTP 路由与 Agent 工具](routes.md)
+- [工具分组与保护配置](tool-groups.md)
+- [存储与策略速查](reference.md)
 - [本地开发与验证](development.md)
 - [发布流程](releasing.md)
 - [关键决策](decisions/registry.md)

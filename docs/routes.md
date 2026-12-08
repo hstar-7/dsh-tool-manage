@@ -1,0 +1,86 @@
+---
+kind: domain
+status: verified
+answers:
+  - 插件有哪些 HTTP 路由？
+  - Agent 能用哪些管理工具？
+  - 测试模式怎么触发？
+owner: hcstar
+last_check: 2026-12-06
+sources:
+  - src/host/routes.ts
+  - src/host/agent-tools.ts
+  - src/shared/contracts.ts
+  - src/host/dev-mode.ts
+---
+
+# 路由与管理工具
+
+> **答**：HTTP 路由、内置 MCP 管理工具和测试模式触发方式。
+> **不答**：为什么这样分层 → [architecture](architecture.md)；分组与保护 → [tool-groups](tool-groups.md)。
+> **读我当**：查一个接口、一个 Agent 动作，或确认测试模式会提醒谁。
+> **别读我当**：只需要存储位置 → [reference](reference.md)。
+> **依据**：`src/host/routes.ts`、`src/host/agent-tools.ts`、`src/host/dev-mode.ts`（最后核对 2026-12-06）。
+
+## HTTP 路由
+
+所有路由的 `base` 是 `/dsh-tool-manage`，要求浏览器 token（`auth: 'required'`），返回 `application/json; charset=utf-8` 且 `cache-control: no-store`。请求体上限 4,000,000 字节；非 GET 路由只接受 `POST`（`policy` 例外，接受 `PUT`）。错误统一为 `{ "ok": false, "error": "..." }`，HTTP 400。
+
+| 方法     | 路径                                   | 用途                                                                    |
+| -------- | -------------------------------------- | ----------------------------------------------------------------------- |
+| GET      | `/dsh-tool-manage/skills`              | 技能根目录、技能列表、非致命警告                                        |
+| GET/POST | `/dsh-tool-manage/skill/roots`         | 读/整体替换自定义根目录（`directories`）                                |
+| POST     | `/dsh-tool-manage/skill/resource`      | 读技能目录下的资源文件（`path`, `resource`）                            |
+| POST     | `/dsh-tool-manage/skill/read`          | 读完整技能文档（`path`）                                                |
+| POST     | `/dsh-tool-manage/skill/save`          | 表单或原文保存（`path` + `fields`/`body` 或 `content`）                 |
+| POST     | `/dsh-tool-manage/skill/create`        | 在可写根目录创建技能（`rootKey`, `name`, `description`）                |
+| POST     | `/dsh-tool-manage/skill/delete`        | 删除技能（`path`）                                                      |
+| GET      | `/dsh-tool-manage/variables`           | 变量元数据、掩码、权限（人视角）                                        |
+| POST     | `/dsh-tool-manage/variable/save`       | 新建/更新变量（`name`, `label`, `description`, `value`, `permissions`） |
+| POST     | `/dsh-tool-manage/variable/delete`     | 删除变量及凭据（`name`）                                                |
+| GET      | `/dsh-tool-manage/presets`             | Agent 预设列表与默认预设                                                |
+| GET/PUT  | `/dsh-tool-manage/policy`              | 读/写注入策略（PUT body `{"policy": ...}`）                             |
+| GET      | `/dsh-tool-manage/mcp/tools`           | 按服务分组的 MCP 工具元数据                                             |
+| GET      | `/dsh-tool-manage/mcp/servers`         | 配置、插件注册、保留的 MCP 服务与工具名                                 |
+| GET      | `/dsh-tool-manage/tools`               | 非 MCP 工具、分组、保护状态、注入错误与失效配置                         |
+| GET      | `/dsh-tool-manage/tool-groups`         | 分组、归属、原始数据与读写状态                                          |
+| POST     | `/dsh-tool-manage/tool-group/save`     | 新建/改名分组（`id?`, `name`）                                          |
+| POST     | `/dsh-tool-manage/tool-group/delete`   | 删除分组并回退成员（`id`）                                              |
+| POST     | `/dsh-tool-manage/tool-group/assign`   | 批量移动工具到分组（`tool` 或 `tools[]` + `group`；`default` 清除归属） |
+| POST     | `/dsh-tool-manage/config-issue/delete` | 删除失效配置或清除未知归属（`source`, `items`）                         |
+| GET      | `/dsh-tool-manage/issues`              | 问题列表、计数与警告                                                    |
+| POST     | `/dsh-tool-manage/issue/status`        | 人改问题状态（`id`, `status`）                                          |
+| POST     | `/dsh-tool-manage/issue/status/batch`  | 批量改状态（`ids`, `status`），一次读写                                 |
+| POST     | `/dsh-tool-manage/issue/severity`      | 人改问题级别（`id`, `severity`：suggestion/normal/severe/blocking）     |
+| GET      | `/dsh-tool-manage/issue/counts`        | 只读状态计数，供面板角标使用                                            |
+| GET/POST | `/dsh-tool-manage/issue/settings`      | 读/写提示词模板（`promptTemplate`，上限 20,000 字符）                   |
+| GET      | `/dsh-tool-manage/dev-targets`         | 全部测试模式标记与警告                                                  |
+| POST     | `/dsh-tool-manage/dev-target/set`      | 人改一条标记（`kind`/`name`/`enabled`；kind 含 `tool-group`）           |
+
+路由实现：`src/host/routes.ts`；客户端调用：`src/client/api.ts`。
+
+## Agent 侧 MCP 工具
+
+内置 MCP 服务名为 `dsh-tool-manage`，由插件在回环地址随机端口启动并注册进 `mcp-manager`。它暴露以下管理工具：
+
+| 工具                | 动作                                                                                                            |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `mcp_manage`        | `list` / `get` / `create` / `update` / `delete` / `test` / `restart` / `enable` / `disable` / `set_icon`        |
+| `skill_manage`      | `list` / `get` / `create` / `update` / `delete` / `read_resource`                                               |
+| `skill_roots`       | `list` / `set`（`set` 整体替换自定义根目录，`[]` 清空）                                                         |
+| `visibility_manage` | `get` / `set_mcp_injection` / `set_skill_injection` / `remove_injection`                                        |
+| `catalog`           | `tools`（列全部非 MCP 工具）/ `tool`（读一个工具的 schema）/ `presets`（预设与当前预设）                        |
+| `variable_manage`   | `list` / `get` / `create` / `update` / `delete`                                                                 |
+| `issue_manage`      | `report`（四类 target + title/detail/evidence/severity；环境类可不填 name）/ `list`；状态和级别只能由人在面板改 |
+
+`delete` 类动作要求显式 `confirm: true`。变量值只有在调用方的读权限允许时才返回；写权限和删除权限按人/AI 分开记录。
+
+### 测试模式（DEV）
+
+可在各详情页标 DEV；MCP 工具表格和工具分组有「测试」开关。AI 调用后，Host 用 `tools/post-execute` 追加 notice，提醒用 `issue_manage` 上报。服务/分组标记覆盖新工具并遮蔽工具标记；每个 Agent 对每个生效标记只提醒一次。
+
+## 相关文档
+
+- [参考速查](reference.md)
+- [工具分组与保护配置](tool-groups.md)
+- [架构](architecture.md)

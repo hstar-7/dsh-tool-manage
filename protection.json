@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "groups": {
+    "default": {
+      "locked": ["rename", "delete", "groupTest"],
+      "injection": "configurable"
+    }
+  },
+  "tools": {
+    "run_code": {
+      "group": "default",
+      "locked": ["group", "toolTest", "config"],
+      "injection": "always"
+    }
+  }
+}

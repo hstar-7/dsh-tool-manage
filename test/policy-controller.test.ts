@@ -56,7 +56,7 @@ function fakeHost(selection?: (session: unknown) => string | null) {
   return { host, emit, agents }
 }
 
-function fakeAgent(id: string, preset: string | undefined, calls: Call[], shadows: Shadow[]) {
+function fakeAgent(id: string, preset: string | undefined, calls: Call[], shadows: Shadow[], throwOnRestrict = false) {
   const skills = [{ name: 'office-docx', description: 'docx', invocation: { modelInvocable: true } }]
   return {
     id,
@@ -64,6 +64,7 @@ function fakeAgent(id: string, preset: string | undefined, calls: Call[], shadow
     ctx: {
       tools: {
         restrict(filter: { deny?: readonly string[] }): () => void {
+          if (throwOnRestrict) throw new Error('restrict exploded')
           calls.push({ deny: [...(filter.deny ?? [])] })
           return () => {
             calls.push({ deny: [] })
@@ -115,6 +116,26 @@ test('a created Agent receives the injection deny and hidden skill shadows', asy
   }
 })
 
+test('a failed restrict keeps the error visible and does not clear it', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tm-policy-'))
+  const path = join(dir, 'policy.json')
+  try {
+    const { host, emit, agents } = fakeHost()
+    const controller = new McpPolicyController(host, path)
+    await controller.start()
+    await controller.save(normalizePolicy({ version: 5, mcp: { github: { default: false } } }))
+    const calls: Call[] = []
+    const shadows: Shadow[] = []
+    const broken = fakeAgent('broken', 'standard', calls, shadows, true)
+    agents.push(broken)
+    emit('agent/created', { agent: broken })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.match(controller.applyError() ?? '', /注入应用失败：restrict exploded/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('a preset switch re-applies through the committed projection', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'tm-policy-'))
   const path = join(dir, 'policy.json')
@@ -158,7 +179,7 @@ test('saving writes the document as JSON', async () => {
       normalizePolicy({ version: 3, presets: { review: { tools: { mode: 'allow-all', rules: [] } } } }),
     )
     const parsed = JSON.parse(await readFile(path, 'utf8')) as { version: number }
-    assert.equal(parsed.version, 5)
+    assert.equal(parsed.version, 6)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -186,7 +207,7 @@ test('a broken policy file is isolated and reported instead of silently becoming
     // original bytes remain in the backup.
     await controller.save(emptyPolicy())
     assert.deepEqual(controller.status(), {})
-    assert.equal((JSON.parse(await readFile(path, 'utf8')) as { version: number }).version, 5)
+    assert.equal((JSON.parse(await readFile(path, 'utf8')) as { version: number }).version, 6)
     assert.match(await readFile(status.backupPath, 'utf8'), /not json/)
   } finally {
     await rm(dir, { recursive: true, force: true })

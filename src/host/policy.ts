@@ -17,12 +17,13 @@ import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 
 import type { InjectionPolicy, McpInjectionRule, PolicyStatusInfo } from '../shared/contracts.js'
+import type { ProtectionConfig, ProtectionStatusInfo } from '../shared/protection.js'
 import { LEGACY_SERVER_NAME, SERVER_NAME } from '../shared/identity.js'
 import { MCP_SERVER_NAME } from '../shared/mcp.js'
 import { statePath } from './state.js'
 
 /** The one policy document version this build writes. */
-export const POLICY_VERSION = 5
+export const POLICY_VERSION = 6
 /** Preset ids stay readable and bounded; they are session-facing identities. */
 const PRESET_ID_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/
 /** Bound the document so a broken client cannot make it enormous. */
@@ -32,8 +33,8 @@ const MAX_MCP_SERVERS = 200
 const SKILL_INJECTION_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 /** Icon glyphs stay short; count code points so emoji fit. */
 const MAX_ICON_CODE_POINTS = 8
-/** Reserved transport tools reject restriction at the registry boundary. */
-const IMMUTABLE_TOOLS = new Set(['run_code'])
+/** Tool-group ids match the group document; `default` is virtual but valid. */
+const TOOL_GROUP_KEY = /^[a-z0-9][a-z0-9_-]{0,63}$/
 
 /** Whether an error is a missing file rather than a broken one. */
 function isNotFound(error: unknown): boolean {
@@ -57,7 +58,11 @@ export interface PolicyAgent {
   id: string
   session: { header: { agentPreset?: string } }
   ctx: {
-    tools?: { restrict(filter: { deny?: readonly string[] }): () => void }
+    tools?: {
+      restrict(filter: { deny?: readonly string[] }): () => void
+      /** Private in the DSH type surface; present at runtime and used for exact deny input. */
+      view?(scope?: unknown): { restrictableNames?: Iterable<string> }
+    }
     skills?: {
       list(options: { scope?: unknown; cwd?: string }): Promise<readonly PolicySkill[]>
       register(skill: {
@@ -91,7 +96,7 @@ export function policyPath(environment: NodeJS.ProcessEnv = process.env, home = 
 
 /** A document with no narrowing: every preset sees everything. */
 export function emptyPolicy(): InjectionPolicy {
-  return { version: POLICY_VERSION, mcp: {}, skillInjection: {}, icons: {} }
+  return { version: POLICY_VERSION, mcp: {}, skillInjection: {}, toolGroups: {}, icons: {} }
 }
 
 /** Validate the per-MCP injection map. */
@@ -130,6 +135,44 @@ function normalizeMcpInjection(raw: unknown): Record<string, McpInjectionRule> {
       }
     }
     out[server] = { default: fallback ?? true, presets }
+  }
+  return out
+}
+
+/** Validate the per-tool-group injection map. */
+function normalizeToolGroupInjection(raw: unknown): Record<string, McpInjectionRule> {
+  if (raw === undefined || raw === null) return {}
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('policy: "toolGroups" must be an object')
+  const entries = Object.entries(raw as Record<string, unknown>)
+  if (entries.length > MAX_MCP_SERVERS) throw new Error('policy: too many tool groups')
+  const out: Record<string, McpInjectionRule> = {}
+  for (const [group, value] of entries) {
+    if (!TOOL_GROUP_KEY.test(group)) throw new Error(`policy: invalid tool group id "${group}"`)
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      throw new Error(`policy: tool group "${group}" must be an object`)
+    }
+    const record = value as Record<string, unknown>
+    const fallback = record['default']
+    if (fallback !== undefined && typeof fallback !== 'boolean') {
+      throw new Error(`policy: tool group "${group}" default must be a boolean`)
+    }
+    const presets: Record<string, boolean> = {}
+    const rawPresets = record['presets']
+    if (rawPresets !== undefined && rawPresets !== null) {
+      if (typeof rawPresets !== 'object' || Array.isArray(rawPresets)) {
+        throw new Error(`policy: tool group "${group}" presets must be an object`)
+      }
+      for (const [presetId, enabled] of Object.entries(rawPresets as Record<string, unknown>)) {
+        if (!PRESET_ID_PATTERN.test(presetId)) {
+          throw new Error(`policy: invalid preset id "${presetId}" on tool group "${group}"`)
+        }
+        if (typeof enabled !== 'boolean') {
+          throw new Error(`policy: tool group "${group}" preset "${presetId}" must be a boolean`)
+        }
+        presets[presetId] = enabled
+      }
+    }
+    out[group] = { default: fallback ?? true, presets }
   }
   return out
 }
@@ -195,14 +238,15 @@ export function normalizePolicy(input: unknown): InjectionPolicy {
   if (typeof input !== 'object' || input === null) throw new Error('policy: expected an object')
   const record = input as Record<string, unknown>
   const version = record['version'] ?? POLICY_VERSION
-  if (version !== 1 && version !== 3 && version !== 4 && version !== POLICY_VERSION) {
+  if (version !== 1 && version !== 3 && version !== 4 && version !== 5 && version !== POLICY_VERSION) {
     throw new Error(`policy: unsupported version ${String(version)}`)
   }
   // Versions before 4 kept the injection maps elsewhere; the preset masks they
   // also carried have no replacement, so a migration simply drops them.
-  const carriesInjection = version === 4 || version === POLICY_VERSION
+  const carriesInjection = version === 4 || version === 5 || version === POLICY_VERSION
   const mcp = carriesInjection ? normalizeMcpInjection(record['mcp']) : {}
   const skillInjection = carriesInjection ? normalizeSkillInjection(record['skillInjection']) : {}
+  const toolGroups = version === POLICY_VERSION ? normalizeToolGroupInjection(record['toolGroups']) : {}
   const icons = carriesInjection ? normalizeIcons(record['icons']) : {}
   // The plugin's own server was renamed with the package; carry the user's
   // injection rule and icon over instead of resetting them to defaults. When
@@ -219,7 +263,7 @@ export function normalizePolicy(input: unknown): InjectionPolicy {
     icons[SERVER_NAME] = legacyIcon
     delete icons[LEGACY_SERVER_NAME]
   }
-  return { version: POLICY_VERSION, mcp, skillInjection, icons }
+  return { version: POLICY_VERSION, mcp, skillInjection, toolGroups, icons }
 }
 
 /** Whether the MCP server owning `name` is switched off for this preset. */
@@ -235,13 +279,52 @@ function mcpInjectionDenied(policy: InjectionPolicy, presetId: string | undefine
   return (hit.rule.presets[presetId] ?? hit.rule.default) === false
 }
 
-/** Compute the global tool names one preset must not see. */
+/** Extra inputs for the per-Agent deny compilation. */
+export interface CompileToolDenyOptions {
+  /** Effective group for a non-MCP tool; return undefined for MCP/skill dispatchers. */
+  groupOf?: (tool: string) => string | undefined
+  /** Protection document; absent when it failed to load (the caller refuses to apply). */
+  protection?: ProtectionConfig
+}
+
+/** Whether a stored rule hides its target for this preset. */
+function ruleDenied(rule: McpInjectionRule | undefined, presetId: string | undefined): boolean {
+  if (rule === undefined || presetId === undefined) return false
+  return (rule.presets[presetId] ?? rule.default) === false
+}
+
+/**
+ * Compute the tool names one preset must not see.
+ *
+ * Priority: tool-level protection > group-level protection > group policy rule
+ * > default allow. MCP server rules still apply. `run_code` is never a deny
+ * candidate: DSH reserves it as the PTC presentation transport and rejects a
+ * restriction that names it, and the protection loader requires its
+ * `injection: "always"` invariant.
+ */
 export function compileToolDeny(
   policy: InjectionPolicy,
   presetId: string | undefined,
   toolNames: readonly string[],
+  options: CompileToolDenyOptions = {},
 ): string[] {
-  return toolNames.filter((name) => !IMMUTABLE_TOOLS.has(name) && mcpInjectionDenied(policy, presetId, name)).sort()
+  const { groupOf, protection } = options
+  return toolNames
+    .filter((name) => {
+      if (name === 'run_code') return false
+      const toolRule = protection?.tools[name]
+      if (toolRule?.injection === 'always') return false
+      if (toolRule?.injection === 'never') return true
+      const group = toolRule?.group ?? groupOf?.(name)
+      if (group !== undefined) {
+        const groupProtection = protection?.groups[group]
+        if (groupProtection?.injection === 'always') return false
+        if (groupProtection?.injection === 'never') return true
+        if (ruleDenied(policy.toolGroups[group], presetId)) return true
+      }
+      return mcpInjectionDenied(policy, presetId, name)
+    })
+    .sort()
 }
 
 /** One skill the policy hides: enough to shadow it in the Agent's catalog. */
@@ -290,6 +373,11 @@ export class McpPolicyController {
   private loadError: string | undefined
   private backupPath: string | undefined
   private writeBlocked = false
+  private protectionConfig: ProtectionConfig | undefined
+  private protectionStatus: ProtectionStatusInfo = {}
+  private groupOfTool: (tool: string) => string | undefined = () => undefined
+  private denyModeValue: 'restrictable' | 'global' = 'restrictable'
+  private readonly applyErrors = new Map<string, string>()
 
   constructor(
     private readonly host: PolicyHost,
@@ -366,6 +454,44 @@ export class McpPolicyController {
         `dsh-tool-manage: ${this.loadError}; could not move it aside (${messageOf(renameError)}), so policy saves are disabled`,
       )
     }
+  }
+
+  /** Install the group/protection view used by the deny compiler and reapply. */
+  setToolContext(input: {
+    protection: ProtectionConfig | undefined
+    protectionStatus: ProtectionStatusInfo
+    groupOf: (tool: string) => string | undefined
+    denyMode: 'restrictable' | 'global'
+  }): void {
+    this.protectionConfig = input.protection
+    this.protectionStatus = input.protectionStatus
+    this.groupOfTool = input.groupOf
+    this.denyModeValue = input.denyMode
+    this.reapply()
+  }
+
+  /** Recompile every live Agent after a group or protection-affecting write. */
+  reapply(): void {
+    this.applyAll()
+  }
+
+  /** Whether deny uses the per-Agent restrictable set or the global fallback. */
+  denyMode(): 'restrictable' | 'global' {
+    return this.denyModeValue
+  }
+
+  /** The first current per-Agent apply failure, if any. */
+  applyError(): string | undefined {
+    return this.applyErrors.values().next().value
+  }
+
+  private setApplyError(id: string, message: string): void {
+    this.applyErrors.set(id, message)
+    this.host.logger?.warn(`dsh-tool-manage: Agent ${id}: ${message}`)
+  }
+
+  private clearApplyError(id: string): void {
+    this.applyErrors.delete(id)
   }
 
   /** The current document, for the panel and the Agent tools. */
@@ -465,6 +591,10 @@ export class McpPolicyController {
     for (const id of [...this.skillMasks.keys()]) {
       if (!live.has(id)) this.release(id)
     }
+    for (const id of [...this.applyErrors.keys()]) {
+      if (!live.has(id)) this.applyErrors.delete(id)
+    }
+    if (live.size === 0) this.applyErrors.clear()
   }
 
   private applyAgent(agent: PolicyAgent): void {
@@ -476,18 +606,46 @@ export class McpPolicyController {
   }
 
   private applyTools(agent: PolicyAgent, preset: string | undefined): void {
-    const deny = compileToolDeny(this.policy, preset, this.globalToolNames())
-    const signature = deny.join('\n')
-    if (this.toolSignatures.get(agent.id) === signature) return
-    this.releaseTools(agent.id)
-    this.toolSignatures.set(agent.id, signature)
-    if (deny.length === 0) return
-    try {
-      const dispose = agent.ctx.tools?.restrict({ deny })
-      if (dispose !== undefined) this.toolMasks.set(agent.id, dispose)
-    } catch {
-      // A scope that cannot be narrowed (already disposing) contributes nothing.
+    if (this.protectionStatus.error !== undefined) {
+      this.setApplyError(agent.id, `保护配置不可用：${this.protectionStatus.error}`)
+      return
     }
+    const tools = agent.ctx.tools
+    if (tools === undefined) return
+    let restrictable: Iterable<string> | undefined
+    try {
+      restrictable = tools.view?.(agent.ctx)?.restrictableNames
+    } catch {
+      // `view` is private in DSH's type surface; if a future release removes it,
+      // fall back to the global list instead of breaking every apply.
+      restrictable = undefined
+    }
+    if (restrictable === undefined) this.denyModeValue = 'global'
+    const names = restrictable === undefined ? this.globalToolNames() : [...restrictable]
+    const deny = compileToolDeny(this.policy, preset, names, {
+      groupOf: this.groupOfTool,
+      protection: this.protectionConfig,
+    })
+    const signature = deny.join('\n')
+    if (this.toolSignatures.get(agent.id) === signature) {
+      this.clearApplyError(agent.id)
+      return
+    }
+    let next: (() => void) | undefined
+    if (deny.length > 0) {
+      try {
+        next = tools.restrict({ deny })
+      } catch (error) {
+        // Keep the previous mask. Releasing first would expose every tool on a
+        // failed replacement, which is the opposite of a safety control.
+        this.setApplyError(agent.id, `注入应用失败：${messageOf(error)}`)
+        return
+      }
+    }
+    this.releaseTools(agent.id)
+    if (next !== undefined) this.toolMasks.set(agent.id, next)
+    this.toolSignatures.set(agent.id, signature)
+    this.clearApplyError(agent.id)
   }
 
   private async applySkills(agent: PolicyAgent, preset: string | undefined): Promise<void> {
@@ -527,6 +685,7 @@ export class McpPolicyController {
     this.releaseSkills(id)
     this.toolSignatures.delete(id)
     this.skillSignatures.delete(id)
+    this.applyErrors.delete(id)
   }
 
   private releaseTools(id: string): void {

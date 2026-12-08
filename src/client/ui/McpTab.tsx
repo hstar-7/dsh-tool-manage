@@ -9,6 +9,7 @@
 import React from 'react'
 
 import type {
+  ConfigIssue,
   McpServerEntry,
   McpServerMap,
   McpServerView,
@@ -20,9 +21,10 @@ import type {
 } from '../../shared/contracts.js'
 import { mapEntryStrings, toNativeToken, toSugarToken } from '../../shared/variables.js'
 import type { ConfigFormHandle, ConfigFormSnapshot, McpManagerRemote, McpProbeResult, Translator } from '../context.js'
-import { fetchMcpTools, fetchPolicy, fetchVariables, savePolicy } from '../api.js'
+import { deleteConfigIssues, fetchMcpServers, fetchMcpTools, fetchPolicy, fetchVariables, savePolicy } from '../api.js'
 import { AgentInjectionCard } from './AgentInjectionCard.js'
 import { DevToggle } from './DevToggle.js'
+import { InvalidConfigTable } from './InvalidConfigTable.js'
 import { useDevMark, useDevTargets } from '../dev-store.js'
 import { VariableInput } from './VariablePicker.js'
 import { McpGlyph, McpIconButton } from './McpIcon.js'
@@ -34,6 +36,7 @@ import {
   Field,
   KeyValueEditor,
   HintCard,
+  Modal,
   Section,
   Spinner,
   Switch,
@@ -172,6 +175,22 @@ export interface McpTabProps {
 /** Render the MCP servers master/detail surface. */
 export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.JSX.Element {
   const toast = useToast()
+  const [issues, setIssues] = React.useState<ConfigIssue[]>([])
+  const [issuesOpen, setIssuesOpen] = React.useState(false)
+  const loadIssues = React.useCallback(async (signal?: AbortSignal): Promise<void> => {
+    try {
+      const result = await fetchMcpServers(signal)
+      setIssues(result.issues)
+    } catch {
+      // The MCP tab already reports connection/config problems; issue discovery
+      // must not add a second competing error banner.
+    }
+  }, [])
+  React.useEffect(() => {
+    const controller = new AbortController()
+    void loadIssues(controller.signal)
+    return () => controller.abort()
+  }, [loadIssues])
   const [snapshot, setSnapshot] = React.useState<ConfigFormSnapshot>(() => {
     try {
       return configForms?.getSnapshot() ?? UNAVAILABLE
@@ -649,6 +668,17 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
               />
             </div>
           </div>
+          <div className="tm-issueBar">
+            <button
+              type="button"
+              className="tm-issueLink"
+              disabled={issues.length === 0}
+              onClick={() => setIssuesOpen(true)}
+            >
+              <AlertIcon size={13} />
+              <span>{t('issues.badge', { count: String(issues.length) })}</span>
+            </button>
+          </div>
           {filtered.length === 0 ? (
             <div className="tm-listEmpty">
               <p>{query.trim() === '' ? t('mcp.emptyList') : t('common.noMatch')}</p>
@@ -1074,6 +1104,21 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
         </div>
       )}
 
+      {issuesOpen ? (
+        <Modal title={t('issues.title')} onClose={() => setIssuesOpen(false)} width={860}>
+          <InvalidConfigTable
+            t={t}
+            source="mcp"
+            issues={issues}
+            embedded
+            onBack={() => setIssuesOpen(false)}
+            onDelete={async (items) => {
+              await deleteConfigIssues({ source: 'mcp', items })
+              await loadIssues()
+            }}
+          />
+        </Modal>
+      ) : null}
       {toast.toast === null ? null : <ToastView toast={toast.toast} onClose={toast.clear} />}
     </div>
   )

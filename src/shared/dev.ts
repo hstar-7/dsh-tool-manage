@@ -1,7 +1,7 @@
 /** DEV test-mode contracts: marks a human sets, and the panel reads. */
 
 /** What can be marked for DEV testing. */
-export type DevTargetKind = 'mcp-server' | 'mcp-tool' | 'skill' | 'tool'
+export type DevTargetKind = 'mcp-server' | 'mcp-tool' | 'skill' | 'tool' | 'tool-group'
 
 /** One human-set DEV mark. */
 export interface DevTarget {

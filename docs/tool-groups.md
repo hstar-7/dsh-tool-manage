@@ -1,0 +1,92 @@
+---
+kind: domain
+status: verified
+answers:
+  - 非 MCP 工具怎么分组？
+  - 默认分组和自定义分组各有什么限制？
+  - 保护配置固定了哪些行为？
+  - 组级注入、组级测试和失效配置怎么工作？
+owner: hcstar
+last_check: 2026-12-06
+sources:
+  - protection.json
+  - src/shared/tool-groups.ts
+  - src/host/tool-groups.ts
+  - src/shared/protection.ts
+  - src/host/protection.ts
+  - src/host/config-health.ts
+  - src/host/policy.ts
+---
+
+# 工具分组与保护配置
+
+> **答**：非 MCP 工具按用户分组归属；`default` 是内置兜底组；`protection.json` 固定少数不可改的行为。
+> **不答**：HTTP 路由全表 → [reference](reference.md)；面板交互细节 → 源码 `src/client/ui/OtherTab.tsx`。
+> **读我当**：要改分组归属、组级注入/测试，或判断一条配置为什么显示失效/未知。
+> **别读我当**：只需要安装和使用步骤 → 根目录 `README.md`。
+> **依据**：`src/host/tool-groups.ts`、`src/host/protection.ts`、`src/host/config-health.ts`、`protection.json`（最后核对 2026-12-06）。
+
+## 分组模型
+
+- 每个非 MCP 工具恰好属于一个分组：`assignments[工具名]` 有值就用它，否则归 `default`。
+- `default` 是虚拟分组，不写入文件，不能改名或删除，组级测试固定受保护；它的注入规则可以配置。
+- 自定义分组存在 `tool-groups.json`，可改名、删除、配置组级注入和组级测试。删除分组时成员回到 `default`，同时删除该组的注入规则和组级测试标记；工具自己的测试标记保留。
+- 组详情页和新建分组弹窗都提供“添加工具”多选器：搜索、勾选、一次写入；新建时可以先选工具再创建。
+- `run_code` 固定在 `default`，不能换组、不能单独测、没有参数配置；它的注入固定为始终可见。
+- MCP 工具不属于任何工具分组；`mcp__*` 永远不会出现在分组里。
+
+## 存储
+
+| 数据           | 位置                                              | 说明                                |
+| -------------- | ------------------------------------------------- | ----------------------------------- |
+| 分组与归属     | `$DSH_HOME/dsh-tool-manage/tool-groups.json`      | 本插件写；损坏时隔离并拒绝继续写    |
+| 组级注入规则   | `policy.json` 的 `toolGroups`                     | 按分组 id 索引，形状同 MCP 注入规则 |
+| 保护配置       | 包内 `protection.json`                            | 随包发布，用户不可在面板改          |
+| 组级测试标记   | `dev-targets.json` 中 `kind: "tool-group"`        | 执行时按当前成员解析                |
+| 默认分组测试锁 | 包内 `protection.json` 的 `groups.default.locked` | 面板显示“组测试受保护”              |
+
+`tool-groups.json` 结构：
+
+```json
+{
+  "version": 1,
+  "groups": { "ops": { "name": "运维", "createdAt": "...", "updatedAt": "..." } },
+  "assignments": { "acp_cache": "ops" }
+}
+```
+
+分组 id 形如 `^[a-z0-9][a-z0-9_-]{0,63}$`，不能叫 `default`；名称 1–80 字符、大小写不敏感唯一；最多 50 个分组、1000 条归属。`default` 不存进文件，归属到 `default` 时删除该条 assignment。
+
+## 保护配置
+
+`protection.json` 随包发布，缺文件或格式错误时 Host 报“保护配置不可用”，并拒绝分组/测试/注入写入；不会回退到内置默认值。默认内容：
+
+```json
+{
+  "version": 1,
+  "groups": {
+    "default": { "locked": ["rename", "delete", "groupTest"], "injection": "configurable" }
+  },
+  "tools": {
+    "run_code": { "group": "default", "locked": ["group", "toolTest", "config"], "injection": "always" }
+  }
+}
+```
+
+`locked` 是可扩展的能力名列表；未知能力忽略，便于前向兼容。`injection` 取 `configurable` / `always` / `never`。
+
+## 注入与测试
+
+- 组级注入规则按 Agent 预设覆盖 `default`；优先级：工具级保护 > 组级保护 > 组注入规则 > 允许。
+- 注入通过 Agent 自己可 `restrict` 的工具名列表计算；`run_code` 是 DSH 保留的 PTC 通道，永远不会进入 deny。
+- 组级测试标记覆盖该组当前和以后新增的工具，工具行的单测开关显示“随分组”并禁用；每个 Agent 对每个生效标记只提醒一次。
+- 组级标记优先于 MCP 服务标记；同一工具不会因为两个标记收到两次提醒。
+
+## 失效与未知
+
+面板的“异常 N”是派生结果，不落盘：
+
+- `invalid`：父级清单完整，但目标确实不存在（例如分组已删除、MCP 服务已移除、Skill 已删除）。
+- `unknown`：清单暂时不可读或无法判断（分组文件损坏、MCP 服务重连/待授权、工具清单不完整）。`unknown` 默认只读，避免误删。
+- 工具归属指向不存在的分组算 `invalid`；工具名不在当前清单里算 `unknown`，可以显式“清除分配”。
+- 删除一条失效配置只删除该规则；删除分组规则会级联清掉它的子项规则。目标重新出现时，配置会自动重新绑定。

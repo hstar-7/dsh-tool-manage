@@ -22,6 +22,8 @@ export interface DevToggleProps {
   /** Render as a title/description/switch row, matching the Skill switches. */
   row?: boolean
   description?: string
+  /** Override the inherited tag copy (a group vs an MCP server). */
+  inheritedLabel?: string
 }
 
 /** Render one inline switch, with an inline error instead of a toast. */
@@ -35,6 +37,7 @@ export function DevToggle({
   compact = false,
   row = false,
   description,
+  inheritedLabel,
 }: DevToggleProps): React.JSX.Element {
   const { marked, set } = useDevMark(kind, name)
   const [busy, setBusy] = React.useState(false)
@@ -54,7 +57,7 @@ export function DevToggle({
 
   const control =
     inherited === true ? (
-      <Tag tone="quiet">{t('dev.inherited')}</Tag>
+      <Tag tone="quiet">{inheritedLabel ?? t('dev.inherited')}</Tag>
     ) : (
       <Switch
         checked={marked}

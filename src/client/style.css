@@ -3805,3 +3805,265 @@
     flex-direction: column;
   }
 }
+
+/* Tool groups and shared configuration issues */
+.tm-issueBar {
+  flex: 0 0 auto;
+  padding: 2px 12px 8px;
+}
+
+.tm-issueLink {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--tm-line);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tm-issueLink:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.tm-issueLink:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.tm-issueMuted {
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10px;
+}
+
+.tm-listSearch--inline {
+  padding: 0 0 8px;
+}
+
+.tm-groupRename {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tm-groupRename .tm-input {
+  width: min(260px, 42vw);
+}
+
+.tm-toolGroupRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.tm-select {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--tm-line);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font-size: 11px;
+}
+
+.tm-select:disabled {
+  opacity: 0.6;
+}
+
+.tm-issuesTable {
+  overflow: hidden;
+  border: 1px solid var(--tm-line);
+  border-radius: var(--dsw-radius-md);
+}
+
+.tm-issuesHead,
+.tm-issuesRow {
+  display: grid;
+  grid-template-columns: 30px minmax(120px, 1fr) minmax(100px, 0.8fr) 86px minmax(120px, 1.2fr);
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+}
+
+.tm-issuesHead {
+  border-bottom: 1px solid var(--tm-line);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.tm-issuesRow {
+  border-bottom: 1px solid var(--tm-line);
+  font-size: 11px;
+}
+
+.tm-issuesRow:last-child {
+  border-bottom: 0;
+}
+
+.tm-issuesName {
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-issuesOwner {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-issuesAction {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tm-issuesAction .tm-muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-issuesFooter {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.tm-issuesHint {
+  margin: 0 0 10px;
+}
+
+.tm-issuesEmbedded {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+
+/* Add-tools picker: a compact, searchable list used inside modals. */
+.tm-toolPicker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tm-toolPicker .tm-search {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.tm-toolPickerBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+}
+
+.tm-toolPickerLink {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-brand-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tm-toolPickerLink:hover {
+  text-decoration: underline;
+}
+
+.tm-toolPickerList {
+  overflow-y: auto;
+  max-height: 280px;
+  border: 1px solid var(--tm-line);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-base);
+}
+
+.tm-toolPickerRow {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--tm-line);
+  cursor: pointer;
+}
+
+.tm-toolPickerRow:last-child {
+  border-bottom: 0;
+}
+
+.tm-toolPickerRow:hover {
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.tm-toolPickerRow input {
+  margin: 0;
+}
+
+.tm-toolPickerMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tm-toolPickerName {
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-toolPickerDesc {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-toolPickerEmpty {
+  margin: 0;
+  padding: 14px 10px;
+  border: 1px dashed var(--tm-line);
+  border-radius: var(--dsw-radius-md);
+  text-align: center;
+}
+
+.tm-toolEmpty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .tm-toolPickerList {
+    max-height: 220px;
+  }
+}

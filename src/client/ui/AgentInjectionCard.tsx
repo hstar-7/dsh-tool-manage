@@ -20,7 +20,7 @@ export interface AgentInjectionCardProps {
   /** The MCP server name or skill name the rules apply to. */
   target: string
   /** Which policy map the card edits. */
-  kind: 'mcp' | 'skill'
+  kind: 'mcp' | 'skill' | 'tool-group'
 }
 
 /** The implicit rule for a server with no stored entry. */
@@ -94,7 +94,7 @@ export function AgentInjectionCard({ t, target, kind }: AgentInjectionCardProps)
     }
   }, [target])
 
-  const mapKey = kind === 'skill' ? 'skillInjection' : 'mcp'
+  const mapKey = kind === 'skill' ? 'skillInjection' : kind === 'tool-group' ? 'toolGroups' : 'mcp'
   const rule = policy?.[mapKey][target] ?? DEFAULT_RULE
   const effective = (presetId: string): boolean => rule.presets[presetId] ?? rule.default
 
@@ -137,7 +137,13 @@ export function AgentInjectionCard({ t, target, kind }: AgentInjectionCardProps)
   return (
     <Section
       title={t('injection.title')}
-      hint={kind === 'skill' ? t('injection.hint.skill') : t('injection.hint.mcp')}
+      hint={
+        kind === 'skill'
+          ? t('injection.hint.skill')
+          : kind === 'tool-group'
+            ? t('injection.hint.toolGroup')
+            : t('injection.hint.mcp')
+      }
       action={busy ? <Spinner size={14} /> : null}
     >
       {error === null ? null : <Callout tone="error">{error}</Callout>}

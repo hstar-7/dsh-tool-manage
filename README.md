@@ -65,8 +65,10 @@
 
 ### 其他工具
 
-- 只读列出 Host 注册的非 MCP 工具：核心工具、插件工具、预设相关工具。
-- 按来源/预设分组，展开可看完整参数 schema；这里的工具由 Host 或插件注册，不能在此修改或停用。
+- 把 Host 注册的非 MCP 工具收进可自定义的分组：默认分组兜底；组详情和新建分组弹窗都能多选工具一次性加入或移动。
+- 每个分组可单独设置注入到哪些 Agent 预设，也可给整组打开测试模式；工具行展开可看参数 schema 并改所属分组。
+- `run_code` 固定在默认分组、始终可见；受保护的分组能力不可改。
+- 失效或暂时读不到的规则集中到“异常”列表，可批量删除；未知条目只读，避免误删。
 
 ![其他工具](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/other-tools.png)
 
@@ -124,11 +126,11 @@ dsh restart
 
 ## 第一次使用
 
-1. 打开左侧栏 **工具管理**；顶部四个标签是 MCP 服务、Skills、变量、其他。
+1. 打开左侧栏 **工具管理**；顶部标签是 MCP 服务、Skills、其他，功能页还有变量和问题。
 2. 在 **MCP 服务** 点 **新建服务**，填命令或 URL，先 **测试连接** 再保存。
 3. 在 **Skills** 选一个技能，改描述或正文，点 **保存更改**；只读技能会标出来。
 4. 在 **变量** 新建变量，设置人和 AI 的读/写/删权限；在 MCP 表单里用 `{{name}}` 引用。
-5. 在 **其他** 搜索或展开工具，确认参数 schema；这里只读。
+5. 在 **其他** 新建分组、把工具移进去，按组设置注入和测试；展开工具可确认参数 schema。
 
 ## 数据写到哪里
 
@@ -138,6 +140,7 @@ dsh restart
 | Skills     | `$DSH_HOME/skills`、`$DSH_AGENTS_HOME/skills` 及自定义根目录 |
 | 变量元数据 | `$DSH_HOME/dsh-tool-manage/variables.json`                   |
 | 变量值     | `$DSH_HOME/.credentials.yaml`（Harness 凭据库）              |
+| 工具分组   | `$DSH_HOME/dsh-tool-manage/tool-groups.json`                 |
 | 注入策略   | `$DSH_HOME/dsh-tool-manage/policy.json`                      |
 
 完整路由、MCP 工具和策略字段见 [参考](docs/reference.md)。
