@@ -18,6 +18,7 @@ import {
 } from '../shared/mcp.js'
 import type { HostContext } from './context.js'
 import { groupMcpTools } from './mcp-tools.js'
+import { toolDefinitions } from './tool-registry.js'
 import { ToolError, asRecord } from './tool-kit.js'
 
 /** One settings descriptor as the Host settings service returns it. */
@@ -137,14 +138,7 @@ export function listMcpServers(ctx: HostContext): {
   }
   let tools: Record<string, McpToolInfo[]> = {}
   try {
-    const registry = ctx.get('tools') as
-      | {
-          definitions(
-            scope?: unknown,
-          ): readonly { name: string; description: string; parameters: Record<string, unknown> }[]
-        }
-      | undefined
-    tools = groupMcpTools(registry?.definitions() ?? []).servers
+    tools = groupMcpTools(toolDefinitions(ctx.get('tools'))).servers
   } catch (error) {
     warnings.push(`读取 MCP 工具失败：${messageOf(error)}`)
   }
@@ -344,14 +338,7 @@ export async function restartMcpServer(ctx: HostContext, name: string): Promise<
 /** One server's tools with full parameter schemas, for a focused read. */
 export function mcpServerTools(ctx: HostContext, name: string): McpToolInfo[] {
   try {
-    const registry = ctx.get('tools') as
-      | {
-          definitions(
-            scope?: unknown,
-          ): readonly { name: string; description: string; parameters: Record<string, unknown> }[]
-        }
-      | undefined
-    return groupMcpTools(registry?.definitions() ?? []).servers[name] ?? []
+    return groupMcpTools(toolDefinitions(ctx.get('tools'))).servers[name] ?? []
   } catch {
     return []
   }

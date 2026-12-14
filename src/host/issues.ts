@@ -23,6 +23,7 @@ import type {
 } from '../shared/issues.js'
 import { isIssueSeverity, issueTargetKey, maxSeverity, normalizeIssueTitle, SEVERITY_RANK } from '../shared/issues.js'
 import type { HostContext } from './context.js'
+import { toolDefinitions } from './tool-registry.js'
 import { splitMcpToolName } from './mcp-tools.js'
 import { allSkillRoots } from './skill-roots.js'
 import { listLocalSkills, listSkills, skillRegistryOf } from './skills.js'
@@ -321,13 +322,9 @@ function requireText(field: string, value: unknown, max: number): string {
 /** Read the tool names the Host currently exposes: global first, then every live Agent scope. */
 function collectToolNames(ctx: HostContext): Set<string> {
   const names = new Set<string>()
-  const read = (tools: unknown): void => {
-    const definitions = (tools as { definitions?: () => readonly { name?: unknown }[] } | undefined)?.definitions
-    if (typeof definitions !== 'function') return
+  const read = (tools: unknown, scope?: unknown): void => {
     try {
-      for (const definition of definitions()) {
-        if (typeof definition.name === 'string' && definition.name !== '') names.add(definition.name)
-      }
+      for (const definition of toolDefinitions(tools, scope)) names.add(definition.name)
     } catch {
       // A disposing Agent scope contributes nothing; the other passes still run.
     }
@@ -340,7 +337,7 @@ function collectToolNames(ctx: HostContext): Set<string> {
   } catch {
     agents = []
   }
-  for (const agent of agents) read(agent.ctx?.tools)
+  for (const agent of agents) read(agent.ctx?.tools, agent)
   return names
 }
 

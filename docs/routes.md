@@ -6,12 +6,14 @@ answers:
   - Agent 能用哪些管理工具？
   - 测试模式怎么触发？
 owner: hcstar
-last_check: 2026-12-06
+last_check: 2026-12-11
 sources:
   - src/host/routes.ts
   - src/host/agent-tools.ts
   - src/shared/contracts.ts
   - src/host/dev-mode.ts
+  - src/host/mcp-diagnose.ts
+  - src/host/mcp-status-log.ts
 ---
 
 # 路由与管理工具
@@ -42,6 +44,8 @@ sources:
 | GET/PUT  | `/dsh-tool-manage/policy`              | 读/写注入策略（PUT body `{"policy": ...}`）                             |
 | GET      | `/dsh-tool-manage/mcp/tools`           | 按服务分组的 MCP 工具元数据                                             |
 | GET      | `/dsh-tool-manage/mcp/servers`         | 配置、插件注册、保留的 MCP 服务与工具名                                 |
+| GET      | `/dsh-tool-manage/mcp/status-log`      | 本次 Host 启动以来的 MCP 状态变化时间线（按服务名分组，内存环形缓冲）   |
+| POST     | `/dsh-tool-manage/mcp/diagnose`        | 重跑一次配置的 stdio 命令并抓取终端输出（`name`, `windowMs?`）          |
 | GET      | `/dsh-tool-manage/tools`               | 非 MCP 工具、分组、保护状态、注入错误与失效配置                         |
 | GET      | `/dsh-tool-manage/tool-groups`         | 分组、归属、原始数据与读写状态                                          |
 | POST     | `/dsh-tool-manage/tool-group/save`     | 新建/改名分组（`id?`, `name`）                                          |
@@ -58,6 +62,13 @@ sources:
 | POST     | `/dsh-tool-manage/dev-target/set`      | 人改一条标记（`kind`/`name`/`enabled`；kind 含 `tool-group`）           |
 
 路由实现：`src/host/routes.ts`；客户端调用：`src/client/api.ts`。
+
+### MCP 连接可观测性
+
+MCP 的 stdio 传输把子进程 stderr `inherit` 给 Host 进程，面板拿不到正在运行的子进程输出；`mcp-manager/status` 也只发布当前状态、不带时间戳。因此面板分两层解释连接：
+
+- `GET /mcp/status-log`：插件启动时订阅 `mcp-manager/status`，按服务记状态、attempt 与 `lastError`，最多 40 条/服务、64 个服务，只在内存里，Host 重启即清空。用于回答“卡住是慢启动还是反复失败”。
+- `POST /mcp/diagnose`：用 `ctx.subprocess` 重跑一次**已配置的 stdio** 命令，stdin 保持打开、stdout/stderr 各截 64KB、默认抓 5s（上限 20s）后终止托管进程组。`${credential:NAME}` 会先用 `ctx.credentials` 展开，展开值和密钥形状的环境变量值会从输出里替换成 `[redacted]`。它**不**做 MCP 握手（握手由“测试连接”的 probe 负责），只复现命令自己的输出；插件注册的服务没有命令可跑，HTTP 服务没有终端输出，两者都直接拒绝。
 
 ## Agent 侧 MCP 工具
 

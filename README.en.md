@@ -29,6 +29,7 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 - Lists servers from `mcp-manager` plus plugin-provided servers, with live status, tool count, and source.
 - Form editing for stdio / streamable-http entries; test, restart, enable/disable, and set a one/two-character or emoji icon.
 - Per-server Agent-preset injection. The built-in `dsh-tool-manage` server is read-only here, so it cannot be deleted by accident.
+- A stuck connection is explainable: the status tag opens the state timeline, retry plan, and last error; for stdio servers, **Startup log** re-runs the command and shows the real terminal output, with secret values redacted.
 - Destructive actions ask for confirmation.
 
 ![MCP servers](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/mcp-servers.png)
@@ -76,7 +77,7 @@ Below 720px the panel switches to one column: the list is capped, detail scrolls
 
 ## Install
 
-Requirements: DSH `0.2.3-alpha.2` or a later `0.2.x`; building from source needs Node `>=24.9`. Restart the Host after installing; **Tool manager** appears in the left sidebar.
+Requirements: DSH `>=0.2.3-alpha.2 <0.4.0` (`0.2.x` and `0.3.x`); building from source needs Node `>=24.9`. Restart the Host after installing; **Tool manager** appears in the left sidebar.
 
 ### From npm (recommended)
 

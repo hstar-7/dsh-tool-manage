@@ -11,6 +11,7 @@ import type { HostContext } from './context.js'
 import type { DevTargetStore } from './dev-targets.js'
 import { devNoticeText } from './dev-targets.js'
 import { issueManagePublicName } from './mcp-server.js'
+import { hasVisibleTool } from './tool-registry.js'
 
 /** Error codes that mean the tool never actually ran. */
 const SKIP_CODES = new Set(['POLICY_DENIED', 'ABORTED', 'CANCELLED', 'UNKNOWN_TOOL'])
@@ -60,8 +61,7 @@ export function attachDevMode(ctx: HostContext, store: DevTargetStore): void {
     if (match === undefined) return downstream
     if (!executed(downstream)) return downstream
     // The reminder is useless when the preset hides issue_manage from this agent.
-    const tools = ctx.get('tools') as { get(name: string, scope?: unknown): unknown } | undefined
-    if (tools?.get(issueTool, exec.agent) === undefined) return downstream
+    if (!hasVisibleTool(ctx.get('tools'), issueTool, exec.agent)) return downstream
 
     let agentSeen = seen.get(exec.agent)
     if (agentSeen === undefined) {

@@ -8,6 +8,7 @@
  */
 import type { OtherToolInfo } from '../shared/contracts.js'
 import { MCP_TOOL_PREFIX } from './mcp-tools.js'
+import { toolDefinitions, type ToolDefinitionLike, type ToolRegistryFace } from './tool-registry.js'
 
 /** Bound the rendered answer so a pathological registry cannot flood the panel. */
 const MAX_TOOLS = 500
@@ -23,19 +24,9 @@ export interface CollectedOtherTools {
   complete: boolean
 }
 
-interface ToolLike {
-  name: string
-  description: string
-  parameters: Record<string, unknown>
-}
-
-interface ToolsFace {
-  definitions(scope?: unknown): readonly ToolLike[]
-}
-
 interface AgentLike {
   session: unknown
-  ctx: { tools?: ToolsFace }
+  ctx: { tools?: ToolRegistryFace }
 }
 
 /** The Host services this collector reads. */
@@ -61,7 +52,7 @@ function presetOf(host: OtherToolsHost, agent: AgentLike): string | undefined {
 /** Merge one definition into the accumulating map. */
 function remember(
   map: Map<string, CollectedOtherTool>,
-  definition: ToolLike,
+  definition: ToolDefinitionLike,
   preset: string | undefined,
   global: boolean,
 ): void {
@@ -92,8 +83,7 @@ export function collectOtherTools(host: OtherToolsHost): CollectedOtherTools {
   const warnings: string[] = []
 
   try {
-    const tools = host.get('tools') as ToolsFace | undefined
-    for (const definition of tools?.definitions() ?? []) remember(map, definition, undefined, true)
+    for (const definition of toolDefinitions(host.get('tools'))) remember(map, definition, undefined, true)
   } catch (error) {
     warnings.push(`全局工具注册表读取失败：${error instanceof Error ? error.message : String(error)}`)
   }
@@ -107,8 +97,7 @@ export function collectOtherTools(host: OtherToolsHost): CollectedOtherTools {
   for (const agent of agents) {
     const preset = presetOf(host, agent)
     try {
-      const tools = agent.ctx.tools
-      for (const definition of tools?.definitions() ?? []) remember(map, definition, preset, false)
+      for (const definition of toolDefinitions(agent.ctx.tools, agent)) remember(map, definition, preset, false)
     } catch {
       // A disposing Agent scope contributes nothing; the global pass still ran.
     }

@@ -15,7 +15,9 @@ import type {
 import type {
   ConfigIssueDeleteRequest,
   InjectionPolicy,
+  McpDiagnoseResult,
   McpServersResult,
+  McpStatusEvent,
   McpToolsResult,
   OtherToolsResult,
   PolicyResult,
@@ -189,6 +191,26 @@ export async function fetchMcpTools(signal?: AbortSignal): Promise<McpToolsResul
 /** List configured, registered, and retained MCP servers. */
 export async function fetchMcpServers(signal?: AbortSignal): Promise<McpServersResult> {
   return await get<McpServersResult>(`${ROUTE_BASE}/mcp/servers`, signal)
+}
+
+/** Capture one configured stdio server's startup output with both channels collected. */
+export async function diagnoseMcpServer(
+  name: string,
+  windowMs?: number,
+  signal?: AbortSignal,
+): Promise<McpDiagnoseResult> {
+  const payload = await post<{ result: McpDiagnoseResult }>(
+    `${ROUTE_BASE}/mcp/diagnose`,
+    { name, ...(windowMs === undefined ? {} : { windowMs }) },
+    signal,
+  )
+  return payload.result
+}
+
+/** Read the Host's retained connection-state timeline, keyed by server name. */
+export async function fetchMcpStatusLog(signal?: AbortSignal): Promise<Record<string, McpStatusEvent[]>> {
+  const payload = await get<{ servers: Record<string, McpStatusEvent[]> }>(`${ROUTE_BASE}/mcp/status-log`, signal)
+  return payload.servers
 }
 
 /** Convenience re-export for form saves. */

@@ -231,6 +231,55 @@ export interface McpServerView {
   status: McpStatusView
 }
 
+/** One connection-state transition the panel kept, so a slow or looping connect can be explained. */
+export interface McpStatusEvent {
+  /** Epoch milliseconds when the Host recorded the transition. */
+  at: number
+  state: string
+  /** Consecutive failed attempts for `connecting`/`reconnecting`. */
+  attempt?: number
+  toolCount?: number
+  lastError?: string
+  reason?: string
+}
+
+/** One captured stream of a diagnostic run. */
+export interface McpDiagnoseStream {
+  /** Captured text, redacted and bounded; the tail when `truncated`. */
+  text: string
+  /** Whole-stream bytes observed, including text dropped from the front. */
+  bytes: number
+  /** Whether the in-memory cap dropped the head of the stream. */
+  truncated: boolean
+}
+
+/** One diagnostic capture: the configured stdio command run with both channels collected. */
+export interface McpDiagnoseResult {
+  name: string
+  /** The argv actually spawned, redacted. */
+  commandLine: string
+  cwd: string
+  /** Environment keys passed on top of the Host's scrubbed base; values never leave the Host. */
+  envKeys: string[]
+  /** Credential template names referenced by the entry. */
+  credentials: string[]
+  /** Credential templates that did not resolve; their placeholder stayed in place. */
+  missingCredentials: string[]
+  /** Capture window in milliseconds. */
+  windowMs: number
+  durationMs: number
+  /** True when the process was still running at the end of the window and got terminated. */
+  timedOut: boolean
+  exitCode: number | null
+  signal: string | null
+  stdout: McpDiagnoseStream
+  stderr: McpDiagnoseStream
+  /** Facts worth acting on, in reading order. */
+  notes: string[]
+  /** Spawn failure text when the command never started. */
+  error?: string
+}
+
 /** One MCP server's injection rule: a default plus per-preset overrides. */
 export interface McpInjectionRule {
   /** Used when a preset has no explicit entry. */

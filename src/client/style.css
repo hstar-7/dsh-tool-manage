@@ -2180,6 +2180,245 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* A status tag that opens the connection detail: same look, real button. */
+.tm-tag--action {
+  margin: 0;
+  /* Reset what a UA button adds without losing the tag's own type scale. */
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: normal;
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    background 0.12s ease;
+}
+
+.tm-tag--action:hover {
+  border-color: var(--tm-line-strong);
+}
+
+.tm-tag--action:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: 1px;
+}
+
+/* ---------------------------------------------------------------- facts */
+
+.tm-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 7px 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--tm-line);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-base);
+}
+
+.tm-fact {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 11.5px;
+}
+
+.tm-factLabel {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.tm-factValue {
+  min-width: 0;
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.tm-code--wrap {
+  display: inline-block;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ---------------------------------------------------------------- timeline */
+
+.tm-timelineHead {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tm-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--tm-line);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-base);
+}
+
+.tm-timelineRow {
+  display: grid;
+  grid-template-columns: 62px 82px minmax(0, 1fr);
+  gap: 8px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  border-bottom: 1px solid var(--tm-line);
+}
+
+.tm-timelineRow:last-child {
+  border-bottom: none;
+}
+
+.tm-timelineRow[data-state='failed'] .tm-timelineState,
+.tm-timelineRow[data-state='waiting-credentials'] .tm-timelineState {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.tm-timelineRow[data-state='reconnecting'] .tm-timelineState {
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.tm-timelineRow[data-state='connected'] .tm-timelineState {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.tm-timelineTime {
+  color: var(--dsw-alias-label-tertiary);
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+}
+
+.tm-timelineState {
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tm-timelineDetail {
+  min-width: 0;
+  color: var(--dsw-alias-label-tertiary);
+  word-break: break-word;
+}
+
+.tm-timelineEmpty {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--tm-line);
+  border-radius: var(--dsw-radius-md);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11.5px;
+}
+
+/* ---------------------------------------------------------------- startup log */
+
+.tm-logCommand {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--tm-line);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tm-logCommand > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.tm-logCommand .tm-code {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 11.5px;
+}
+
+.tm-logNotes {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tm-logNotes li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tm-logNotes li > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.tm-logPane {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--tm-line);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-base);
+  overflow: hidden;
+}
+
+.tm-logPane[data-tone='err'] {
+  border-color: var(--tm-error-line);
+}
+
+.tm-logHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--tm-line);
+  background: var(--dsw-alias-bg-layer-1);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tm-logMeta {
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: var(--ds-font-family-code);
+}
+
+.tm-log {
+  max-height: 220px;
+  margin: 0;
+  padding: 9px 11px;
+  overflow: auto;
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--dsw-alias-label-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.tm-logEmpty {
+  margin: 0;
+  padding: 9px 11px;
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
 /* ---------------------------------------------------------------- callout */
 
 .tm-callout {
@@ -3701,7 +3940,8 @@
 .tm-devTableHead,
 .tm-devTableRow {
   display: grid;
-  grid-template-columns: 28px minmax(120px, 1fr) minmax(0, 1.6fr) 92px;
+  /* 名称列封顶 260px（min() 让中窄屏按比例缩回），说明列吸收全部剩余宽度。 */
+  grid-template-columns: 28px minmax(120px, min(260px, 26%)) minmax(0, 1fr) 92px;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
@@ -3715,6 +3955,11 @@
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+
+/* 测试列表头与开关同侧：末列恒为「测试」。 */
+.tm-devTableHead span:last-child {
+  justify-self: end;
 }
 
 .tm-devTableRow {
@@ -3860,22 +4105,70 @@
 .tm-toolGroupRow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 8px 0;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 0;
 }
 
+.tm-toolGroupLabel {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tm-toolGroupSelect {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.tm-toolGroupSelect .tm-toolGroupChevron {
+  position: absolute;
+  right: 9px;
+  color: var(--dsw-alias-label-tertiary);
+  pointer-events: none;
+}
+
+/* 分组 select：复刻 .tm-input 观感（边框/背景/圆角/hover/focus 对齐）。 */
 .tm-select {
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--tm-line);
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-bg-layer-2);
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 170px;
+  height: 32px;
+  padding: 0 30px 0 10px;
+  border: 1px solid var(--tm-line-strong);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition:
+    border-color var(--ds-transition-duration-fast) var(--ds-ease-in-out),
+    box-shadow var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+}
+
+.tm-select:hover:not(:disabled):not(:focus) {
+  border-color: var(--dsw-alias-border-l3);
+}
+
+.tm-select:focus {
+  outline: none;
+  border-color: var(--dsw-alias-brand-primary);
+  box-shadow: 0 0 0 3px var(--tm-ring);
 }
 
 .tm-select:disabled {
-  opacity: 0.6;
+  opacity: 0.62;
+  cursor: not-allowed;
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+@media (max-width: 720px) {
+  .tm-select {
+    font-size: 16px;
+  }
 }
 
 .tm-issuesTable {
@@ -3955,6 +4248,171 @@
   flex-direction: column;
   gap: 10px;
   padding: 12px;
+}
+
+/* -------------------------------------------------- issues table page */
+
+.tm-issueTableWrap {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--tm-line);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-shadow-lv1);
+}
+
+.tm-issueTableHead,
+.tm-issueRow {
+  display: grid;
+  grid-template-columns: 28px 26px minmax(160px, 1fr) 92px 76px 84px 44px 92px 64px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+}
+
+.tm-issueTableHead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--tm-line);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.tm-issueTableHead .tm-colActions {
+  justify-self: end;
+}
+
+.tm-issueRow {
+  border-bottom: 1px solid var(--tm-line);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.tm-issueRow:last-child {
+  border-bottom: 0;
+}
+
+.tm-issueRow[data-open='true'] {
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.tm-rowCheck {
+  display: grid;
+  place-items: center;
+}
+
+.tm-rowTitleCell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tm-rowTitleText {
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-rowTitleSub {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-rowKindCell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-rowCountCell {
+  display: flex;
+  justify-content: center;
+}
+
+.tm-rowTimeCell {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-rowActionCell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.tm-rowActionAi {
+  color: var(--dsw-alias-brand-primary);
+}
+
+.tm-issueExpand {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 16px 14px 66px;
+  border-bottom: 1px solid var(--tm-line);
+  background: var(--dsw-alias-bg-base);
+}
+
+.tm-issueExpandActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 980px) {
+  .tm-issueTableHead,
+  .tm-issueRow {
+    grid-template-columns: 28px 26px minmax(140px, 1fr) 92px 76px 84px 64px;
+  }
+
+  .tm-issueTableHead .tm-colCount,
+  .tm-issueTableHead .tm-colTime,
+  .tm-rowCountCell,
+  .tm-rowTimeCell {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .tm-issueTableHead,
+  .tm-issueRow {
+    grid-template-columns: 28px 26px minmax(120px, 1fr) 76px 84px 64px;
+  }
+
+  .tm-issueTableHead .tm-colKind,
+  .tm-rowKindCell {
+    display: none;
+  }
+
+  .tm-issueExpand {
+    padding-left: 20px;
+  }
 }
 
 /* Add-tools picker: a compact, searchable list used inside modals. */

@@ -144,6 +144,15 @@ export function ChevronRightIcon(props: IconProps): React.JSX.Element {
   )
 }
 
+/** Dropdown affordance. */
+export function ChevronDownIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Icon {...props}>
+      <path d="m6 9 6 6 6-6" />
+    </Icon>
+  )
+}
+
 /** Warning callout. */
 export function AlertIcon(props: IconProps): React.JSX.Element {
   return (
@@ -254,6 +263,16 @@ export function MinimizeIcon(props: IconProps): React.JSX.Element {
   return (
     <Icon {...props}>
       <path d="M3 8h5V3M21 8h-5V3M3 16h5v5M21 16h-5v5" />
+    </Icon>
+  )
+}
+
+/** Two sparkles: the AI one-click handling action. */
+export function SparkIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Icon {...props}>
+      <path d="M12 3.5l1.8 4.7 4.7 1.8-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8L12 3.5z" />
+      <path d="M18.5 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z" />
     </Icon>
   )
 }

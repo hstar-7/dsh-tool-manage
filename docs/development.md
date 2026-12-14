@@ -22,15 +22,15 @@ sources:
 > **不答**：发版流程 → [releasing](releasing.md)；架构 → [architecture](architecture.md)。
 > **读我当**：第一次改这个仓库，或 UI 改完要确认真的生效。
 > **别读我当**：只是安装给最终用户 → 根目录 `README.md`。
-> **依据**：`package.json`、`scripts/check-client-bundle.mjs`、`scripts/check-docs.sh`、`.github/workflows/ci.yml`（最后核对 2026-12-03）。
+> **依据**：`package.json`、`scripts/check-client-bundle.mjs`、`scripts/check-docs.sh`、`.github/workflows/ci.yml`（最后核对 2026-12-15）。
 
 ## 环境
 
-| 工具 | 版本                                   |
-| ---- | -------------------------------------- |
-| Node | `>=24.9.0`（CI 24.x）                  |
-| pnpm | `12.18.0`（`packageManager` 固定）     |
-| DSH  | `0.2.3-alpha.2`，兼容 `^0.2.3-alpha.2` |
+| 工具 | 版本                                                                  |
+| ---- | --------------------------------------------------------------------- |
+| Node | `>=24.9.0`（CI 24.x）                                                 |
+| pnpm | `12.18.0`（`packageManager` 固定）                                    |
+| DSH  | 兼容 `>=0.2.3-alpha.2 <0.4.0`；已验证 `0.2.3-alpha.2` 与 `0.3.0-rc.2` |
 
 依赖：`pnpm install`。仓库根目录的 `pnpm-workspace.yaml` 只为 pnpm 12 的 `allowBuilds` 放行 `esbuild`，不代表这是 monorepo。
 

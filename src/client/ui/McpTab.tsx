@@ -23,6 +23,7 @@ import { mapEntryStrings, toNativeToken, toSugarToken } from '../../shared/varia
 import type { ConfigFormHandle, ConfigFormSnapshot, McpManagerRemote, McpProbeResult, Translator } from '../context.js'
 import { deleteConfigIssues, fetchMcpServers, fetchMcpTools, fetchPolicy, fetchVariables, savePolicy } from '../api.js'
 import { AgentInjectionCard } from './AgentInjectionCard.js'
+import { McpDiagnoseDialog, McpStatusDialog } from './McpDiagnosis.js'
 import { DevToggle } from './DevToggle.js'
 import { InvalidConfigTable } from './InvalidConfigTable.js'
 import { useDevMark, useDevTargets } from '../dev-store.js'
@@ -106,9 +107,28 @@ function statusOf(
         tone: 'ok',
       }
     case 'connecting':
-      return { label: t('mcp.status.connecting'), tone: 'warn' }
+      // A retry loop can sit on "connecting" for a while; the attempt counter is
+      // the only progress signal the manager publishes, so surface it here.
+      return {
+        label:
+          typeof status.attempt === 'number' && status.attempt > 0
+            ? t('mcp.status.connectingAttempt', { attempt: String(status.attempt) })
+            : t('mcp.status.connecting'),
+        tone: 'warn',
+      }
     case 'reconnecting':
-      return { label: t('mcp.status.reconnecting'), tone: 'warn' }
+      return {
+        // The retry budget is the one number that tells a waiting user whether
+        // the server is still trying or about to give up.
+        label:
+          typeof status.attempt === 'number' && typeof status.maxAttempts === 'number'
+            ? t('mcp.status.reconnectingAttempt', {
+                attempt: String(status.attempt),
+                max: String(status.maxAttempts),
+              })
+            : t('mcp.status.reconnecting'),
+        tone: 'warn',
+      }
     case 'waiting-credentials':
       return { label: t('mcp.status.credentials'), tone: 'warn' }
     case 'failed':
@@ -127,17 +147,43 @@ function StatusTag({
   view,
   configured,
   t,
+  onOpen,
 }: {
   view: McpServerView | undefined
   configured: boolean
   t: Translator
+  onOpen?: () => void
 }): React.JSX.Element {
   const status = statusOf(view, configured, t, true)
-  return (
-    <span className="tm-tag" data-tone={status.tone} title={view?.status.lastError}>
+  const content = (
+    <>
       <span className="tm-tagDot" />
       {status.label}
-    </span>
+    </>
+  )
+  if (onOpen === undefined) {
+    return (
+      <span className="tm-tag" data-tone={status.tone} title={view?.status.lastError}>
+        {content}
+      </span>
+    )
+  }
+  // The one-word state is the entry point to the timeline, retry schedule, and
+  // last error; keep the row's own click from firing underneath it.
+  return (
+    <button
+      type="button"
+      className="tm-tag tm-tag--action"
+      data-tone={status.tone}
+      title={view?.status.lastError ?? t('mcp.statusDetail.button')}
+      onClick={(event) => {
+        event.stopPropagation()
+        onOpen()
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      {content}
+    </button>
   )
 }
 
@@ -279,6 +325,10 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
     { phase: 'running' } | { phase: 'done'; result: McpProbeResult } | { phase: 'error'; message: string } | null
   >(null)
   const [deleteTarget, setDeleteTarget] = React.useState<string | null>(null)
+  /** The server whose connection detail is open; the status tag opens it. */
+  const [statusTarget, setStatusTarget] = React.useState<string | null>(null)
+  /** The server whose startup log is being captured. */
+  const [logTarget, setLogTarget] = React.useState<string | null>(null)
   const devTargets = useDevTargets()
   const [tools, setTools] = React.useState<Record<string, McpToolInfo[]>>({})
   const [toolsError, setToolsError] = React.useState<string | null>(null)
@@ -593,7 +643,7 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
             <span className="tm-rowName">{name}</span>
           </div>
           <div className="tm-rowTags">
-            <StatusTag view={views[name]} configured={!isProvided} t={t} />
+            <StatusTag view={views[name]} configured={!isProvided} t={t} onOpen={() => setStatusTarget(name)} />
             <Tag tone={isProvided ? 'quiet' : 'brand'}>{isProvided ? t('mcp.provided') : t('mcp.configured')}</Tag>
             <ToolCountTag view={views[name]} t={t} />
             {hasTestingTool(name) ? (
@@ -727,7 +777,12 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
                   <div className="tm-detailTitleText">
                     <h2>{selected}</h2>
                     <div className="tm-detailTags">
-                      <StatusTag view={selectedView} configured={false} t={t} />
+                      <StatusTag
+                        view={selectedView}
+                        configured={false}
+                        t={t}
+                        onOpen={() => setStatusTarget(selected)}
+                      />
                       <Tag tone="brand">{t('mcp.provided')}</Tag>
                       <ToolCountTag view={selectedView} tools={availableTools} t={t} />
                     </div>
@@ -786,7 +841,7 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
                       {selected === NEW ? (
                         <Tag tone="warn">{t('common.unsaved')}</Tag>
                       ) : (
-                        <StatusTag view={selectedView} configured t={t} />
+                        <StatusTag view={selectedView} configured t={t} onOpen={() => setStatusTarget(selected)} />
                       )}
                       <Tag tone="quiet">{draft.transport === 'stdio' ? 'stdio' : 'HTTP'}</Tag>
                       {selected === NEW ? null : <ToolCountTag view={selectedView} tools={availableTools} t={t} />}
@@ -829,6 +884,17 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
                   ) : null}
                   {selected === NEW ? null : (
                     <div className="tm-detailPersistentActions">
+                      {draft.transport === 'stdio' ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          icon={<TerminalIcon size={14} />}
+                          disabled={busy !== null}
+                          onClick={() => setLogTarget(selected)}
+                        >
+                          {t('mcp.log.button')}
+                        </Button>
+                      ) : null}
                       <Button
                         variant="ghost"
                         size="sm"
@@ -1068,6 +1134,24 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
         </section>
       </div>
 
+      {statusTarget === null ? null : (
+        <McpStatusDialog
+          name={statusTarget}
+          view={views[statusTarget]}
+          entry={serversView[statusTarget]}
+          t={t}
+          onClose={() => setStatusTarget(null)}
+          onOpenLog={
+            serversView[statusTarget]?.transport === 'stdio'
+              ? () => {
+                  setLogTarget(statusTarget)
+                  setStatusTarget(null)
+                }
+              : undefined
+          }
+        />
+      )}
+      {logTarget === null ? null : <McpDiagnoseDialog name={logTarget} t={t} onClose={() => setLogTarget(null)} />}
       {deleteTarget === null ? null : (
         <div
           className="tm-overlay"
@@ -1122,12 +1206,6 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
       {toast.toast === null ? null : <ToastView toast={toast.toast} onClose={toast.clear} />}
     </div>
   )
-}
-
-/** Shorten one line for a table cell. */
-function clip(text: string, max: number): string {
-  const clean = text.replace(/\s+/g, ' ').trim()
-  return clean.length <= max ? clean : `${clean.slice(0, max - 1)}…`
 }
 
 /** The tool list of one server: an expandable table with a server test switch. */
@@ -1212,8 +1290,10 @@ function ToolRow({
         >
           <ChevronRightIcon size={14} className="tm-devChevron" />
         </button>
-        <span className="tm-devTableName">{tool.name}</span>
-        <span className="tm-devTableDesc">{clip(tool.description, 120)}</span>
+        <span className="tm-devTableName" title={tool.name}>
+          {tool.name}
+        </span>
+        <span className="tm-devTableDesc">{tool.description}</span>
         <span className="tm-devTableTest">
           {selfReporting ? (
             <span className="tm-muted" title={t('dev.selfDisabled')}>

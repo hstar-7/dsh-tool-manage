@@ -112,3 +112,48 @@ test('a failing global registry is reported without losing agent tools', () => {
   assert.equal(warnings.length, 1)
   assert.match(warnings[0] ?? '', /registry offline/)
 })
+
+test('reads 0.3 visible maps and passes the Agent, not its ctx, as the scope', () => {
+  const seen: unknown[] = []
+  const scopedAgent = {
+    session: { header: { agentPreset: 'cordis' } },
+    ctx: {
+      tools: {
+        visible(scope?: unknown) {
+          seen.push(scope)
+          return new Map<string, unknown>([
+            ['bash', definition('bash')],
+            ['task_list', { definitions: [definition('task_list')] }],
+            ['run_code', definition('run_code')],
+          ])
+        },
+      },
+    },
+  }
+  const host = {
+    get(name: string): unknown {
+      if (name === 'tools') {
+        return {
+          visible(scope?: unknown) {
+            seen.push(scope)
+            return new Map<string, unknown>([
+              ['bash', definition('bash')],
+              ['mcp__demo__echo', definition('mcp__demo__echo')],
+            ])
+          },
+        }
+      }
+      if (name === 'agents') return { list: () => [scopedAgent] }
+      return undefined
+    },
+  }
+
+  const { tools, warnings } = collectOtherTools(host)
+  assert.deepEqual(
+    tools.map((tool) => tool.name),
+    ['bash', 'task_list'],
+  )
+  assert.deepEqual(warnings, [])
+  assert.deepEqual(seen, [undefined, scopedAgent])
+  assert.deepEqual(tools.find((tool) => tool.name === 'task_list')?.presets, ['cordis'])
+})

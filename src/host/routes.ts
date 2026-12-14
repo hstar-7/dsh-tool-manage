@@ -19,6 +19,8 @@ import type { McpPolicyController } from './policy.js'
 import { countIssues, listIssues, setIssueSeverity, setIssueStatus, setIssueStatuses } from './issues.js'
 import { readIssueSettings, saveIssueSettings } from './issue-settings.js'
 import { listMcpServers } from './mcp-config.js'
+import { MAX_DIAGNOSE_WINDOW_MS, diagnoseMcpServer } from './mcp-diagnose.js'
+import type { McpStatusLog } from './mcp-status-log.js'
 import type { DevTargetStore } from './dev-targets.js'
 import {
   createSkillDocument,
@@ -30,6 +32,7 @@ import {
   skillRegistryOf,
 } from './skills.js'
 import { groupMcpTools } from './mcp-tools.js'
+import { toolDefinitions } from './tool-registry.js'
 import { buildToolGroups, enrichTool, hasToolGroup, runCodeTool } from './tool-groups.js'
 import type { ToolGroupStore } from './tool-groups.js'
 import { collectOtherTools } from './other-tools.js'
@@ -81,6 +84,10 @@ export const ISSUE_COUNTS_PATH = `${BASE}/issue/counts`
 export const ISSUE_SETTINGS_PATH = `${BASE}/issue/settings`
 /** List configured, registered, and retained MCP servers. */
 export const MCP_SERVERS_PATH = `${BASE}/mcp/servers`
+/** Capture one stdio server's startup output. */
+export const MCP_DIAGNOSE_PATH = `${BASE}/mcp/diagnose`
+/** Read the retained connection-state timeline of the MCP fleet. */
+export const MCP_STATUS_LOG_PATH = `${BASE}/mcp/status-log`
 /** Read every DEV mark. */
 export const DEV_TARGETS_PATH = `${BASE}/dev-targets`
 /** Add or remove one DEV mark. */
@@ -103,6 +110,8 @@ const MAX_BODY_BYTES = 4_000_000
 export interface ToolManagerRouteDeps {
   protection: () => { config?: ProtectionConfig; status: ProtectionStatusInfo }
   groups: ToolGroupStore
+  /** Connection-state history recorded at the Host; absent in checks that only mount routes. */
+  statusLog?: McpStatusLog
 }
 
 /** Build the complete Other tools answer from the current services. */
@@ -151,15 +160,6 @@ function assertProtectionWritable(deps: ToolManagerRouteDeps): void {
   if (status.error !== undefined) throw new Error(`保护配置不可用：${status.error}`)
 }
 
-/** The tools service face this route reads. */
-interface ToolsFace {
-  definitions(): readonly {
-    name: string
-    description: string
-    parameters: Record<string, unknown>
-  }[]
-}
-
 /** Answer with JSON and no caching. */
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.statusCode = status
@@ -199,6 +199,13 @@ function stringOf(body: unknown, key: string): string | undefined {
   if (typeof body !== 'object' || body === null) return undefined
   const value = Reflect.get(body, key)
   return typeof value === 'string' ? value : undefined
+}
+
+/** Read a finite number field from an unknown request body. */
+function numberOf(body: unknown, key: string): number | undefined {
+  if (typeof body !== 'object' || body === null) return undefined
+  const value = Reflect.get(body, key)
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
 /** Register every dsh-tool-manage route on the Host web server. */
@@ -488,6 +495,27 @@ export function attachToolManagerRoutes(
       sendJson(res, 200, { ok: true, ...result, issues })
     })
 
+    register(MCP_DIAGNOSE_PATH, async (req, res) => {
+      if (!requirePost(req, res)) return
+      const body = await readJson(req)
+      const name = stringOf(body, 'name')
+      if (name === undefined) {
+        sendJson(res, 400, { ok: false, error: '缺少 name' })
+        return
+      }
+      const windowMs = numberOf(body, 'windowMs')
+      if (windowMs !== undefined && (windowMs < 0 || windowMs > MAX_DIAGNOSE_WINDOW_MS * 4)) {
+        sendJson(res, 400, { ok: false, error: 'windowMs 超出范围' })
+        return
+      }
+      sendJson(res, 200, { ok: true, result: await diagnoseMcpServer(ctx, name, { windowMs }) })
+    })
+
+    register(MCP_STATUS_LOG_PATH, async (req, res) => {
+      if (!requireGet(req, res)) return
+      sendJson(res, 200, { ok: true, servers: deps.statusLog?.read() ?? {} })
+    })
+
     register(DEV_TARGETS_PATH, async (req, res) => {
       if (!requireGet(req, res)) return
       sendJson(res, 200, { ok: true, ...devStore.list() })
@@ -586,12 +614,7 @@ export function attachToolManagerRoutes(
 
     register(MCP_TOOLS_PATH, async (req, res) => {
       if (!requireGet(req, res)) return
-      const value = ctx.get('tools')
-      const tools =
-        typeof value === 'object' && value !== null && typeof Reflect.get(value, 'definitions') === 'function'
-          ? (value as ToolsFace)
-          : undefined
-      sendJson(res, 200, { ok: true, ...groupMcpTools(tools?.definitions() ?? []) })
+      sendJson(res, 200, { ok: true, ...groupMcpTools(toolDefinitions(ctx.get('tools'))) })
     })
     register(OTHER_TOOLS_PATH, async (req, res) => {
       if (!requireGet(req, res)) return

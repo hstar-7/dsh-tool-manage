@@ -14,6 +14,7 @@ import type { HostContext } from './context.js'
 import { attachDevMode } from './dev-mode.js'
 import { DevTargetStore } from './dev-targets.js'
 import { attachMcpServer } from './mcp-server.js'
+import { McpStatusLog } from './mcp-status-log.js'
 import { McpPolicyController, policyPath } from './policy.js'
 import { loadProtectionSync, protectionPath } from './protection.js'
 import { attachToolManagerRoutes } from './routes.js'
@@ -38,13 +39,24 @@ export function apply(ctx: HostContext): void {
   void policy.start().catch((error: unknown) => {
     ctx.logger?.warn(`dsh-tool-manage: policy controller failed to start: ${String(error)}`)
   })
+  // The manager publishes transitions with no history; keep a small ring so the
+  // panel can explain a slow or looping connect instead of showing one word.
+  const statusLog = new McpStatusLog()
+  ctx.effect(
+    () =>
+      ctx.on('mcp-manager/status', (...args: unknown[]) => {
+        const [name, status] = args
+        if (typeof name === 'string') statusLog.record(name, status)
+      }),
+    'dsh-tool-manage: mcp status timeline',
+  )
   const devStore = new DevTargetStore()
   devStore.setGroupResolver(groupOf)
   void devStore.load().catch((error: unknown) => {
     ctx.logger?.warn(`dsh-tool-manage: DEV marks failed to load: ${String(error)}`)
   })
   attachDevMode(ctx, devStore)
-  attachToolManagerRoutes(ctx, policy, devStore, { protection: () => protection, groups })
+  attachToolManagerRoutes(ctx, policy, devStore, { protection: () => protection, groups, statusLog })
   attachMcpServer(ctx, policy)
 }
 
@@ -78,6 +90,8 @@ export {
   readDevTargets,
 } from './dev-targets.js'
 export { dshHome, stateDir, statePath } from './state.js'
+export { McpStatusLog, statusEventOf } from './mcp-status-log.js'
+export { diagnoseMcpServer, redactDiagnostic } from './mcp-diagnose.js'
 export {
   findMcpEntry,
   listMcpServers,
@@ -155,3 +169,10 @@ export {
 } from './tool-groups.js'
 export { normalizeGroupName, normalizeToolGroupDocument } from '../shared/tool-groups.js'
 export { mcpIssues, skillIssues, sortIssues, toolGroupIssues } from './config-health.js'
+export {
+  hasVisibleTool,
+  restrictableToolNames,
+  toolDefinitions,
+  type ToolDefinitionLike,
+  type ToolRegistryFace,
+} from './tool-registry.js'

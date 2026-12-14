@@ -22,7 +22,16 @@ import { useDevMark } from '../dev-store.js'
 import { AgentInjectionCard } from './AgentInjectionCard.js'
 import { DevToggle } from './DevToggle.js'
 import { InvalidConfigTable } from './InvalidConfigTable.js'
-import { AlertIcon, ChevronRightIcon, FolderIcon, PlusIcon, RefreshIcon, SearchIcon, WrenchIcon } from './icons.js'
+import {
+  AlertIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  FolderIcon,
+  PlusIcon,
+  RefreshIcon,
+  SearchIcon,
+  WrenchIcon,
+} from './icons.js'
 import { Button, Callout, EmptyState, Field, Modal, Section, Spinner, Tag, ToastView, useToast } from './primitives.js'
 
 /** Props for the other-tools tab. */
@@ -39,12 +48,6 @@ function matchesTool(tool: OtherToolInfo, needle: string): boolean {
     tool.description.toLowerCase().includes(needle) ||
     tool.presets.some((preset) => preset.toLowerCase().includes(needle))
   )
-}
-
-/** Shorten a description for one row. */
-function clip(text: string, max: number): string {
-  const clean = text.replace(/\s+/g, ' ').trim()
-  return clean.length <= max ? clean : `${clean.slice(0, max - 1)}…`
 }
 
 /** Localized group name; custom groups keep the Host name. */
@@ -117,7 +120,7 @@ function ToolPicker({
                 />
                 <span className="tm-toolPickerMain">
                   <span className="tm-toolPickerName">{tool.name}</span>
-                  <span className="tm-toolPickerDesc">{clip(tool.description, 120)}</span>
+                  <span className="tm-toolPickerDesc">{tool.description}</span>
                 </span>
                 {group === undefined ? null : <Tag tone="quiet">{groupName(t, group)}</Tag>}
               </label>
@@ -626,9 +629,11 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
                             >
                               <ChevronRightIcon size={14} className="tm-devChevron" />
                             </button>
-                            <span className="tm-devTableName">{tool.name}</span>
+                            <span className="tm-devTableName" title={tool.name}>
+                              {tool.name}
+                            </span>
                             <span className="tm-devTableDesc">
-                              {clip(tool.name === 'run_code' ? t('other.runCodeDesc') : tool.description, 120)}
+                              {tool.name === 'run_code' ? t('other.runCodeDesc') : tool.description}
                             </span>
                             <span className="tm-devTableTest">
                               {protection?.injection === 'always' ? (
@@ -667,22 +672,25 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
                                 ) : null}
                               </div>
                               <div className="tm-toolGroupRow">
-                                <span className="tm-toolSectionTitle">{t('other.tool.group')}</span>
-                                <select
-                                  className="tm-select"
-                                  value={tool.group}
-                                  disabled={busy || protection?.locked.includes('group') === true}
-                                  onChange={(event) => {
-                                    void assign(tool.name, event.target.value)
-                                  }}
-                                  aria-label={t('other.tool.group')}
-                                >
-                                  {groups.map((candidate) => (
-                                    <option value={candidate.id} key={candidate.id}>
-                                      {groupName(t, candidate)}
-                                    </option>
-                                  ))}
-                                </select>
+                                <span className="tm-toolGroupLabel">{t('other.tool.group')}</span>
+                                <span className="tm-toolGroupSelect">
+                                  <select
+                                    className="tm-select"
+                                    value={tool.group}
+                                    disabled={busy || protection?.locked.includes('group') === true}
+                                    onChange={(event) => {
+                                      void assign(tool.name, event.target.value)
+                                    }}
+                                    aria-label={t('other.tool.group')}
+                                  >
+                                    {groups.map((candidate) => (
+                                      <option value={candidate.id} key={candidate.id}>
+                                        {groupName(t, candidate)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <ChevronDownIcon size={14} className="tm-toolGroupChevron" />
+                                </span>
                                 {protection?.locked.includes('group') === true ? (
                                   <Tag tone="quiet">{t('other.tool.groupLocked')}</Tag>
                                 ) : null}

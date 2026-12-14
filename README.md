@@ -30,6 +30,7 @@
 - 列出 `mcp-manager` 配置的服务和插件注册的服务，显示实时连接状态、工具数量和来源。
 - 表单编辑 stdio / streamable-http 服务；支持测试连接、重启、启用/停用、设置单/双字符或 emoji 图标。
 - 按 Agent 预设控制每个服务的工具注入；插件自带的 `dsh-tool-manage` 服务只读展示，避免误删。
+- 连接卡住时不再只有一句话：点状态标签看状态时间线、重试计划和最后一次错误；stdio 服务还能点「启动日志」重跑命令、抓取真实终端输出（密钥值自动遮盖）。
 - 删除前二次确认。
 
 ![MCP 服务](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/mcp-servers.png)
@@ -83,7 +84,7 @@
 
 ## 安装
 
-要求：DSH `0.2.3-alpha.2` 或更高的 `0.2.x`；从源码构建需要 Node `>=24.9`。安装后重启 Host，左侧栏会出现 **工具管理**。
+要求：DSH `>=0.2.3-alpha.2 <0.4.0`（兼容 `0.2.x` 与 `0.3.x`）；从源码构建需要 Node `>=24.9`。安装后重启 Host，左侧栏会出现 **工具管理**。
 
 ### 从 npm（推荐）
 

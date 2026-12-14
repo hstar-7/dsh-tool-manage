@@ -21,6 +21,7 @@ import type { ProtectionConfig, ProtectionStatusInfo } from '../shared/protectio
 import { LEGACY_SERVER_NAME, SERVER_NAME } from '../shared/identity.js'
 import { MCP_SERVER_NAME } from '../shared/mcp.js'
 import { statePath } from './state.js'
+import { restrictableToolNames, toolDefinitions, type ToolRegistryFace } from './tool-registry.js'
 
 /** The one policy document version this build writes. */
 export const POLICY_VERSION = 6
@@ -58,11 +59,7 @@ export interface PolicyAgent {
   id: string
   session: { header: { agentPreset?: string } }
   ctx: {
-    tools?: {
-      restrict(filter: { deny?: readonly string[] }): () => void
-      /** Private in the DSH type surface; present at runtime and used for exact deny input. */
-      view?(scope?: unknown): { restrictableNames?: Iterable<string> }
-    }
+    tools?: ToolRegistryFace
     skills?: {
       list(options: { scope?: unknown; cwd?: string }): Promise<readonly PolicySkill[]>
       register(skill: {
@@ -566,8 +563,7 @@ export class McpPolicyController {
 
   private globalToolNames(): readonly string[] {
     try {
-      const tools = this.host.get('tools') as { definitions(scope?: unknown): readonly { name: string }[] } | undefined
-      return (tools?.definitions() ?? []).map((definition) => definition.name)
+      return toolDefinitions(this.host.get('tools')).map((definition) => definition.name)
     } catch {
       return []
     }
@@ -612,12 +608,16 @@ export class McpPolicyController {
     }
     const tools = agent.ctx.tools
     if (tools === undefined) return
+    if (tools.restrict === undefined) {
+      this.setApplyError(agent.id, '注入应用失败：工具服务不支持 restrict')
+      return
+    }
+    const restrict = tools.restrict.bind(tools)
     let restrictable: Iterable<string> | undefined
     try {
-      restrictable = tools.view?.(agent.ctx)?.restrictableNames
+      restrictable = restrictableToolNames(tools, agent)
     } catch {
-      // `view` is private in DSH's type surface; if a future release removes it,
-      // fall back to the global list instead of breaking every apply.
+      // Fall back to the global list instead of breaking every apply.
       restrictable = undefined
     }
     if (restrictable === undefined) this.denyModeValue = 'global'
@@ -634,7 +634,7 @@ export class McpPolicyController {
     let next: (() => void) | undefined
     if (deny.length > 0) {
       try {
-        next = tools.restrict({ deny })
+        next = restrict({ deny })
       } catch (error) {
         // Keep the previous mask. Releasing first would expose every tool on a
         // failed replacement, which is the opposite of a safety control.

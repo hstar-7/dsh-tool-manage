@@ -136,6 +136,49 @@ test('a failed restrict keeps the error visible and does not clear it', async ()
   }
 })
 
+test('reads restrictable tool names from the 0.3 names API with the Agent scope', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tm-policy-'))
+  const path = join(dir, 'policy.json')
+  try {
+    const { host, emit, agents } = fakeHost()
+    const controller = new McpPolicyController(host, path)
+    await controller.start()
+    await controller.save(normalizePolicy({ version: 6, mcp: { github: { default: false } } }))
+    const calls: Call[] = []
+    const shadows: Shadow[] = []
+    const base = fakeAgent('a1', 'review', calls, shadows)
+    const seenScopes: unknown[] = []
+    const first = {
+      ...base,
+      ctx: {
+        ...base.ctx,
+        tools: {
+          names(scope?: unknown) {
+            seenScopes.push(scope)
+            return {
+              restrictable: new Set(['mcp__github__create_issue', 'mcp__github__search', 'bash']),
+              known: new Set(['mcp__github__create_issue', 'mcp__github__search', 'bash']),
+            }
+          },
+          restrict(filter: { deny?: readonly string[] }): () => void {
+            calls.push({ deny: [...(filter.deny ?? [])] })
+            return () => {
+              calls.push({ deny: [] })
+            }
+          },
+        },
+      },
+    }
+    agents.push(first)
+    emit('agent/created', { agent: first })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.deepEqual(seenScopes, [first])
+    assert.deepEqual(calls, [{ deny: ['mcp__github__create_issue', 'mcp__github__search'] }])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('a preset switch re-applies through the committed projection', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'tm-policy-'))
   const path = join(dir, 'policy.json')

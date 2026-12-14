@@ -31,11 +31,11 @@ sources:
 > **不答**：路由与 Agent 工具 → [routes](routes.md)；为什么这样分层 → [architecture](architecture.md)。
 > **读我当**：确认一个文件归谁管、策略长什么样、输入上限是多少。
 > **别读我当**：只需要安装步骤 → 根目录 `README.md` 的“安装”一节。
-> **依据**：`src/host/routes.ts`、`src/host/agent-tools.ts`、`src/host/variables.ts`、`src/host/state.ts`、`package.json`（最后核对 2026-12-06）。
+> **依据**：`src/host/routes.ts`、`src/host/agent-tools.ts`、`src/host/variables.ts`、`src/host/state.ts`、`package.json`（最后核对 2026-12-15）。
 
 ## 包与安装
 
-npm 包 `@hcstar/dsh-tool-manage`；DSH `^0.2.3-alpha.2`，Node `>=24.9.0`。安装命令见根目录 README，发版规则见 [releasing](releasing.md)。
+npm 包 `@hcstar/dsh-tool-manage`；DSH `>=0.2.3-alpha.2 <0.4.0`，Node `>=24.9.0`。安装命令见根目录 README，发版规则见 [releasing](releasing.md)。
 
 ## 存储位置
 

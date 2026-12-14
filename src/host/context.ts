@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 
 import type { AgentPresetInfo } from '../shared/contracts.js'
 import type { PolicyAgent } from './policy.js'
+import type { ToolRegistryFace } from './tool-registry.js'
 
 /** One HTTP route registered on the Host web server. */
 export interface WebRoute {
@@ -51,9 +52,7 @@ export interface HostContext {
   on(event: string, listener: (...args: unknown[]) => void): () => void
   logger?: { warn(message: string): void }
   agents?: { list(): readonly PolicyAgent[] }
-  tools?: {
-    definitions(scope?: unknown): readonly { name: string; description: string; parameters: Record<string, unknown> }[]
-  }
+  tools?: ToolRegistryFace
   skills?: {
     list(options: {
       scope?: unknown
