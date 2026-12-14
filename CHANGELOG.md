@@ -5,6 +5,18 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循
 [语义化版本](https://semver.org/spec/v2.0.0.html)。
 
+## [0.4.0] - 2026-12-15
+
+### 新增
+
+- MCP 连接诊断：点状态标签查看本次 Host 启动以来的状态时间线、重试计划和最后一次错误；stdio 服务可点「启动日志」重跑已配置命令，抓取 stdout/stderr 并自动遮盖凭据与密钥形环境变量。
+- 新增 `GET /mcp/status-log`、`POST /mcp/diagnose` 路由；状态时间线按服务保留在内存环形缓冲中，Host 重启即清空。
+
+### 修复
+
+- 兼容 DSH `0.2.3-alpha.2` 与 `0.3.x`：新增工具注册表两代 API 适配层，同时支持 `definitions`/`view` 与 `visible`/`names`/`getAll`；读取 Agent 作用域时改为传 Agent 本身。
+- `engines.dsh` 改为 `>=0.2.3-alpha.2 <0.4.0`，明确覆盖 0.2.x 与 0.3.x。
+
 ## [0.2.0] - 2026-12-04
 
 ### 变更

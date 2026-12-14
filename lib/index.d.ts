@@ -208,6 +208,52 @@ interface McpServerEntry {
 }
 /** The complete configured server map stored in the `mcp-manager` row. */
 type McpServerMap = Record<string, McpServerEntry>;
+/** One connection-state transition the panel kept, so a slow or looping connect can be explained. */
+interface McpStatusEvent {
+    /** Epoch milliseconds when the Host recorded the transition. */
+    at: number;
+    state: string;
+    /** Consecutive failed attempts for `connecting`/`reconnecting`. */
+    attempt?: number;
+    toolCount?: number;
+    lastError?: string;
+    reason?: string;
+}
+/** One captured stream of a diagnostic run. */
+interface McpDiagnoseStream {
+    /** Captured text, redacted and bounded; the tail when `truncated`. */
+    text: string;
+    /** Whole-stream bytes observed, including text dropped from the front. */
+    bytes: number;
+    /** Whether the in-memory cap dropped the head of the stream. */
+    truncated: boolean;
+}
+/** One diagnostic capture: the configured stdio command run with both channels collected. */
+interface McpDiagnoseResult {
+    name: string;
+    /** The argv actually spawned, redacted. */
+    commandLine: string;
+    cwd: string;
+    /** Environment keys passed on top of the Host's scrubbed base; values never leave the Host. */
+    envKeys: string[];
+    /** Credential template names referenced by the entry. */
+    credentials: string[];
+    /** Credential templates that did not resolve; their placeholder stayed in place. */
+    missingCredentials: string[];
+    /** Capture window in milliseconds. */
+    windowMs: number;
+    durationMs: number;
+    /** True when the process was still running at the end of the window and got terminated. */
+    timedOut: boolean;
+    exitCode: number | null;
+    signal: string | null;
+    stdout: McpDiagnoseStream;
+    stderr: McpDiagnoseStream;
+    /** Facts worth acting on, in reading order. */
+    notes: string[];
+    /** Spawn failure text when the command never started. */
+    error?: string;
+}
 /** One MCP server's injection rule: a default plus per-preset overrides. */
 interface McpInjectionRule {
     /** Used when a preset has no explicit entry. */
@@ -348,6 +394,43 @@ interface VariableSaveRequest {
     };
 }
 
+/**
+ * Read DSH's tool registry across both service generations.
+ *
+ * DSH 0.2 exposes `definitions(scope)` and a private `view(scope)`; DSH 0.3
+ * replaced them with `visible(scope)`, `names(scope)` and `getAll(scope)`.
+ * Callers only need model-facing definitions, restrictable names and whether
+ * one tool can see another, so this adapter normalises those three reads.
+ *
+ * All scopes are the Agent object (or undefined for the unscoped view), not
+ * `agent.ctx`: DSH keys its per-Agent layers by the Agent itself.
+ */
+/** One model-facing tool definition, reduced to what this plugin reads. */
+interface ToolDefinitionLike {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+}
+/** The structural tool registry face; every member is optional. */
+interface ToolRegistryFace {
+    definitions?(scope?: unknown): readonly unknown[];
+    view?(scope?: unknown): unknown;
+    visible?(scope?: unknown): unknown;
+    names?(scope?: unknown): unknown;
+    getAll?(scope?: unknown): readonly unknown[];
+    get?(name: string, scope?: unknown): unknown;
+    restrict?(filter: {
+        allow?: readonly string[];
+        deny?: readonly string[];
+    }): () => void;
+}
+/** Read the visible definitions for one scope from either service generation. */
+declare function toolDefinitions(tools: unknown, scope?: unknown): readonly ToolDefinitionLike[];
+/** Read the names a scope may restrict, pre-restriction; undefined when unavailable. */
+declare function restrictableToolNames(tools: unknown, scope?: unknown): readonly string[] | undefined;
+/** Whether one tool name is visible to a scope. */
+declare function hasVisibleTool(tools: unknown, name: string, scope?: unknown): boolean;
+
 /** The one policy document version this build writes. */
 declare const POLICY_VERSION = 6;
 /** The skill surface one Agent exposes to the mask. */
@@ -367,15 +450,7 @@ interface PolicyAgent {
         };
     };
     ctx: {
-        tools?: {
-            restrict(filter: {
-                deny?: readonly string[];
-            }): () => void;
-            /** Private in the DSH type surface; present at runtime and used for exact deny input. */
-            view?(scope?: unknown): {
-                restrictableNames?: Iterable<string>;
-            };
-        };
+        tools?: ToolRegistryFace;
         skills?: {
             list(options: {
                 scope?: unknown;
@@ -559,13 +634,7 @@ interface HostContext {
     agents?: {
         list(): readonly PolicyAgent[];
     };
-    tools?: {
-        definitions(scope?: unknown): readonly {
-            name: string;
-            description: string;
-            parameters: Record<string, unknown>;
-        }[];
-    };
+    tools?: ToolRegistryFace;
     skills?: {
         list(options: {
             scope?: unknown;
@@ -926,6 +995,84 @@ declare function dshHome(environment?: NodeJS.ProcessEnv, home?: string): string
 declare function stateDir(environment?: NodeJS.ProcessEnv, home?: string): string;
 /** Resolve one file inside the state directory. */
 declare function statePath(name: string, environment?: NodeJS.ProcessEnv, home?: string): string;
+
+/**
+ * In-memory connection-state timeline for the MCP fleet.
+ *
+ * The manager publishes transitions on `mcp-manager/status` with no history and
+ * no timestamps, so a server that sits in `connecting` or loops through
+ * `reconnecting` looks opaque from the panel. The Host subscribes once at load
+ * time and keeps a small ring per server; the panel reads it on demand to show
+ * what actually happened before the user opened the dialog.
+ *
+ * Nothing is persisted: this is diagnostic context, not configuration, and a
+ * Host restart legitimately forgets it.
+ */
+
+/** Project the manager's status onto the compact event the panel renders. */
+declare function statusEventOf(status: unknown, at: number): McpStatusEvent | undefined;
+/** A bounded, in-memory ring of status transitions keyed by server name. */
+declare class McpStatusLog {
+    private readonly now;
+    private readonly byServer;
+    /**
+     * @param now - clock seam so a check can produce deterministic timestamps.
+     */
+    constructor(now?: () => number);
+    /**
+     * Append one transition, ignoring a repeat of the state the server is already in.
+     *
+     * A repeated publication with identical facts adds no information; a new
+     * `attempt`, error text, or state does, because that is what the user asked
+     * the panel to explain.
+     * @param name - configured or registered server name.
+     * @param status - the status the manager published.
+     */
+    record(name: string, status: unknown): void;
+    /**
+     * Read one server's timeline, or every timeline when no name is given.
+     * @param name - configured or registered server name.
+     * @returns the retained events, oldest first.
+     */
+    read(name: string): McpStatusEvent[];
+    read(): Record<string, McpStatusEvent[]>;
+    /** Forget one server, or all of them when no name is given. */
+    clear(name?: string): void;
+}
+
+/**
+ * One-shot diagnostic capture for a configured stdio MCP server.
+ *
+ * The MCP client's stdio transport inherits the child's stderr into the Host
+ * process, so the panel can never see the live child's terminal output: a
+ * crashing `npx …` prints its stack trace to a supervisor log the user is not
+ * looking at, and the panel only shows "connecting" or a generic failure. The
+ * only way to surface real output from inside a plugin is to run the configured
+ * command once more with both channels collected.
+ *
+ * The capture is deliberately narrow:
+ * - one configured stdio entry, never a plugin-registered one (no command here),
+ * - a bounded window, then the managed process range is terminated,
+ * - bounded output, redacted with every resolved credential and secret-shaped
+ *   environment value,
+ * - no MCP handshake. This reproduces "what the process prints on its own",
+ *   which is exactly the question the panel cannot answer; the existing probe
+ *   answers "does the handshake work".
+ */
+
+/** Replace every known secret value in one captured text. */
+declare function redactDiagnostic(text: string, secrets: readonly string[]): string;
+/**
+ * Run one configured stdio server's command with both channels collected.
+ * @param ctx - Host services (subprocess, credentials).
+ * @param name - configured `servers` key.
+ * @param options - optional capture window in milliseconds.
+ * @returns the captured streams and the facts that explain them.
+ * @throws when the server is unknown, plugin-provided, not stdio, or the composition has no subprocess service.
+ */
+declare function diagnoseMcpServer(ctx: HostContext, name: string, options?: {
+    windowMs?: number;
+}): Promise<McpDiagnoseResult>;
 
 /**
  * Host-side administration of the `mcp-manager` server fleet.
@@ -1421,5 +1568,5 @@ declare function skillIssues(policy: InjectionPolicy, skills: readonly string[],
 /** Register the management routes; headless compositions without a web server simply get none. */
 declare function apply(ctx: HostContext): void;
 
-export { DEFAULT_ISSUE_PROMPT_TEMPLATE, DevTargetStore, MAX_ISSUE_DETAIL, MAX_ISSUE_EVIDENCE, MAX_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_TITLE, McpPolicyController, POLICY_VERSION, ToolError, ToolGroupStore, ToolManagerMcpServer, apply, applySkillFields, assignedGroupOf, attachDevMode, attachMcpServer, buildToolGroups, coerceMcpEntry, collectOtherTools, compileSkillHides, compileToolDeny, countIssues, createSkillContent, createSkillDocument, createToolManagerTools, defaultIssueSettings, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteSkillDocument, deleteVariable, devNoticeText, devTargetsPath, dshHome, effectiveGroupOf, emptyPolicy, enrichTool, entryToNative, entryToSugar, findMcpEntry, getVariable, groupMcpTools, groupNameOf, hasToolGroup, isInside, isVariableName, issueManagePublicName, issueSettingsPath, issuesPath, listIssues, listLocalSkills, listMcpServers, listSkills, listVariables, loadProtection, loadProtectionSync, matchDevTarget, mcpIssues, mcpToolName, mergeMcpEntry, normalizeDevTarget, normalizeGroupName, normalizeMcpEntry, normalizePolicy, normalizeProtection, normalizeToolGroupDocument, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, protectionOf, protectionPath, readDevTargets, readIssueDocument, readIssueSettings, readMcpConfig, readSkillDocument, readToolGroups, readToolGroupsSync, removeMcpServer, renderIssuePrompt, reportIssue, resolveIssueTarget, restartMcpServer, runCodeTool, saveIssueSettings, saveSkillDocument, saveVariable, setIssueSeverity, setIssueStatus, setIssueStatuses, skillIssues, sortIssues, splitDocument, splitMcpToolName, stateDir, statePath, summarizeSkillFile, toNativeToken, toSugarToken, toolGroupIssues, toolGroupLabel, toolGroupsPath, upsertMcpServer, variableNames, variablesPath, writeToolGroups };
-export type { ProtectionConfig, ProtectionInjection, ProtectionLock, ProtectionStatusInfo };
+export { DEFAULT_ISSUE_PROMPT_TEMPLATE, DevTargetStore, MAX_ISSUE_DETAIL, MAX_ISSUE_EVIDENCE, MAX_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_TITLE, McpPolicyController, McpStatusLog, POLICY_VERSION, ToolError, ToolGroupStore, ToolManagerMcpServer, apply, applySkillFields, assignedGroupOf, attachDevMode, attachMcpServer, buildToolGroups, coerceMcpEntry, collectOtherTools, compileSkillHides, compileToolDeny, countIssues, createSkillContent, createSkillDocument, createToolManagerTools, defaultIssueSettings, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteSkillDocument, deleteVariable, devNoticeText, devTargetsPath, diagnoseMcpServer, dshHome, effectiveGroupOf, emptyPolicy, enrichTool, entryToNative, entryToSugar, findMcpEntry, getVariable, groupMcpTools, groupNameOf, hasToolGroup, hasVisibleTool, isInside, isVariableName, issueManagePublicName, issueSettingsPath, issuesPath, listIssues, listLocalSkills, listMcpServers, listSkills, listVariables, loadProtection, loadProtectionSync, matchDevTarget, mcpIssues, mcpToolName, mergeMcpEntry, normalizeDevTarget, normalizeGroupName, normalizeMcpEntry, normalizePolicy, normalizeProtection, normalizeToolGroupDocument, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, protectionOf, protectionPath, readDevTargets, readIssueDocument, readIssueSettings, readMcpConfig, readSkillDocument, readToolGroups, readToolGroupsSync, redactDiagnostic, removeMcpServer, renderIssuePrompt, reportIssue, resolveIssueTarget, restartMcpServer, restrictableToolNames, runCodeTool, saveIssueSettings, saveSkillDocument, saveVariable, setIssueSeverity, setIssueStatus, setIssueStatuses, skillIssues, sortIssues, splitDocument, splitMcpToolName, stateDir, statePath, statusEventOf, summarizeSkillFile, toNativeToken, toSugarToken, toolDefinitions, toolGroupIssues, toolGroupLabel, toolGroupsPath, upsertMcpServer, variableNames, variablesPath, writeToolGroups };
+export type { ProtectionConfig, ProtectionInjection, ProtectionLock, ProtectionStatusInfo, ToolDefinitionLike, ToolRegistryFace };
