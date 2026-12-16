@@ -26,7 +26,7 @@
 | 本地怎么构建、测试、看界面？                    | [docs/development.md](docs/development.md)                               | 已验证 | 2026-12-16 |
 | GitHub 安装为什么能直接装、不用 `allowBuilds`？ | [docs/development.md](docs/development.md)                               | 已验证 | 2026-12-02 |
 | 日常开发要不要提交 `lib/`？                     | [docs/development.md](docs/development.md)                               | 已验证 | 2026-12-02 |
-| 怎么发版、上架市场、OIDC、bootstrap？           | [docs/releasing.md](docs/releasing.md)                                   | 已验证 | 2026-12-04 |
+| 怎么发版、上架市场、OIDC、bootstrap？           | [docs/releasing.md](docs/releasing.md)                                   | 已验证 | 2026-12-17 |
 | `0.x` 版本发到哪个 npm tag？                    | [docs/releasing.md](docs/releasing.md)                                   | 已验证 | 2026-12-03 |
 | 为什么单包、中文 README、双安装路径？           | [docs/decisions/registry.md](docs/decisions/registry.md)                 | 已定   | 2026-12-15 |
 | 还有哪些没验证/没回答？                         | [docs/_gaps.md](docs/_gaps.md)                                           | 有缺口 | 2026-12-15 |

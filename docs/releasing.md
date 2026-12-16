@@ -7,7 +7,7 @@ answers:
   - 第一次发布/重新发布怎么做？
   - 怎么上架 DSH 插件市场？
 owner: hcstar
-last_check: 2026-12-04
+last_check: 2026-12-17
 sources:
   - .github/workflows/release.yml
   - .github/workflows/ci.yml
@@ -23,7 +23,7 @@ sources:
 > **不答**：日常构建/测试 → [development](development.md)；包内字段 → [reference](reference.md)。
 > **读我当**：要发版、第一次发布、或 Release 失败要判断能不能重跑。
 > **别读我当**：只是安装 → 根目录 `README.md`。
-> **依据**：`.github/workflows/release.yml`、`.github/workflows/ci.yml`、`scripts/release-notes.mjs`、`package.json`（最后核对 2026-12-03）。
+> **依据**：`.github/workflows/release.yml`、`.github/workflows/ci.yml`、`scripts/release-notes.mjs`、`package.json`（最后核对 2026-12-17）。
 
 发布完全由 annotated Git tag 驱动。推一个匹配 `v<semver>` 的 tag 会触发 **Release** 工作流：校验 tag 与 `package.json` 版本一致、跑 `pnpm release:check`、用 **OIDC trusted publishing** 发 npm、再用 CHANGELOG 建 GitHub Release。
 
@@ -123,7 +123,7 @@ npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能�
    - 从 `CHANGELOG.md` 抽对应段落；
    - `npm publish --access public --tag <latest|next>`，用 OIDC；普通版本用 `latest`，带 `-alpha`/`-rc`/`-beta` 的预发布用 `next`，该版本已存在则跳过发布；
    - 用该段落建 GitHub Release。
-7. 检查 npm 页面和 GitHub Release。`npm dist-tag ls @hcstar/dsh-tool-manage` 的 `latest` 应指向刚发布的普通版本；`next` 只留给预发布；当前 `next` 指向 0.2.0-alpha.1（比 `latest` 旧），清理需要 npm 2FA（见 G-010，`bootstrap` 可保留或删除）。GitHub 上只有预发布 tag 应为 prerelease。发布后工作流失败也不要复用 tag；发新的 patch 向前修。
+7. 检查 npm 页面和 GitHub Release。`npm dist-tag ls @hcstar/dsh-tool-manage` 的 `latest` 应指向刚发布的普通版本；`next` 只留给预发布；当前 `next` 指向 0.2.0-alpha.1（比 `latest` 旧），清理需要 npm 2FA（见 G-010，`bootstrap` 可保留或删除）。GitHub 上只有预发布 tag 应为 prerelease。发布后工作流失败也不要复用 tag；发新的 patch 向前修。**npm 注册表可见性可能滞后**：工作流成功但 `npm view` 仍 404 时先等几分钟再复查（v0.5.0 实测约 3 分钟后才出现），不要据此重发或删 tag。
 
 ## 上架插件市场
 
