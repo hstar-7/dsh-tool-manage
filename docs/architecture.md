@@ -6,7 +6,7 @@ answers:
   - Host 和浏览器各自负责什么？
   - 面板改动的数据写到哪里？
 owner: hcstar
-last_check: 2026-12-06
+last_check: 2026-12-16
 sources:
   - src/host/index.ts
   - src/host/routes.ts
@@ -61,7 +61,7 @@ sources:
 
 插件启动时在回环地址上起一个随机端口的 MCP server，并把它注册进 `mcp-manager`，名字是 `dsh-tool-manage`。这个服务暴露管理工具，让 Agent 能操作同一份数据。
 
-- 它由插件在运行时注册，所以面板里的配置、状态和工具列表是**只读**的；要隐藏它的工具，改注入策略，不要删服务。
+- 它由插件在运行时注册，所以面板里的配置、状态和工具列表是**只读**的；要隐藏它的工具，改注入策略，不要删服务。`issue_manage` 与 `session_visibility_manage` 由保护名单固定为始终可见，注入规则关不掉。
 - 服务随插件生命周期启动/停止；端口不固定，不写进配置。
 - 插件卸载或启动失败时，面板会显示“不可用/未连接”，不会假装连上。
 
@@ -76,11 +76,17 @@ sources:
 
 v6 不再有“按预设的工具/Skill 掩码列表”；每个资源自己带注入规则。同名 Skill 按技能根目录的优先级只保留一个，后面的被遮蔽，面板会显示遮蔽来源。
 
+## 会话级工具解锁
+
+会话级解锁是现有可见性策略之上的临时层：AI 通过受保护的 `session_visibility_manage` 查询隐藏工具组并解锁一个组或单个工具；MCP 服务器作为虚拟组 `mcp:<server>` 一并支持，状态按 sessionId 存在附属文件里，只影响当前会话，不改 `policy.json`。会话解锁不能覆盖保护 `never`，保护 `always` 永远可见。隐藏工具组会通过动态 `systemPrompt.context` 提示 AI；会话绑定、存储对账、动作与边界见 [会话级工具解锁](session-visibility.md)。
+
 ## 工具分组与保护
 
-非 MCP 工具按用户分组管理：每个工具恰好属于一个组，未分配就归 `default`。`default` 不落盘、不可改名/删除、组级测试固定受保护；自定义分组存在 `tool-groups.json`，可改名、删除、配置组级注入和组级测试。组级测试标记覆盖当前和以后新增的成员，并遮蔽工具自己的测试标记。
+非 MCP 工具按用户分组管理：每个工具恰好属于一个组，未分配就归 `default`。`default` 不落盘、不可改名/删除、组级测试固定受保护；自定义分组存在 `tool-groups.json`，可改名、删除、配置组级注入和组级测试。组级测试标记覆盖当前和以后新增的成员，并遮蔽工具自己的测试标记。MCP 服务器不写进 `tool-groups.json`，只在会话级可见性中作为虚拟分组 `mcp:<server>` 出现。
 
-`protection.json` 是包内不可被面板修改的配置，固定少数不变量：`default` 的锁定能力与 `run_code` 的归属、单测开关和始终可见。缺文件或格式错误时 Host 报“保护配置不可用”，拒绝分组/测试/注入写入，不回退默认值。注入 deny 由每个 Agent 自己可 `restrict` 的工具名列表计算；`run_code` 是 DSH 保留的 PTC 通道，永远不进入 deny。
+工具组可带可选 `description`（上限 500 字符），用于向 AI 解释被隐藏的组；自定义组存在 `tool-groups.json`，默认组存在 `defaultDescription`。
+
+`protection.json` 是包内不可被面板修改的配置，固定少数不变量：`default` 的锁定能力、`run_code` 的归属/单测开关/始终可见，以及 `serverTools` 中 `issue_manage`、`session_visibility_manage` 的始终可见。`serverTools` 在启动后按实际注册的 MCP public name 展开；不再有按名称写死的特殊工具豁免。缺文件或格式错误时 Host 报“保护配置不可用”，拒绝分组/测试/注入写入，不回退默认值。注入 deny 由每个 Agent 自己可 `restrict` 的工具名列表计算；`run_code` 不进入 deny。
 
 配置失效是派生状态：清单完整但目标不存在才算 `invalid`；清单暂时不可读（分组文件损坏、MCP 重连/待授权、工具注册表不完整）算 `unknown`。详见 [工具分组与保护配置](tool-groups.md)。
 
@@ -101,6 +107,7 @@ v6 不再有“按预设的工具/Skill 掩码列表”；每个资源自己带�
 
 - [HTTP 路由与 Agent 工具](routes.md)
 - [工具分组与保护配置](tool-groups.md)
+- [会话级工具解锁](session-visibility.md)
 - [存储与策略速查](reference.md)
 - [本地开发与验证](development.md)
 - [发布流程](releasing.md)

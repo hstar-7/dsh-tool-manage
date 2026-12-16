@@ -119,3 +119,42 @@ test('buildToolGroups pins default first and assigns run_code to it', () => {
   assert.equal(runCode.protection?.injection, 'always')
   assert.equal(runCode.enforceable, false)
 })
+
+test('group descriptions normalize, persist, update, clear, and reach the wire shape', async () => {
+  const normalized = normalizeToolGroupDocument({
+    version: 1,
+    defaultDescription: 'Default tools',
+    groups: {
+      ops: { name: 'Ops', description: '  Ops tools  ' },
+      broken: { name: 'Broken', description: 'x'.repeat(501) },
+    },
+    assignments: {},
+  })
+  assert.equal(normalized.document.defaultDescription, 'Default tools')
+  assert.equal(normalized.document.groups['ops']?.description, 'Ops tools')
+  assert.equal(normalized.document.groups['broken']?.description, undefined)
+  assert.ok(normalized.warnings.some((warning) => warning.includes('描述过长')))
+
+  const path = join(await scratch(), 'tool-groups.json')
+  const store = new ToolGroupStore(path, () => protection)
+  store.loadSync()
+  await store.saveGroup('default', { description: 'Default desc' })
+  const created = await store.createGroup('Ops', 'Ops desc')
+  assert.equal(store.current().groups[created.id]?.description, 'Ops desc')
+  await store.saveGroup(created.id, { name: 'Operations', description: 'New desc' })
+  assert.equal(store.current().groups[created.id]?.name, 'Operations')
+  assert.equal(store.current().groups[created.id]?.description, 'New desc')
+  assert.deepEqual(
+    buildToolGroups(store.current(), emptyPolicy(), protection, ['bash']).map((group) => [group.id, group.description]),
+    [
+      ['default', 'Default desc'],
+      [created.id, 'New desc'],
+    ],
+  )
+  await store.saveGroup(created.id, { description: '' })
+  assert.equal(store.current().groups[created.id]?.description, undefined)
+  await store.saveGroup('default', { description: '' })
+  assert.equal(store.current().defaultDescription, undefined)
+  await assert.rejects(() => store.saveGroup('default', { name: 'Renamed' }), /默认分组不能改名/)
+  await assert.rejects(() => store.saveGroup(created.id, { description: 'x'.repeat(501) }), /不能超过 500/)
+})

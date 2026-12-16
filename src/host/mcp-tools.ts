@@ -22,6 +22,24 @@ export function splitMcpToolName(name: string): { server: string; tool: string }
   return { server, tool }
 }
 
+/**
+ * Resolve the server that owns one public MCP tool name.
+ *
+ * Known server names are preferred (longest prefix wins, so `a__b` beats `a`
+ * and server names containing `__` stay intact). When none matches, fall back
+ * to the conventional first-segment split for servers this host has not seen
+ * in policy, manager, or settings yet.
+ */
+export function resolveMcpServer(name: string, knownServers: Iterable<string>): string | undefined {
+  if (!name.startsWith(MCP_TOOL_PREFIX)) return undefined
+  let hit: string | undefined
+  for (const server of knownServers) {
+    if (server === '' || !name.startsWith(`${MCP_TOOL_PREFIX}${server}__`)) continue
+    if (hit === undefined || server.length > hit.length) hit = server
+  }
+  return hit ?? splitMcpToolName(name)?.server
+}
+
 /** Build the public tool name for one server and raw tool. */
 export function mcpToolName(server: string, tool: string): string {
   return `${MCP_TOOL_PREFIX}${server}__${tool}`

@@ -12,5 +12,17 @@
       "locked": ["group", "toolTest", "config"],
       "injection": "always"
     }
+  },
+  "serverTools": {
+    "issue_manage": {
+      "group": "default",
+      "locked": ["group", "toolTest", "config"],
+      "injection": "always"
+    },
+    "session_visibility_manage": {
+      "group": "default",
+      "locked": ["group", "toolTest", "config"],
+      "injection": "always"
+    }
   }
 }

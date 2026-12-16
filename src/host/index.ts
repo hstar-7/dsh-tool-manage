@@ -15,9 +15,13 @@ import { attachDevMode } from './dev-mode.js'
 import { DevTargetStore } from './dev-targets.js'
 import { attachMcpServer } from './mcp-server.js'
 import { McpStatusLog } from './mcp-status-log.js'
+import { registeredMcpServerName, sessionVisibilityPublicName } from './own-server.js'
 import { McpPolicyController, policyPath } from './policy.js'
-import { loadProtectionSync, protectionPath } from './protection.js'
+import { loadProtectionSync, protectionPath, resolveServerProtection } from './protection.js'
 import { attachToolManagerRoutes } from './routes.js'
+import { attachSessionCallContext, SessionCallContext } from './session-call-context.js'
+import { SessionVisibilityStore } from './session-store.js'
+import { attachSessionVisibilityPrompt, SessionVisibilityService } from './session-visibility.js'
 import { ToolGroupStore } from './tool-groups.js'
 
 /** Register the management routes; headless compositions without a web server simply get none. */
@@ -29,11 +33,29 @@ export function apply(ctx: HostContext): void {
     tool.startsWith('mcp__') || tool === 'skill' ? undefined : groups.groupOf(tool)
 
   const policy = new McpPolicyController(ctx, policyPath())
+  const runtimeProtection = () => resolveServerProtection(protection.config, registeredMcpServerName())
   policy.setToolContext({
-    protection: protection.config,
+    protection: runtimeProtection(),
     protectionStatus: protection.status,
     groupOf,
     denyMode: 'restrictable',
+  })
+  const sessionStore = new SessionVisibilityStore(undefined, ctx.logger)
+  sessionStore.loadSync()
+  const sessionVisibility = new SessionVisibilityService(ctx, policy, groups, sessionStore, {
+    groupOf,
+    protection: runtimeProtection,
+    observedTools: () => policy.observedToolDefinitions(),
+    ...(ctx.logger === undefined ? {} : { logger: ctx.logger }),
+  })
+  policy.setSessionStateProvider((sessionId) => sessionVisibility.stateOf(sessionId))
+  const sessionCallContext = new SessionCallContext()
+  attachSessionCallContext(ctx, sessionCallContext, sessionVisibilityPublicName)
+  attachSessionVisibilityPrompt(ctx, sessionVisibility)
+  ctx.inject(['sessionQuery'], () => {
+    void sessionVisibility.reconcileSessions().catch((error: unknown) => {
+      ctx.logger?.warn(`dsh-tool-manage: session state reconciliation failed: ${String(error)}`)
+    })
   })
   ctx.effect(() => () => policy.dispose(), 'dsh-tool-manage: policy controller')
   void policy.start().catch((error: unknown) => {
@@ -57,7 +79,17 @@ export function apply(ctx: HostContext): void {
   })
   attachDevMode(ctx, devStore)
   attachToolManagerRoutes(ctx, policy, devStore, { protection: () => protection, groups, statusLog })
-  attachMcpServer(ctx, policy)
+  attachMcpServer(ctx, policy, {
+    toolDeps: { sessionVisibility, sessionCallContext },
+    onRegistrationChange: () => {
+      policy.setToolContext({
+        protection: runtimeProtection(),
+        protectionStatus: protection.status,
+        groupOf,
+        denyMode: 'restrictable',
+      })
+    },
+  })
 }
 
 export {
@@ -79,7 +111,18 @@ export {
   summarizeSkillFile,
 } from './skills.js'
 export { createToolManagerTools } from './agent-tools.js'
-export { attachMcpServer, issueManagePublicName, ToolManagerMcpServer } from './mcp-server.js'
+export {
+  attachMcpServer,
+  issueManagePublicName,
+  sessionVisibilityPublicName,
+  ToolManagerMcpServer,
+} from './mcp-server.js'
+export {
+  issueManagePublicName as ownIssueManagePublicName,
+  registeredMcpServerName,
+  setRegisteredMcpServerName,
+  sessionVisibilityPublicName as ownSessionVisibilityPublicName,
+} from './own-server.js'
 export { attachDevMode } from './dev-mode.js'
 export {
   DevTargetStore,
@@ -103,7 +146,7 @@ export {
   upsertMcpServer,
 } from './mcp-config.js'
 export { coerceMcpEntry, defaultMcpEntry, normalizeMcpEntry } from '../shared/mcp.js'
-export { groupMcpTools, mcpToolName, splitMcpToolName } from './mcp-tools.js'
+export { groupMcpTools, mcpToolName, resolveMcpServer, splitMcpToolName } from './mcp-tools.js'
 export { collectOtherTools } from './other-tools.js'
 export {
   defaultPermissions,
@@ -143,7 +186,7 @@ export {
   POLICY_VERSION,
   policyPath,
 } from './policy.js'
-export { loadProtection, loadProtectionSync, protectionPath } from './protection.js'
+export { loadProtection, loadProtectionSync, protectionPath, resolveServerProtection } from './protection.js'
 export { normalizeProtection } from '../shared/protection.js'
 export type {
   ProtectionConfig,
@@ -157,6 +200,7 @@ export {
   buildToolGroups,
   effectiveGroupOf,
   enrichTool,
+  groupDescriptionOf,
   groupNameOf,
   hasToolGroup,
   protectionOf,
@@ -167,7 +211,35 @@ export {
   toolGroupsPath,
   writeToolGroups,
 } from './tool-groups.js'
-export { normalizeGroupName, normalizeToolGroupDocument } from '../shared/tool-groups.js'
+export { normalizeGroupDescription, normalizeGroupName, normalizeToolGroupDocument } from '../shared/tool-groups.js'
+export {
+  emptySessionVisibilityState,
+  isMcpGroupId,
+  isSessionGroupId,
+  MAX_SESSION_TOOL_ENTRIES,
+  mcpGroupId,
+  MCP_GROUP_PREFIX,
+  normalizeSessionVisibilityState,
+  SESSION_VISIBILITY_VERSION,
+} from '../shared/session-visibility.js'
+export { attachSessionCallContext, SessionCallContext } from './session-call-context.js'
+export { sessionStatePath, sessionsDir, SessionVisibilityStore } from './session-store.js'
+export {
+  attachSessionVisibilityPrompt,
+  MAX_COMPACT_DESCRIPTION,
+  MAX_PROMPT_GROUP_TOOLS,
+  MAX_PROMPT_TEXT,
+  MAX_TOOL_LOOKUP,
+  SessionVisibilityService,
+  truncateDescription,
+} from './session-visibility.js'
+export type {
+  SessionGroupSummary,
+  SessionGroupToolsResult,
+  SessionToolDetail,
+  SessionToolsResult,
+  SessionVisibilityState,
+} from '../shared/session-visibility.js'
 export { mcpIssues, skillIssues, sortIssues, toolGroupIssues } from './config-health.js'
 export {
   hasVisibleTool,

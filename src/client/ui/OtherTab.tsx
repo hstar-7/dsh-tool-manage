@@ -147,12 +147,15 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
   const [busy, setBusy] = React.useState(false)
   const [creating, setCreating] = React.useState(false)
   const [newName, setNewName] = React.useState('')
+  const [newDescription, setNewDescription] = React.useState('')
   const [createSelected, setCreateSelected] = React.useState<Set<string>>(new Set())
   const [adding, setAdding] = React.useState(false)
   const [addSelected, setAddSelected] = React.useState<Set<string>>(new Set())
   const [pickerQuery, setPickerQuery] = React.useState('')
   const [renaming, setRenaming] = React.useState(false)
   const [renameValue, setRenameValue] = React.useState('')
+  const [editingDescription, setEditingDescription] = React.useState(false)
+  const [descriptionValue, setDescriptionValue] = React.useState('')
   const [deleting, setDeleting] = React.useState(false)
 
   const load = React.useCallback(
@@ -190,7 +193,11 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
   const filteredGroups = React.useMemo(() => {
     const needle = query.trim().toLowerCase()
     if (needle === '') return groups
-    return groups.filter((candidate) => groupName(t, candidate).toLowerCase().includes(needle))
+    return groups.filter(
+      (candidate) =>
+        groupName(t, candidate).toLowerCase().includes(needle) ||
+        (candidate.description ?? '').toLowerCase().includes(needle),
+    )
   }, [groups, query, t])
 
   const groupTools = React.useMemo(() => {
@@ -228,6 +235,7 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
 
   const openCreate = (): void => {
     setNewName('')
+    setNewDescription('')
     setCreateSelected(new Set())
     setPickerQuery('')
     setCreating(true)
@@ -246,7 +254,8 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
     setBusy(true)
     setActionError(null)
     try {
-      let result = await saveToolGroup({ name })
+      const description = newDescription.trim()
+      let result = await saveToolGroup({ name, ...(description === '' ? {} : { description }) })
       const created = result.groups.find((candidate) => !candidate.builtin && candidate.name === name)
       if (created !== undefined && count > 0) {
         result = await assignToolGroup({ tools: [...createSelected], group: created.id })
@@ -255,6 +264,7 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
       if (created !== undefined) setSelectedGroup(created.id)
       setCreating(false)
       setNewName('')
+      setNewDescription('')
       setCreateSelected(new Set())
       setPickerQuery('')
       show(
@@ -292,6 +302,16 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
     await run(async () => await saveToolGroup({ id: group.id, name: renameValue.trim() }), t('other.group.renamed'))
     setRenaming(false)
     setRenameValue('')
+  }
+
+  const saveDescription = async (): Promise<void> => {
+    if (group === undefined) return
+    await run(
+      async () => await saveToolGroup({ id: group.id, description: descriptionValue.trim() }),
+      t('other.group.descriptionSaved'),
+    )
+    setEditingDescription(false)
+    setDescriptionValue('')
   }
 
   const removeGroup = async (): Promise<void> => {
@@ -438,12 +458,14 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
                     setIssuesOpen(false)
                     setExpanded(null)
                     setRenaming(false)
+                    setEditingDescription(false)
                   }}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' || event.key === ' ') {
                       event.preventDefault()
                       setSelectedGroup(candidate.id)
                       setIssuesOpen(false)
+                      setEditingDescription(false)
                     }
                   }}
                 >
@@ -544,6 +566,17 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
                       {t('other.group.rename')}
                     </Button>
                   ) : null}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      setEditingDescription(true)
+                      setDescriptionValue(group.description ?? '')
+                    }}
+                  >
+                    {t('other.group.editDescription')}
+                  </Button>
                   {canDelete ? (
                     <Button variant="danger" size="sm" disabled={busy} onClick={() => setDeleting(true)}>
                       {t('other.group.delete')}
@@ -551,6 +584,30 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
                   ) : null}
                 </div>
               </div>
+
+              {editingDescription ? (
+                <div className="tm-groupRename">
+                  <input
+                    className="tm-input"
+                    value={descriptionValue}
+                    autoFocus
+                    placeholder={t('other.group.descriptionPlaceholder')}
+                    onChange={(event) => setDescriptionValue(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') void saveDescription()
+                      if (event.key === 'Escape') setEditingDescription(false)
+                    }}
+                  />
+                  <Button variant="primary" size="sm" disabled={busy} onClick={() => void saveDescription()}>
+                    {t('common.saveChanges')}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setEditingDescription(false)}>
+                    {t('common.cancel')}
+                  </Button>
+                </div>
+              ) : group.description === undefined ? null : (
+                <p className="tm-muted">{group.description}</p>
+              )}
 
               {group.injectionMode === 'configurable' && data?.protection === undefined ? (
                 <AgentInjectionCard t={t} kind="tool-group" target={group.id} />
@@ -753,6 +810,14 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
               onKeyDown={(event) => {
                 if (event.key === 'Enter') void createGroup()
               }}
+            />
+          </Field>
+          <Field label={t('other.group.description')} hint={t('other.group.descriptionHint')}>
+            <input
+              className="tm-input"
+              value={newDescription}
+              placeholder={t('other.group.descriptionPlaceholder')}
+              onChange={(event) => setNewDescription(event.target.value)}
             />
           </Field>
           <Field label={t('other.group.initialTools')} hint={t('other.group.initialToolsHint')}>

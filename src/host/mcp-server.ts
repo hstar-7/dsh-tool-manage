@@ -17,10 +17,11 @@ import { randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-import { SERVER_NAME } from '../shared/identity.js'
+import { OWN_SERVER_NAMES, SERVER_NAME } from '../shared/identity.js'
 import type { HostContext } from './context.js'
 import type { McpPolicyController } from './policy.js'
-import { createToolManagerTools } from './agent-tools.js'
+import { createToolManagerTools, type ToolManagerToolDeps } from './agent-tools.js'
+import { setRegisteredMcpServerName } from './own-server.js'
 import { ToolError, type ToolDefinitionFace } from './tool-kit.js'
 
 /** Protocol versions this minimal server echoes back when the client offers one. */
@@ -101,8 +102,9 @@ export class ToolManagerMcpServer {
   constructor(
     private readonly ctx: HostContext,
     policy: McpPolicyController,
+    deps: ToolManagerToolDeps = {},
   ) {
-    this.tools = createToolManagerTools(ctx, policy)
+    this.tools = createToolManagerTools(ctx, policy, deps)
   }
 
   /** The path the MCP client must use; it contains the per-process token. */
@@ -311,25 +313,30 @@ export class ToolManagerMcpServer {
  * entry and publishes its tools as `mcp__<serverName>__*`. A profile that has
  * no MCP manager simply gets no server: the panel's routes still work.
  */
-/** The public name of this plugin's own `issue_manage`, once registered. */
-let registeredServerName: string | undefined
+export { issueManagePublicName, sessionVisibilityPublicName } from './own-server.js'
 
-/** Resolve the exact public tool name, or undefined when the server is not registered. */
-export function issueManagePublicName(): string | undefined {
-  return registeredServerName === undefined ? undefined : `mcp__${registeredServerName}__issue_manage`
+export interface AttachMcpServerOptions {
+  toolDeps?: ToolManagerToolDeps
+  /** Called after the registration name is set or cleared, so protection can re-expand. */
+  onRegistrationChange?: (name: string | undefined) => void
 }
 
-export function attachMcpServer(ctx: HostContext, policy: McpPolicyController): void {
+export function attachMcpServer(
+  ctx: HostContext,
+  policy: McpPolicyController,
+  options: AttachMcpServerOptions = {},
+): void {
   ctx.inject(['mcpManager'], (child) => {
     const manager = child.mcpManager
     if (manager === undefined || typeof manager.register !== 'function') return
-    const server = new ToolManagerMcpServer(ctx, policy)
+    const server = new ToolManagerMcpServer(ctx, policy, options.toolDeps)
     let disposeRegistration: (() => void) | undefined
     let disposed = false
     child.effect(
       () => () => {
         disposed = true
-        registeredServerName = undefined
+        setRegisteredMcpServerName(undefined)
+        options.onRegistrationChange?.(undefined)
         try {
           disposeRegistration?.()
         } catch {
@@ -347,7 +354,7 @@ export function attachMcpServer(ctx: HostContext, policy: McpPolicyController): 
           return
         }
         let lastError: unknown
-        for (const name of [SERVER_NAME, `${SERVER_NAME}-local`]) {
+        for (const name of OWN_SERVER_NAMES) {
           try {
             disposeRegistration = manager.register(name, {
               transport: 'streamable-http',
@@ -355,7 +362,8 @@ export function attachMcpServer(ctx: HostContext, policy: McpPolicyController): 
               startupTimeoutMs: 10_000,
               toolLoading: 'eager',
             })
-            registeredServerName = name
+            setRegisteredMcpServerName(name)
+            options.onRegistrationChange?.(name)
             return
           } catch (error) {
             lastError = error

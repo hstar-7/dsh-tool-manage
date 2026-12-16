@@ -36,6 +36,12 @@ export interface ProtectionConfig {
   version: 1
   groups: Record<string, ProtectionGroupRule>
   tools: Record<string, ProtectionToolRule>
+  /**
+   * Tool rules keyed by the logical tool name under this plugin's own MCP
+   * server. The Host expands each key to the actual public name at runtime;
+   * package files never need to know which server-name fallback won.
+   */
+  serverTools?: Record<string, ProtectionToolRule>
 }
 
 /** Why the protection document could not be used, plus its path. */
@@ -112,5 +118,27 @@ export function normalizeProtection(input: unknown): ProtectionConfig {
       injection: normalizeInjection(raw['injection']),
     }
   }
-  return { version: 1, groups, tools }
+  const rawServerTools = input['serverTools']
+  if (rawServerTools !== undefined && !isRecord(rawServerTools)) {
+    throw new Error('protection: "serverTools" must be an object')
+  }
+  const serverTools: Record<string, ProtectionToolRule> = {}
+  for (const [name, raw] of Object.entries(rawServerTools ?? {})) {
+    const trimmed = name.trim()
+    if (trimmed === '' || trimmed.length > MAX_TOOL_NAME) {
+      throw new Error(`protection: invalid server tool name "${name}"`)
+    }
+    if (Object.keys(serverTools).length >= MAX_TOOLS) throw new Error('protection: too many server tools')
+    if (!isRecord(raw)) throw new Error(`protection: server tool "${trimmed}" must be an object`)
+    const group = raw['group']
+    if (group !== undefined && (typeof group !== 'string' || !GROUP_ID.test(group))) {
+      throw new Error(`protection: server tool "${trimmed}" has an invalid group`)
+    }
+    serverTools[trimmed] = {
+      ...(group === undefined ? {} : { group }),
+      locked: normalizeLocks(raw['locked']),
+      injection: normalizeInjection(raw['injection']),
+    }
+  }
+  return { version: 1, groups, tools, ...(Object.keys(serverTools).length === 0 ? {} : { serverTools }) }
 }

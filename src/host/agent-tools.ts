@@ -18,6 +18,7 @@ import type {
   VariableSaveRequest,
 } from '../shared/contracts.js'
 import type { IssueRecord, IssueTarget } from '../shared/issues.js'
+import { SESSION_VISIBILITY_TOOL } from '../shared/identity.js'
 import { toSugarToken } from '../shared/variables.js'
 import type { HostContext } from './context.js'
 import { listIssues, reportIssue } from './issues.js'
@@ -32,6 +33,8 @@ import {
 } from './mcp-config.js'
 import { collectOtherTools } from './other-tools.js'
 import type { McpPolicyController } from './policy.js'
+import type { SessionCallContext } from './session-call-context.js'
+import type { SessionVisibilityService, VisibilityAgent } from './session-visibility.js'
 import {
   createSkillDocument,
   deleteSkillDocument,
@@ -75,8 +78,7 @@ function renderResult(_args: unknown, value: unknown): ToolTextBlock[] {
   return renderJson(value)
 }
 
-const SKILL_ACTIONS = ['list', 'get', 'create', 'update', 'delete', 'read_resource'] as const
-const SKILL_ROOT_ACTIONS = ['list', 'set'] as const
+const SKILL_ACTIONS = ['list', 'get', 'create', 'update', 'delete', 'read_resource', 'list_roots', 'set_roots'] as const
 const MCP_ACTIONS = [
   'list',
   'get',
@@ -89,10 +91,19 @@ const MCP_ACTIONS = [
   'disable',
   'set_icon',
 ] as const
-const VISIBILITY_ACTIONS = ['get', 'set_mcp_injection', 'set_skill_injection', 'remove_injection'] as const
+const VISIBILITY_ACTIONS = ['get', 'set_injection', 'remove_injection', 'tools', 'tool', 'presets'] as const
 const CATALOG_ACTIONS = ['tools', 'tool', 'presets'] as const
 const VARIABLE_ACTIONS = ['list', 'get', 'create', 'update', 'delete'] as const
 const ISSUE_ACTIONS = ['report', 'list'] as const
+const SESSION_ACTIONS = ['list', 'group_tools', 'tools', 'unlock_group', 'unlock_tool'] as const
+const SESSION_FORMATS = ['text', 'json'] as const
+type SessionFormat = (typeof SESSION_FORMATS)[number]
+
+/** Optional collaborators for the session visibility tool. */
+export interface ToolManagerToolDeps {
+  sessionVisibility?: SessionVisibilityService
+  sessionCallContext?: SessionCallContext
+}
 
 /** One resolved writable-or-readonly skill file. */
 interface ResolvedSkill {
@@ -184,6 +195,7 @@ function summarizeSkill(skill: SkillSummaryInfo): Record<string, unknown> {
 /** Run one `skill_manage` action. */
 async function runSkillAction(ctx: HostContext, args: Record<string, unknown>): Promise<unknown> {
   const action = requireEnum(args, 'action', SKILL_ACTIONS)
+  if (action === 'list_roots' || action === 'set_roots') return await runSkillRootsAction(action, args)
   const registry = skillRegistryOf(ctx)
   const roots = await allSkillRoots()
   if (action === 'list') {
@@ -396,19 +408,26 @@ async function runMcpAction(
   return { name, icon: next === '' ? null : next, policy: saved }
 }
 
-/** Run one `skill_roots` action. */
-async function runSkillRootsAction(args: Record<string, unknown>): Promise<unknown> {
-  const action = requireEnum(args, 'action', SKILL_ROOT_ACTIONS)
-  if (action === 'set') {
+/** Run one skill-root action from `skill_manage`. */
+async function runSkillRootsAction(
+  action: 'list_roots' | 'set_roots',
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  if (action === 'set_roots') {
     const directories = readStringArray(args, 'directories')
-    if (directories === undefined) throw new ToolError('invalid_argument', 'set requires "directories"')
+    if (directories === undefined) throw new ToolError('invalid_argument', 'set_roots requires "directories"')
     await saveCustomSkillDirectories(directories)
   }
   return { roots: await allSkillRoots() }
 }
 
 /** Run one `visibility_manage` action. */
-async function runVisibilityAction(policy: McpPolicyController, args: Record<string, unknown>): Promise<unknown> {
+async function runVisibilityAction(
+  ctx: HostContext,
+  policy: McpPolicyController,
+  args: Record<string, unknown>,
+  exec: ToolRunContextFace,
+): Promise<unknown> {
   const action = requireEnum(args, 'action', VISIBILITY_ACTIONS)
   if (action === 'get') {
     const status = policy.status()
@@ -417,6 +436,7 @@ async function runVisibilityAction(policy: McpPolicyController, args: Record<str
       ...(Object.keys(status).length === 0 ? {} : { status }),
     }
   }
+  if (action === 'tools' || action === 'tool' || action === 'presets') return await runCatalogAction(ctx, args, exec)
   const next = JSON.parse(JSON.stringify(policy.current())) as InjectionPolicy
   if (action === 'remove_injection') {
     const kind = requireEnum(args, 'kind', ['mcp', 'skill'] as const)
@@ -425,8 +445,9 @@ async function runVisibilityAction(policy: McpPolicyController, args: Record<str
     else delete next.skillInjection[name]
     return { policy: await policy.save(next) }
   }
-  const key = action === 'set_mcp_injection' ? 'mcp' : 'skillInjection'
-  const name = requireString(args, action === 'set_mcp_injection' ? 'server' : 'skill')
+  const kind = requireEnum(args, 'kind', ['mcp', 'skill'] as const)
+  const key = kind === 'mcp' ? 'mcp' : 'skillInjection'
+  const name = requireString(args, 'name')
   const fallback = readBoolean(args, 'default')
   if (fallback === undefined) throw new ToolError('invalid_argument', 'argument "default" is required')
   const existing = next[key][name]
@@ -435,7 +456,7 @@ async function runVisibilityAction(policy: McpPolicyController, args: Record<str
   return { policy: await policy.save(next) }
 }
 
-/** Run one `catalog` action. */
+/** Run one read-only catalog action from `visibility_manage`. */
 async function runCatalogAction(
   ctx: HostContext,
   args: Record<string, unknown>,
@@ -589,7 +610,7 @@ const MCP_ENTRY_SCHEMA: Record<string, unknown> = {
     args: { type: 'array', items: { type: 'string' } },
     env: { type: 'object', additionalProperties: true },
     cwd: { type: 'string' },
-    url: { type: 'string', description: 'streamable-http endpoint.' },
+    url: { type: 'string' },
     headers: { type: 'object', additionalProperties: true },
     enabled: { type: 'boolean' },
     toolCallTimeoutMs: { type: 'number' },
@@ -612,16 +633,16 @@ const MCP_ENTRY_SCHEMA: Record<string, unknown> = {
 
 /** Skill frontmatter fields accepted by create/update. */
 const SKILL_FIELDS: Record<string, unknown> = {
-  description: { type: 'string', description: 'Frontmatter description.' },
+  description: { type: 'string' },
   whenToUse: { type: 'string', description: 'Optional routing guidance.' },
-  body: { type: 'string', description: 'Markdown body below the frontmatter.' },
-  disableModelInvocation: { type: 'boolean', description: 'Hide the skill from the model catalog.' },
-  userInvocable: { type: 'boolean', description: 'Expose the skill as a user slash command; defaults true.' },
+  body: { type: 'string' },
+  disableModelInvocation: { type: 'boolean' },
+  userInvocable: { type: 'boolean', description: 'Default true.' },
 }
 
 /** Name/path target shared by skill reads and writes. */
 const SKILL_TARGET: Record<string, unknown> = {
-  name: { type: 'string', description: 'Frontmatter skill name.' },
+  name: { type: 'string', description: 'Frontmatter name.' },
   path: { type: 'string', description: 'Absolute SKILL.md path; use when names collide.' },
 }
 
@@ -629,7 +650,7 @@ const SKILL_TARGET: Record<string, unknown> = {
 const PRESET_OVERRIDES_SCHEMA: Record<string, unknown> = {
   type: 'object',
   additionalProperties: { type: 'boolean' },
-  description: 'Explicit per-preset overrides; omitted presets follow default.',
+  description: 'Per-preset overrides; omitted inherit default.',
 }
 
 /** Permission flags one actor may change for a variable. */
@@ -658,53 +679,201 @@ const ISSUE_TARGET_SCHEMA: Record<string, unknown> = {
     kind: {
       type: 'string',
       enum: ['mcp', 'skill', 'tool', 'unbound'],
-      description:
-        'mcp: an MCP tool; skill: an Agent Skill; tool: a core/plugin tool; unbound: the target cannot be identified.',
+      description: 'mcp: MCP tool; skill: Agent Skill; tool: core/plugin tool; unbound: general/unknown issue.',
     },
     name: {
       type: 'string',
       description:
-        'Exact public name. mcp uses the full mcp__<server>__<tool> name shown to the model (for example mcp__dsh-tool-manage__catalog); skill uses the frontmatter name; tool uses the public name; unbound uses the observed text and may be omitted for a general environment issue.',
+        'Exact public name: mcp__<server>__<tool>, skill frontmatter name, or tool name; omit for general unbound issues.',
     },
   },
   required: ['kind'],
 }
 
-/** The seven model-facing tool definitions this plugin exposes. */
-export function createToolManagerTools(ctx: HostContext, policy: McpPolicyController): ToolDefinitionFace[] {
+/** Shared optional format selector for every session visibility action. */
+const SESSION_FORMAT_SCHEMA: Record<string, unknown> = {
+  type: 'string',
+  enum: ['text', 'json'],
+  description: 'Output format; default text, json returns the canonical object.',
+}
+
+/** The canonical shape assertions used only by the text renderer. */
+function recordOf(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
+}
+
+function arrayOf(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+    : []
+}
+
+/** Render one session visibility result as compact model-facing text. */
+function renderSessionText(action: string, value: unknown): string {
+  const record = recordOf(value)
+  if (action === 'list') {
+    const groups = arrayOf(record['groups'])
+    const unlocked = groups.filter((group) => group['unlocked'] === true).length
+    const lines = [`工具组（共 ${String(groups.length)} 组，已解锁 ${String(unlocked)} 组）：`]
+    for (const group of groups) {
+      const id = typeof group['id'] === 'string' ? group['id'] : ''
+      const name = typeof group['name'] === 'string' ? group['name'] : id
+      const description =
+        typeof group['description'] === 'string' && group['description'] !== '' ? `；${group['description']}` : ''
+      lines.push(
+        `- ${name === id ? name : `${name}（${id}）`}：${String(group['toolCount'] ?? 0)} 个工具，` +
+          `${group['unlocked'] === true ? '已解锁' : '未解锁'}${description}`,
+      )
+    }
+    return lines.join('\n')
+  }
+  if (action === 'group_tools') {
+    const groupId = typeof record['groupId'] === 'string' ? record['groupId'] : ''
+    const name = typeof record['name'] === 'string' ? record['name'] : groupId
+    const description =
+      typeof record['description'] === 'string' && record['description'] !== ''
+        ? `\n描述：${record['description']}`
+        : ''
+    const visible = arrayOf(record['visible'])
+      .map((tool) => (typeof tool['name'] === 'string' ? tool['name'] : ''))
+      .filter((tool) => tool !== '')
+    const hidden = arrayOf(record['hidden'])
+    const lines = [
+      `工具组 ${name === groupId ? name : `${name}（${groupId}）`}：${record['unlocked'] === true ? '已解锁' : '未解锁'}${description}`,
+      `已可见：${visible.length === 0 ? '（无）' : visible.join(', ')}`,
+      `隐藏（${String(hidden.length)}）：`,
+    ]
+    for (const tool of hidden) {
+      const toolName = typeof tool['name'] === 'string' ? tool['name'] : ''
+      const toolDescription = typeof tool['description'] === 'string' ? tool['description'] : ''
+      lines.push(
+        `- ${toolName}${toolDescription === '' ? '' : `：${toolDescription}`}${tool['descriptionTruncated'] === true ? '（已截断）' : ''}`,
+      )
+    }
+    return lines.join('\n')
+  }
+  if (action === 'tools') {
+    const details = arrayOf(record['tools'])
+    const missing = Array.isArray(record['missing'])
+      ? record['missing'].filter((item): item is string => typeof item === 'string')
+      : []
+    const lines: string[] = []
+    for (const tool of details) {
+      const name = typeof tool['name'] === 'string' ? tool['name'] : ''
+      const group = typeof tool['group'] === 'string' ? tool['group'] : ''
+      lines.push(
+        `${name}（组 ${group}，${tool['visible'] === true ? '可见' : '隐藏'}）`,
+        `描述：${typeof tool['description'] === 'string' && tool['description'] !== '' ? tool['description'] : '（无）'}`,
+        `参数：${JSON.stringify(tool['parameters'] ?? {})}`,
+      )
+    }
+    if (missing.length > 0) lines.push(`未找到：${missing.join(', ')}`)
+    return lines.length === 0 ? '（没有查询到工具）' : lines.join('\n')
+  }
+  if (action === 'unlock_group') {
+    const groups = Array.isArray(record['unlockedGroups'])
+      ? record['unlockedGroups'].filter((item): item is string => typeof item === 'string')
+      : []
+    return `已解锁工具组 ${typeof record['groupId'] === 'string' ? record['groupId'] : ''}。\n当前已解锁组：${groups.length === 0 ? '（无）' : groups.join(', ')}`
+  }
+  if (action === 'unlock_tool') {
+    const tools = Array.isArray(record['unlockedTools'])
+      ? record['unlockedTools'].filter((item): item is string => typeof item === 'string')
+      : []
+    return `已解锁工具 ${typeof record['tool'] === 'string' ? record['tool'] : ''}。\n当前已解锁工具：${tools.length === 0 ? '（无）' : tools.join(', ')}`
+  }
+  return JSON.stringify(value, null, 2)
+}
+
+/** Render one session visibility result in the requested format. */
+function renderSessionResult(args: unknown, value: unknown): ToolTextBlock[] {
+  let format: SessionFormat = 'text'
+  let action = ''
+  try {
+    const record = argsRecord(args)
+    format = readEnum(record, 'format', SESSION_FORMATS) ?? 'text'
+    action = typeof record['action'] === 'string' ? record['action'] : ''
+  } catch {
+    // The action already validated its own arguments; rendering defaults to text.
+  }
+  if (format === 'json') return renderJson(value)
+  return [{ type: 'text', text: renderSessionText(action, value) }]
+}
+
+/** Run one session_visibility_manage action in the calling Agent's session. */
+async function runSessionAction(
+  args: Record<string, unknown>,
+  exec: ToolRunContextFace,
+  deps: ToolManagerToolDeps,
+): Promise<unknown> {
+  readEnum(args, 'format', SESSION_FORMATS)
+  const action = requireEnum(args, 'action', SESSION_ACTIONS)
+  const service = deps.sessionVisibility
+  if (service === undefined) {
+    throw new ToolError('read_only', '会话级可见性服务不可用')
+  }
+  const execAgent = exec.agent as { id?: unknown } | undefined
+  const sessionId = typeof execAgent?.id === 'string' ? execAgent.id : deps.sessionCallContext?.current()
+  if (sessionId === undefined) {
+    throw new ToolError('context_unavailable', 'session_visibility_manage requires a live session context')
+  }
+  const agent = exec.agent as VisibilityAgent | undefined
+  if (action === 'list') return { groups: service.list(sessionId, agent) }
+  if (action === 'group_tools') {
+    return service.groupTools(sessionId, requireString(args, 'groupId'), agent)
+  }
+  if (action === 'tools') {
+    const names = readStringArray(args, 'names')
+    if (names === undefined || names.length === 0) {
+      throw new ToolError('invalid_argument', 'tools requires a non-empty "names" array')
+    }
+    if (names.some((name) => name.trim() === '')) {
+      throw new ToolError('invalid_argument', '"names" entries must be non-empty')
+    }
+    return service.tools(sessionId, names, agent)
+  }
+  if (action === 'unlock_group') {
+    return await service.unlockGroup(sessionId, requireString(args, 'groupId'), agent)
+  }
+  return await service.unlockTool(sessionId, requireString(args, 'tool'))
+}
+
+/** The model-facing tool definitions this plugin exposes. */
+export function createToolManagerTools(
+  ctx: HostContext,
+  policy: McpPolicyController,
+  deps: ToolManagerToolDeps = {},
+): ToolDefinitionFace[] {
   return [
     {
       name: 'mcp_manage',
       description:
-        'Manage MCP servers in this profile. This is the only tool that creates, updates, deletes, enables, disables, tests, restarts, or labels MCP servers. ' +
-        '`list` returns configured and plugin-provided servers with live status and tool names; `get` adds the stored entry and full tool schemas. ' +
-        'Writes go through the shared settings queue, so the Host validates and rebuilds the connection without a restart. ' +
-        'Plugin-provided servers are read-only except for test, restart, and label. ' +
-        'If the Host rejects a write as a nested configuration transaction, make that change in the panel instead. ' +
-        'Entry strings may embed `{{name}}` variables; the Host stores them as native credential templates.',
+        'Manage MCP servers. Only this tool changes entries; plugin-provided servers are read-only except test/restart/label. ' +
+        'Writes go through the settings queue; nested configuration transactions must use the panel. ' +
+        'Entries may embed `{{name}}` variables.',
       parameters: actionSchema([
-        { action: 'list', description: 'List configured and plugin-provided servers with status and tool names.' },
+        { action: 'list', description: 'Servers with status and tools.' },
         {
           action: 'get',
-          description: 'Read one server with its entry, status, and tool schemas.',
+          description: 'One server, status, and tool schemas.',
           properties: { name: { type: 'string' } },
           required: ['name'],
         },
         {
           action: 'create',
-          description: 'Create a new configured server; fails if the name already exists.',
+          description: 'Create a configured server.',
           properties: { name: { type: 'string' }, entry: MCP_ENTRY_SCHEMA },
           required: ['name', 'entry'],
         },
         {
           action: 'update',
-          description: 'Patch an existing configured server; omitted entry fields keep their values.',
+          description: 'Patch; omitted fields kept.',
           properties: { name: { type: 'string' }, entry: MCP_ENTRY_SCHEMA },
           required: ['name', 'entry'],
         },
         {
           action: 'delete',
-          description: 'Delete a configured server after explicit confirmation.',
+          description: 'Delete server.',
           properties: {
             name: { type: 'string' },
             confirm: { type: 'boolean', description: 'Must be true.' },
@@ -713,31 +882,31 @@ export function createToolManagerTools(ctx: HostContext, policy: McpPolicyContro
         },
         {
           action: 'test',
-          description: 'Test one server connection without restarting it.',
+          description: 'Test connection without restart.',
           properties: { name: { type: 'string' }, timeoutMs: { type: 'number' } },
           required: ['name'],
         },
         {
           action: 'restart',
-          description: 'Rebuild one connected server from its current entry.',
+          description: 'Restart server.',
           properties: { name: { type: 'string' } },
           required: ['name'],
         },
         {
           action: 'enable',
-          description: 'Enable a configured server and rebuild its connection.',
+          description: 'Enable and rebuild connection.',
           properties: { name: { type: 'string' } },
           required: ['name'],
         },
         {
           action: 'disable',
-          description: 'Disable a configured server and unregister its tools; the entry is kept.',
+          description: 'Disable; unregister tools, keep entry.',
           properties: { name: { type: 'string' } },
           required: ['name'],
         },
         {
           action: 'set_icon',
-          description: 'Set or clear the short text/emoji label shown in the MCP list.',
+          description: 'Set list label.',
           properties: {
             name: { type: 'string' },
             icon: { type: 'string', description: '1–8 code points; an empty string clears it.' },
@@ -753,20 +922,18 @@ export function createToolManagerTools(ctx: HostContext, policy: McpPolicyContro
     {
       name: 'skill_manage',
       description:
-        'Manage Agent Skill files in the writable skill roots. This tool owns Skill content and resource reads; scan-directory configuration lives in `skill_roots`. ' +
-        '`list` discovers roots and summaries; `get` returns one complete document plus its resource tree; `read_resource` returns one non-SKILL.md file. ' +
-        '`update` preserves unknown frontmatter; pass `content` to replace the whole file or form fields to rewrite only the owned keys. ' +
-        'Runtime and bundled skills are read-only; delete requires explicit confirmation.',
+        'Manage Agent Skill files and custom scan roots. Runtime and bundled skills are read-only; ' +
+        'unknown frontmatter is preserved. Built-in roots are fixed.',
       parameters: actionSchema([
-        { action: 'list', description: 'List writable roots and one summary per skill.' },
+        { action: 'list', description: 'Writable roots and skill summaries.' },
         {
           action: 'get',
-          description: 'Read one full skill document, including resource entries.',
+          description: 'Full skill and resource entries.',
           properties: SKILL_TARGET,
         },
         {
           action: 'create',
-          description: 'Create a directory-bundle skill in one writable root.',
+          description: 'Create a directory-bundle skill.',
           properties: {
             rootKey: { type: 'string', description: 'Writable root key from list.' },
             name: { type: 'string' },
@@ -776,7 +943,7 @@ export function createToolManagerTools(ctx: HostContext, policy: McpPolicyContro
         },
         {
           action: 'update',
-          description: 'Update one skill by form fields or a raw document.',
+          description: 'Patch fields or replace file.',
           properties: {
             ...SKILL_TARGET,
             ...SKILL_FIELDS,
@@ -785,36 +952,23 @@ export function createToolManagerTools(ctx: HostContext, policy: McpPolicyContro
         },
         {
           action: 'delete',
-          description: 'Delete one skill or flat skill file after explicit confirmation.',
+          description: 'Delete skill or file.',
           properties: { ...SKILL_TARGET, confirm: { type: 'boolean', description: 'Must be true.' } },
           required: ['confirm'],
         },
         {
           action: 'read_resource',
-          description: 'Read one file below a skill directory (never executes it).',
+          description: 'Read one resource file.',
           properties: {
             ...SKILL_TARGET,
             resource: { type: 'string', description: 'Relative path inside the skill directory.' },
           },
           required: ['resource'],
         },
-      ]),
-      output: { schema: {}, render: renderResult },
-      async execute(rawArgs) {
-        return await runSkillAction(ctx, argsRecord(rawArgs))
-      },
-    },
-    {
-      name: 'skill_roots',
-      description:
-        'Read or replace the custom directories scanned for Agent Skills. Built-in roots are fixed. ' +
-        'These directories are discovery settings, not injection rules; use `visibility_manage` for those. ' +
-        'Paths must be absolute and are capped at 20.',
-      parameters: actionSchema([
-        { action: 'list', description: 'List built-in and custom skill roots.' },
+        { action: 'list_roots', description: 'List skill roots.' },
         {
-          action: 'set',
-          description: 'Replace the complete custom-root list; [] clears it.',
+          action: 'set_roots',
+          description: 'Replace custom roots; absolute, max 20; [] clears.',
           properties: {
             directories: { type: 'array', items: { type: 'string' } },
           },
@@ -823,94 +977,115 @@ export function createToolManagerTools(ctx: HostContext, policy: McpPolicyContro
       ]),
       output: { schema: {}, render: renderResult },
       async execute(rawArgs) {
-        return await runSkillRootsAction(argsRecord(rawArgs))
+        return await runSkillAction(ctx, argsRecord(rawArgs))
       },
     },
     {
       name: 'visibility_manage',
       description:
-        'Read or patch the Agent visibility policy. This tool only changes policy slices: one preset tool block, one preset skill block, or one MCP/Skill injection rule. ' +
-        'It never edits registry definitions and never replaces the whole policy document. ' +
-        'Use `catalog` to inspect what exists before writing rules; use `get` to inspect the current document.',
+        'Read or patch MCP/Skill injection rules in the Agent visibility policy; also inspect tools and presets. ' +
+        'Never edits registry definitions or replaces the whole policy.',
       parameters: actionSchema([
-        { action: 'get', description: 'Read the complete normalized policy document.' },
+        { action: 'get', description: 'Read policy.' },
         {
-          action: 'set_mcp_injection',
-          description: 'Set one MCP server’s default and per-preset injection rule.',
+          action: 'set_injection',
+          description: 'Set MCP or Skill injection.',
           properties: {
-            server: { type: 'string' },
+            kind: { type: 'string', enum: ['mcp', 'skill'] },
+            name: { type: 'string' },
             default: { type: 'boolean' },
             presets: PRESET_OVERRIDES_SCHEMA,
           },
-          required: ['server', 'default'],
-        },
-        {
-          action: 'set_skill_injection',
-          description: 'Set one skill’s default and per-preset injection rule.',
-          properties: {
-            skill: { type: 'string' },
-            default: { type: 'boolean' },
-            presets: PRESET_OVERRIDES_SCHEMA,
-          },
-          required: ['skill', 'default'],
+          required: ['kind', 'name', 'default'],
         },
         {
           action: 'remove_injection',
-          description: 'Remove an MCP or Skill injection rule.',
+          description: 'Remove injection rule.',
           properties: {
             kind: { type: 'string', enum: ['mcp', 'skill'] },
             name: { type: 'string' },
           },
           required: ['kind', 'name'],
         },
-      ]),
-      output: { schema: {}, render: renderResult },
-      async execute(rawArgs) {
-        return await runVisibilityAction(policy, argsRecord(rawArgs))
-      },
-    },
-    {
-      name: 'catalog',
-      description:
-        'Read-only projection of tools and Agent presets. `tools` lists every non-MCP registry tool; `tool` adds its argument schema; ' +
-        '`presets` lists presets, the default, and the caller’s current preset — use it to name presets for `visibility_manage`. ' +
-        'This tool never writes; registry definitions are owned by plugins.',
-      parameters: actionSchema([
-        { action: 'tools', description: 'List every non-MCP registry tool without schemas.' },
+        { action: 'tools', description: 'List non-MCP tools.' },
         {
           action: 'tool',
-          description: 'Read one tool with its full argument schema.',
+          description: 'One tool with argument schema.',
           properties: { name: { type: 'string' } },
           required: ['name'],
         },
-        { action: 'presets', description: 'List Agent presets, the default, and the caller’s current preset.' },
+        { action: 'presets', description: 'Presets, default, and current.' },
       ]),
       output: { schema: {}, render: renderResult },
       async execute(rawArgs, exec) {
-        return await runCatalogAction(ctx, argsRecord(rawArgs), exec)
+        return await runVisibilityAction(ctx, policy, argsRecord(rawArgs), exec)
+      },
+    },
+    {
+      name: SESSION_VISIBILITY_TOOL,
+      description:
+        'Inspect hidden tool groups (including MCP server groups) and temporarily unlock a group or one tool for the current session. ' +
+        'Unlocks never override protection and disappear with the session. ' +
+        'Use group_tools to browse a group, tools for full metadata, unlock_group or unlock_tool to unlock. ' +
+        'format=text is compact (default); format=json returns the canonical object.',
+      parameters: actionSchema([
+        {
+          action: 'list',
+          description: 'List all tool groups and their session unlock state.',
+          properties: { format: SESSION_FORMAT_SCHEMA },
+        },
+        {
+          action: 'group_tools',
+          description: 'Visible tools as names only; hidden tools with compact descriptions.',
+          properties: { groupId: { type: 'string' }, format: SESSION_FORMAT_SCHEMA },
+          required: ['groupId'],
+        },
+        {
+          action: 'tools',
+          description: 'Full metadata for up to 20 tools; unknown names are returned in missing.',
+          properties: {
+            names: { type: 'array', items: { type: 'string' } },
+            format: SESSION_FORMAT_SCHEMA,
+          },
+          required: ['names'],
+        },
+        {
+          action: 'unlock_group',
+          description: 'Temporarily unlock a group for this session; refused when protection forbids it.',
+          properties: { groupId: { type: 'string' }, format: SESSION_FORMAT_SCHEMA },
+          required: ['groupId'],
+        },
+        {
+          action: 'unlock_tool',
+          description: 'Temporarily unlock one tool (including one MCP tool) for this session.',
+          properties: { tool: { type: 'string' }, format: SESSION_FORMAT_SCHEMA },
+          required: ['tool'],
+        },
+      ]),
+      output: { schema: {}, render: renderSessionResult },
+      async execute(rawArgs, exec) {
+        return await runSessionAction(argsRecord(rawArgs), exec, deps)
       },
     },
     {
       name: 'variable_manage',
       description:
-        'Manage variables: named strings the MCP forms reference as `{{name}}`. Values live in the Harness credential store, ' +
-        'never in the MCP settings file; an MCP entry stores `${credential:NAME}` and the client resolves it at connect time. ' +
-        'Each variable carries separate human/model permissions, and the model default is read=no, write=yes, delete=no: ' +
-        '`list` and `get` therefore return metadata plus a mask, while `create`/`update` may still store a value. ' +
-        '`value` is optional on update and keeps the stored value; an empty string clears it.',
+        'Manage MCP variables (`{{name}}` tokens). Values live in the credential store, never MCP settings; ' +
+        'entries store `${credential:NAME}`. Model defaults: read=no, write=yes, delete=no; ' +
+        '`list`/`get` mask values unless readable. Update keeps omitted fields; empty value clears.',
       parameters: actionSchema([
-        { action: 'list', description: 'List variables with metadata, masks, and permissions.' },
+        { action: 'list', description: 'List variables and permissions.' },
         {
           action: 'get',
-          description: 'Read one variable; the value appears only when the model may read it.',
+          description: 'One variable; masked unless readable.',
           properties: { name: { type: 'string' } },
           required: ['name'],
         },
         {
           action: 'create',
-          description: 'Create a variable and optionally store its value.',
+          description: 'Create variable; value optional.',
           properties: {
-            name: { type: 'string', description: 'POSIX identifier; also the {{name}} token.' },
+            name: { type: 'string', description: 'POSIX identifier and {{name}} token.' },
             label: { type: 'string' },
             description: { type: 'string' },
             value: { type: 'string', description: 'Secret value; omit to declare it without a value.' },
@@ -920,7 +1095,7 @@ export function createToolManagerTools(ctx: HostContext, policy: McpPolicyContro
         },
         {
           action: 'update',
-          description: 'Update one variable; omitted fields keep their values.',
+          description: 'Patch variable.',
           properties: {
             name: { type: 'string' },
             label: { type: 'string' },
@@ -932,7 +1107,7 @@ export function createToolManagerTools(ctx: HostContext, policy: McpPolicyContro
         },
         {
           action: 'delete',
-          description: 'Delete a variable and its stored value.',
+          description: 'Delete variable and stored value.',
           properties: { name: { type: 'string' } },
           required: ['name'],
         },
@@ -945,41 +1120,38 @@ export function createToolManagerTools(ctx: HostContext, policy: McpPolicyContro
     {
       name: 'issue_manage',
       description:
-        'Report and list defects found while using a Skill, MCP tool, or core tool. Reports are for the human to review in the Tool manager panel; this tool never edits the tool or skill. ' +
-        'A report needs a target that resolves against the live registry: use the exact public tool name (mcp__<server>__<tool> for MCP) or the skill frontmatter name. ' +
-        'When the defect cannot be attributed to a known target, use target.kind="unbound" instead of guessing. ' +
-        'Reports with the same target and normalized title increment the count instead of adding a row, and a resolved issue reopens when it is reported again. ' +
-        'Severity is suggestion, normal, severe, or blocking; a repeat report can escalate it but never lower it. ' +
-        'Use target.kind="unbound" with no name for a general runtime-environment issue that is not tied to a specific tool. ' +
-        'MCP issues are recorded only; fix those upstream. Status and severity changes are intentionally not exposed here: the human decides in the panel.',
+        'Report and list defects in the Tool manager panel; never edits tools or skills. ' +
+        'Reports resolve against the live registry; use kind=unbound for general/environment issues. ' +
+        'Same target and normalized title increments count; resolved reports reopen on repeat. ' +
+        'Severity may rise on repeat, never fall; status/severity changes are human-only.',
       parameters: actionSchema([
         {
           action: 'report',
-          description: 'Record one defect report against a resolved target.',
+          description: 'Report a defect.',
           properties: {
             target: ISSUE_TARGET_SCHEMA,
-            title: { type: 'string', description: 'One-line symptom, at most 200 characters.' },
-            detail: { type: 'string', description: 'What happened and what was expected, at most 4000 characters.' },
+            title: { type: 'string', description: 'One-line symptom; max 200 chars.' },
+            detail: { type: 'string', description: 'What happened and expected; max 4000 chars.' },
             evidence: {
               type: 'string',
-              description: 'Optional arguments, error text, or reproduction notes; at most 2000 characters.',
+              description: 'Optional args, error, or repro; max 2000 chars.',
             },
             severity: {
               type: 'string',
               enum: ['suggestion', 'normal', 'severe', 'blocking'],
-              description: 'Impact; defaults to normal. A repeat report can escalate it, never lower it.',
+              description: 'Default normal; repeat may escalate.',
             },
           },
           required: ['target', 'title', 'detail'],
         },
         {
           action: 'list',
-          description: 'List reports for dedupe checks, newest open first; rows are compact.',
+          description: 'List reports, newest open first.',
           properties: {
             status: { type: 'string', enum: ['open', 'resolved', 'dismissed'] },
             kind: { type: 'string', enum: ['mcp', 'skill', 'tool', 'unbound'] },
             severity: { type: 'string', enum: ['suggestion', 'normal', 'severe', 'blocking'] },
-            limit: { type: 'number', description: 'Rows to return, 1–100; defaults to 20.' },
+            limit: { type: 'number', description: '1–100; default 20.' },
           },
         },
       ]),

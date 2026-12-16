@@ -85,7 +85,7 @@ test('every tool declares a supported object schema and an action enum', () => {
   )
   assert.deepEqual(
     tools.map((tool) => tool.name),
-    ['mcp_manage', 'skill_manage', 'skill_roots', 'visibility_manage', 'catalog', 'variable_manage', 'issue_manage'],
+    ['mcp_manage', 'skill_manage', 'visibility_manage', 'session_visibility_manage', 'variable_manage', 'issue_manage'],
   )
   for (const tool of tools) {
     assert.equal(tool.parameters['type'], 'object')
@@ -105,7 +105,7 @@ test('every tool declares a supported object schema and an action enum', () => {
   }
 })
 
-test('skill_roots replaces and clears custom scan directories', async () => {
+test('skill_manage replaces and clears custom scan directories', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-tool-manage-roots-'))
   const extra = join(root, 'extra-skills')
   await mkdir(extra, { recursive: true })
@@ -120,14 +120,14 @@ test('skill_roots replaces and clears custom scan directories', async () => {
       save: async (input: unknown) => input as PolicyDocument,
       status: () => ({}),
     })
-    const saved = (await run(tools, 'skill_roots', { action: 'set', directories: [extra] })) as {
+    const saved = (await run(tools, 'skill_manage', { action: 'set_roots', directories: [extra] })) as {
       roots: { key: string; path: string; custom?: boolean; exists: boolean }[]
     }
     assert.equal(saved.roots.find((entry) => entry.key === 'user-dsh')?.exists, true)
     const custom = saved.roots.find((entry) => entry.custom === true)
     assert.equal(custom?.path, extra)
     assert.equal(custom?.exists, true)
-    const cleared = (await run(tools, 'skill_roots', { action: 'set', directories: [] })) as {
+    const cleared = (await run(tools, 'skill_manage', { action: 'set_roots', directories: [] })) as {
       roots: { custom?: boolean }[]
     }
     assert.equal(
@@ -462,7 +462,7 @@ test('a nested HMR transaction becomes an actionable tool error, not an internal
   )
 })
 
-test('catalog reads presets and the registry without writing policy', async () => {
+test('visibility_manage reads presets and the registry without writing policy', async () => {
   const ctx = {
     ...bareHost(),
     get(name: string): unknown {
@@ -495,7 +495,7 @@ test('catalog reads presets and the registry without writing policy', async () =
     status: () => ({}),
   })
 
-  const presets = (await run(tools, 'catalog', { action: 'presets' }, { session: {} })) as {
+  const presets = (await run(tools, 'visibility_manage', { action: 'presets' }, { session: {} })) as {
     presets: { id: string; isDefault: boolean }[]
     defaultId: string
     currentPreset: string
@@ -508,7 +508,7 @@ test('catalog reads presets and the registry without writing policy', async () =
   assert.equal(presets.defaultId, 'standard')
   assert.equal(presets.currentPreset, 'cordis')
 
-  const list = (await run(tools, 'catalog', { action: 'tools' })) as {
+  const list = (await run(tools, 'visibility_manage', { action: 'tools' })) as {
     tools: { name: string }[]
   }
   assert.deepEqual(
@@ -516,11 +516,11 @@ test('catalog reads presets and the registry without writing policy', async () =
     ['bash'],
   )
 
-  const one = (await run(tools, 'catalog', { action: 'tool', name: 'bash' })) as {
+  const one = (await run(tools, 'visibility_manage', { action: 'tool', name: 'bash' })) as {
     tool: { parameters: unknown }
   }
   assert.deepEqual(one.tool.parameters, { type: 'object', properties: {} })
-  await assert.rejects(run(tools, 'catalog', { action: 'tool', name: 'missing' }), /unknown tool/)
+  await assert.rejects(run(tools, 'visibility_manage', { action: 'tool', name: 'missing' }), /unknown tool/)
 })
 
 test('visibility_manage patches one policy slice at a time', async () => {
@@ -543,23 +543,26 @@ test('visibility_manage patches one policy slice at a time', async () => {
   assert.deepEqual(before.policy, emptyPolicy())
 
   await run(tools, 'visibility_manage', {
-    action: 'set_mcp_injection',
-    server: 'demo',
+    action: 'set_injection',
+    kind: 'mcp',
+    name: 'demo',
     default: false,
     presets: { cordis: true },
   })
   assert.deepEqual(policy.value.mcp['demo'], { default: false, presets: { cordis: true } })
 
   await run(tools, 'visibility_manage', {
-    action: 'set_mcp_injection',
-    server: 'demo',
+    action: 'set_injection',
+    kind: 'mcp',
+    name: 'demo',
     default: true,
   })
   assert.deepEqual(policy.value.mcp['demo'], { default: true, presets: { cordis: true } })
 
   await run(tools, 'visibility_manage', {
-    action: 'set_skill_injection',
-    skill: 'office',
+    action: 'set_injection',
+    kind: 'skill',
+    name: 'office',
     default: false,
   })
   assert.deepEqual(policy.value.skillInjection['office'], { default: false, presets: {} })
@@ -570,8 +573,9 @@ test('visibility_manage patches one policy slice at a time', async () => {
 
   await assert.rejects(
     run(tools, 'visibility_manage', {
-      action: 'set_skill_injection',
-      skill: 'office',
+      action: 'set_injection',
+      kind: 'skill',
+      name: 'office',
       default: false,
       presets: { standard: 'yes' },
     }),

@@ -640,13 +640,24 @@ export function attachToolManagerRoutes(
       assertProtectionWritable(deps)
       const body = await readJson(req)
       const name = stringOf(body, 'name')
-      if (name === undefined) {
-        sendJson(res, 400, { ok: false, error: '缺少 name' })
-        return
-      }
       const id = stringOf(body, 'id')
-      if (id === undefined) await deps.groups.createGroup(name)
-      else await deps.groups.renameGroup(id, name)
+      const description = stringOf(body, 'description')
+      if (id === undefined) {
+        if (name === undefined) {
+          sendJson(res, 400, { ok: false, error: '缺少 name' })
+          return
+        }
+        await deps.groups.createGroup(name, description)
+      } else {
+        if (name === undefined && description === undefined) {
+          sendJson(res, 400, { ok: false, error: '缺少 name 或 description' })
+          return
+        }
+        await deps.groups.saveGroup(id, {
+          ...(name === undefined ? {} : { name }),
+          ...(description === undefined ? {} : { description }),
+        })
+      }
       policy.reapply()
       sendJson(res, 200, { ok: true, ...otherToolsPayload(ctx, policy, deps) })
     })

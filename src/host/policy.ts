@@ -18,10 +18,19 @@ import { dirname } from 'node:path'
 
 import type { InjectionPolicy, McpInjectionRule, PolicyStatusInfo } from '../shared/contracts.js'
 import type { ProtectionConfig, ProtectionStatusInfo } from '../shared/protection.js'
+import type { SessionToolUnlock } from '../shared/session-visibility.js'
+import { isMcpGroupId, mcpGroupId, MCP_GROUP_PREFIX } from '../shared/session-visibility.js'
 import { LEGACY_SERVER_NAME, SERVER_NAME } from '../shared/identity.js'
 import { MCP_SERVER_NAME } from '../shared/mcp.js'
+import { configuredMcpServerNames } from './mcp-config.js'
+import { resolveMcpServer } from './mcp-tools.js'
 import { statePath } from './state.js'
-import { restrictableToolNames, toolDefinitions, type ToolRegistryFace } from './tool-registry.js'
+import {
+  restrictableToolNames,
+  toolDefinitions,
+  type ToolDefinitionLike,
+  type ToolRegistryFace,
+} from './tool-registry.js'
 
 /** The one policy document version this build writes. */
 export const POLICY_VERSION = 6
@@ -263,17 +272,15 @@ export function normalizePolicy(input: unknown): InjectionPolicy {
   return { version: POLICY_VERSION, mcp, skillInjection, toolGroups, icons }
 }
 
-/** Whether the MCP server owning `name` is switched off for this preset. */
-function mcpInjectionDenied(policy: InjectionPolicy, presetId: string | undefined, name: string): boolean {
-  if (presetId === undefined) return false
-  let hit: { server: string; rule: McpInjectionRule } | undefined
-  for (const [server, rule] of Object.entries(policy.mcp)) {
+/** The policy-key fallback for resolving an MCP tool's server when no host resolver is passed. */
+function policyMcpServer(policy: InjectionPolicy, name: string): string | undefined {
+  let hit: string | undefined
+  for (const server of Object.keys(policy.mcp)) {
     if (!name.startsWith(`mcp__${server}__`)) continue
     // Prefer the longest server name when one key is a prefix of another.
-    if (hit === undefined || server.length > hit.server.length) hit = { server, rule }
+    if (hit === undefined || server.length > hit.length) hit = server
   }
-  if (hit === undefined) return false
-  return (hit.rule.presets[presetId] ?? hit.rule.default) === false
+  return hit
 }
 
 /** Extra inputs for the per-Agent deny compilation. */
@@ -282,6 +289,14 @@ export interface CompileToolDenyOptions {
   groupOf?: (tool: string) => string | undefined
   /** Protection document; absent when it failed to load (the caller refuses to apply). */
   protection?: ProtectionConfig
+  /** Explicit unlocks for one session; overrides group-policy hides but not protection. */
+  session?: SessionToolUnlock
+  /**
+   * Resolve the actual server owning an MCP tool. The controller passes this
+   * from the host's known server names so a server such as `a__b` is not
+   * attributed to policy rule `a`; absent callers fall back to policy keys.
+   */
+  mcpServerOf?: (toolName: string) => string | undefined
 }
 
 /** Whether a stored rule hides its target for this preset. */
@@ -294,10 +309,10 @@ function ruleDenied(rule: McpInjectionRule | undefined, presetId: string | undef
  * Compute the tool names one preset must not see.
  *
  * Priority: tool-level protection > group-level protection > group policy rule
- * > default allow. MCP server rules still apply. `run_code` is never a deny
- * candidate: DSH reserves it as the PTC presentation transport and rejects a
- * restriction that names it, and the protection loader requires its
- * `injection: "always"` invariant.
+ * > session unlock > default allow. MCP server rules still apply to tools
+ * outside groups. The reserved `run_code` and this plugin's own tools carry
+ * `injection: "always"` in the protection document, so they never rely on
+ * name-based exemptions in this compiler.
  */
 export function compileToolDeny(
   policy: InjectionPolicy,
@@ -305,21 +320,34 @@ export function compileToolDeny(
   toolNames: readonly string[],
   options: CompileToolDenyOptions = {},
 ): string[] {
-  const { groupOf, protection } = options
+  const { groupOf, protection, session, mcpServerOf } = options
+  const unlockedGroups = new Set(session?.unlockedGroups ?? [])
+  const unlockedTools = new Set(session?.unlockedTools ?? [])
   return toolNames
     .filter((name) => {
-      if (name === 'run_code') return false
       const toolRule = protection?.tools[name]
       if (toolRule?.injection === 'always') return false
       if (toolRule?.injection === 'never') return true
-      const group = toolRule?.group ?? groupOf?.(name)
-      if (group !== undefined) {
-        const groupProtection = protection?.groups[group]
+      const rawGroup = toolRule?.group ?? groupOf?.(name)
+      const mcpTypedGroup = rawGroup !== undefined && isMcpGroupId(rawGroup) ? rawGroup : undefined
+      if (rawGroup !== undefined && mcpTypedGroup === undefined) {
+        const groupProtection = protection?.groups[rawGroup]
         if (groupProtection?.injection === 'always') return false
         if (groupProtection?.injection === 'never') return true
-        if (ruleDenied(policy.toolGroups[group], presetId)) return true
+        if (!ruleDenied(policy.toolGroups[rawGroup], presetId)) return false
+        if (unlockedTools.has(name) || unlockedGroups.has(rawGroup)) return false
+        return true
       }
-      return mcpInjectionDenied(policy, presetId, name)
+      if (unlockedTools.has(name)) return false
+      const server =
+        mcpTypedGroup !== undefined
+          ? mcpTypedGroup.slice(MCP_GROUP_PREFIX.length)
+          : mcpServerOf !== undefined
+            ? mcpServerOf(name)
+            : policyMcpServer(policy, name)
+      if (server === undefined) return false
+      if (unlockedGroups.has(mcpGroupId(server))) return false
+      return ruleDenied(policy.mcp[server], presetId)
     })
     .sort()
 }
@@ -363,6 +391,7 @@ export class McpPolicyController {
   private policy: InjectionPolicy = emptyPolicy()
   private readonly toolMasks = new Map<string, () => void>()
   private readonly toolSignatures = new Map<string, string>()
+  private readonly observedTools = new Map<string, ToolDefinitionLike>()
   private readonly skillMasks = new Map<string, (() => void)[]>()
   private readonly skillSignatures = new Map<string, string>()
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -374,6 +403,7 @@ export class McpPolicyController {
   private protectionStatus: ProtectionStatusInfo = {}
   private groupOfTool: (tool: string) => string | undefined = () => undefined
   private denyModeValue: 'restrictable' | 'global' = 'restrictable'
+  private sessionState: ((sessionId: string) => SessionToolUnlock | undefined) | undefined
   private readonly applyErrors = new Map<string, string>()
 
   constructor(
@@ -467,6 +497,12 @@ export class McpPolicyController {
     this.reapply()
   }
 
+  /** Install the per-session unlock lookup used while compiling live Agents. */
+  setSessionStateProvider(provider: ((sessionId: string) => SessionToolUnlock | undefined) | undefined): void {
+    this.sessionState = provider
+    this.reapply()
+  }
+
   /** Recompile every live Agent after a group or protection-affecting write. */
   reapply(): void {
     this.applyAll()
@@ -475,6 +511,15 @@ export class McpPolicyController {
   /** Whether deny uses the per-Agent restrictable set or the global fallback. */
   denyMode(): 'restrictable' | 'global' {
     return this.denyModeValue
+  }
+
+  /**
+   * Model-facing definitions observed before this controller's masks were
+   * installed. DSH hides restricted tools from getAll(), so this catalog keeps
+   * the metadata needed to describe hidden tools to the model.
+   */
+  observedToolDefinitions(): readonly ToolDefinitionLike[] {
+    return [...this.observedTools.values()]
   }
 
   /** The first current per-Agent apply failure, if any. */
@@ -569,6 +614,17 @@ export class McpPolicyController {
     }
   }
 
+  /** Resolve one Agent's MCP tools against the server names this Host knows now. */
+  private mcpServerResolver(): (toolName: string) => string | undefined {
+    const known = new Set<string>(Object.keys(this.policy.mcp))
+    try {
+      for (const name of configuredMcpServerNames(this.host)) known.add(name)
+    } catch {
+      // Keep the policy keys as the usable set.
+    }
+    return (toolName) => resolveMcpServer(toolName, known)
+  }
+
   private applyAll(): void {
     const live = new Set<string>()
     let agents: readonly PolicyAgent[] = []
@@ -577,9 +633,10 @@ export class McpPolicyController {
     } catch {
       agents = []
     }
+    const mcpServerOf = this.mcpServerResolver()
     for (const agent of agents) {
       live.add(agent.id)
-      this.applyAgent(agent)
+      this.applyAgent(agent, mcpServerOf)
     }
     for (const id of [...this.toolMasks.keys()]) {
       if (!live.has(id)) this.release(id)
@@ -593,15 +650,19 @@ export class McpPolicyController {
     if (live.size === 0) this.applyErrors.clear()
   }
 
-  private applyAgent(agent: PolicyAgent): void {
+  private applyAgent(agent: PolicyAgent, mcpServerOf = this.mcpServerResolver()): void {
     const preset = this.presetOf(agent) ?? this.defaultId
-    this.applyTools(agent, preset)
+    this.applyTools(agent, preset, mcpServerOf)
     void this.applySkills(agent, preset).catch(() => {
       // Skill discovery is optional; a failing provider leaves the mask as is.
     })
   }
 
-  private applyTools(agent: PolicyAgent, preset: string | undefined): void {
+  private applyTools(
+    agent: PolicyAgent,
+    preset: string | undefined,
+    mcpServerOf: (toolName: string) => string | undefined,
+  ): void {
     if (this.protectionStatus.error !== undefined) {
       this.setApplyError(agent.id, `保护配置不可用：${this.protectionStatus.error}`)
       return
@@ -611,6 +672,9 @@ export class McpPolicyController {
     if (tools.restrict === undefined) {
       this.setApplyError(agent.id, '注入应用失败：工具服务不支持 restrict')
       return
+    }
+    for (const definition of toolDefinitions(tools, agent)) {
+      this.observedTools.set(definition.name, definition)
     }
     const restrict = tools.restrict.bind(tools)
     let restrictable: Iterable<string> | undefined
@@ -625,6 +689,8 @@ export class McpPolicyController {
     const deny = compileToolDeny(this.policy, preset, names, {
       groupOf: this.groupOfTool,
       protection: this.protectionConfig,
+      ...(this.sessionState === undefined ? {} : { session: this.sessionState(agent.id) }),
+      mcpServerOf,
     })
     const signature = deny.join('\n')
     if (this.toolSignatures.get(agent.id) === signature) {

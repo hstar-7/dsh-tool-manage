@@ -5,6 +5,21 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循
 [语义化版本](https://semver.org/spec/v2.0.0.html)。
 
+## [未发布]
+
+### 变更
+
+- 新增会话级工具解锁：AI 可在当前会话通过受保护的 `session_visibility_manage` 查询隐藏工具组，并临时解锁一个组或单个工具（含 MCP 服务器虚拟组 `mcp:<server>` 与单个 MCP 工具）；解锁状态按 sessionId 存在插件附属文件里，系统提示词只注入隐藏的可解锁组。工具组支持可选 `description`（上限 500 字符）。
+- `issue_manage` 与 `session_visibility_manage` 由保护名单 `serverTools` 固定始终注入，MCP 注入规则都藏不掉它们；关闭内置服务的注入只会隐藏该服务的其他工具。测试模式提醒不再因注入规则隐藏 `issue_manage` 而静默失效。
+- 合并重复的管理工具语义：`skill_roots` 并入 `skill_manage`（`list_roots` / `set_roots`），`catalog` 并入 `visibility_manage`（`tools` / `tool` / `presets`），MCP/Skill 注入规则写入合并为 `set_injection`（带 `kind`）。
+- 精简管理工具与动作描述，保留非标准行为和约束；合并后为 5 个，新增会话解锁工具后共 6 个。
+
+### 修复
+
+- 会话级可见性把 MCP 工具从 `default` 分组中拆出，按 MCP 服务器归为虚拟组 `mcp:<server>`；`session_visibility_manage` 的分组查询、单个/整组解锁与隐藏组提示均支持 MCP，修复 MCP 解锁不生效。
+- 窄屏下顶部两组标签各自换行铺满，不再挤在半宽容器里横向截断。
+- 问题列表行：展开箭头移到最左、与勾选框交换位置；展开后箭头朝下。
+
 ## [0.4.0] - 2026-12-15
 
 ### 新增

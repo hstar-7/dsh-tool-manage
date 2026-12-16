@@ -6,7 +6,7 @@ answers:
   - Agent 能用哪些管理工具？
   - 测试模式怎么触发？
 owner: hcstar
-last_check: 2026-12-11
+last_check: 2026-12-16
 sources:
   - src/host/routes.ts
   - src/host/agent-tools.ts
@@ -48,7 +48,7 @@ sources:
 | POST     | `/dsh-tool-manage/mcp/diagnose`        | 重跑一次配置的 stdio 命令并抓取终端输出（`name`, `windowMs?`）          |
 | GET      | `/dsh-tool-manage/tools`               | 非 MCP 工具、分组、保护状态、注入错误与失效配置                         |
 | GET      | `/dsh-tool-manage/tool-groups`         | 分组、归属、原始数据与读写状态                                          |
-| POST     | `/dsh-tool-manage/tool-group/save`     | 新建/改名分组（`id?`, `name`）                                          |
+| POST     | `/dsh-tool-manage/tool-group/save`     | 新建/改名分组，或更新/清空描述（`id?`, `name?`, `description?`）        |
 | POST     | `/dsh-tool-manage/tool-group/delete`   | 删除分组并回退成员（`id`）                                              |
 | POST     | `/dsh-tool-manage/tool-group/assign`   | 批量移动工具到分组（`tool` 或 `tools[]` + `group`；`default` 清除归属） |
 | POST     | `/dsh-tool-manage/config-issue/delete` | 删除失效配置或清除未知归属（`source`, `items`）                         |
@@ -74,17 +74,16 @@ MCP 的 stdio 传输把子进程 stderr `inherit` 给 Host 进程，面板拿不
 
 内置 MCP 服务名为 `dsh-tool-manage`，由插件在回环地址随机端口启动并注册进 `mcp-manager`。它暴露以下管理工具：
 
-| 工具                | 动作                                                                                                            |
-| ------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `mcp_manage`        | `list` / `get` / `create` / `update` / `delete` / `test` / `restart` / `enable` / `disable` / `set_icon`        |
-| `skill_manage`      | `list` / `get` / `create` / `update` / `delete` / `read_resource`                                               |
-| `skill_roots`       | `list` / `set`（`set` 整体替换自定义根目录，`[]` 清空）                                                         |
-| `visibility_manage` | `get` / `set_mcp_injection` / `set_skill_injection` / `remove_injection`                                        |
-| `catalog`           | `tools`（列全部非 MCP 工具）/ `tool`（读一个工具的 schema）/ `presets`（预设与当前预设）                        |
-| `variable_manage`   | `list` / `get` / `create` / `update` / `delete`                                                                 |
-| `issue_manage`      | `report`（四类 target + title/detail/evidence/severity；环境类可不填 name）/ `list`；状态和级别只能由人在面板改 |
+| 工具                        | 动作                                                                                                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `mcp_manage`                | `list` / `get` / `create` / `update` / `delete` / `test` / `restart` / `enable` / `disable` / `set_icon`                                                                                   |
+| `skill_manage`              | `list` / `get` / `create` / `update` / `delete` / `read_resource` / `list_roots` / `set_roots`（整体替换自定义根目录，绝对路径、最多 20，`[]` 清空）                                       |
+| `visibility_manage`         | `get` / `set_injection`（`kind: mcp\|skill`，`name`、`default`、`presets`）/ `remove_injection` / `tools`（列全部非 MCP 工具）/ `tool`（读一个工具的 schema）/ `presets`（预设与当前预设） |
+| `session_visibility_manage` | `list` / `group_tools` / `tools` / `unlock_group` / `unlock_tool`；可选 `format: text\|json`（默认 text）                                                                                  |
+| `variable_manage`           | `list` / `get` / `create` / `update` / `delete`                                                                                                                                            |
+| `issue_manage`              | `report`（四类 target + title/detail/evidence/severity；环境类可不填 name）/ `list`；状态和级别只能由人在面板改                                                                            |
 
-`delete` 类动作要求显式 `confirm: true`。变量值只有在调用方的读权限允许时才返回；写权限和删除权限按人/AI 分开记录。
+`delete` 类动作要求显式 `confirm: true`。变量值只有在调用方的读权限允许时才返回；写权限和删除权限按人/AI 分开记录。`issue_manage` 与 `session_visibility_manage` 由保护名单固定始终注入：注入规则（服务级默认与预设覆盖）藏不掉它们，只会隐藏 `dsh-tool-manage` 服务的其他工具。会话级解锁的动作语义、返回形状与存储见 [会话级工具解锁](session-visibility.md)。
 
 ### 测试模式（DEV）
 
@@ -94,4 +93,5 @@ MCP 的 stdio 传输把子进程 stderr `inherit` 给 Host 进程，面板拿不
 
 - [参考速查](reference.md)
 - [工具分组与保护配置](tool-groups.md)
+- [会话级工具解锁](session-visibility.md)
 - [架构](architecture.md)

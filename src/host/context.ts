@@ -21,6 +21,10 @@ export interface ChildContext {
   }
   /** Present when the plugin injected the `mcpManager` service. */
   mcpManager?: McpManagerFace
+  /** Present when the plugin injected the `systemPrompt` service. */
+  systemPrompt?: PromptContextLike
+  /** Present when the plugin injected the `sessionQuery` service. */
+  sessionQuery?: SessionQueryLike
 }
 
 /** One server a plugin contributes to the MCP manager for its own lifetime. */
@@ -42,6 +46,22 @@ export interface McpManagerRegistrationEntry {
 /** The MCP manager surface the plugin uses to publish its own server. */
 export interface McpManagerFace {
   register(name: string, entry: McpManagerRegistrationEntry): () => void
+}
+
+/** Minimal dynamic prompt context shape used by the session visibility prompt. */
+export interface PromptContextLike {
+  context(input: {
+    name: string
+    order: number
+    text: string | ((context: { agent?: unknown; session?: { id?: string } }) => string)
+    interpolate?: boolean
+    required?: boolean
+  }): () => void
+}
+
+/** Minimal session query shape used for orphan sidecar reconciliation. */
+export interface SessionQueryLike {
+  listSessions?(signal?: AbortSignal): Promise<readonly { header?: { id?: unknown } }[]>
 }
 
 /** The Cordis plugin context surface this Host half uses. */

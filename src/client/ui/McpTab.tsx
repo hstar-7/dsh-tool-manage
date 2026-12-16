@@ -19,6 +19,7 @@ import type {
   PolicyStatusInfo,
   VariableSummaryInfo,
 } from '../../shared/contracts.js'
+import { OWN_SERVER_NAMES } from '../../shared/identity.js'
 import { mapEntryStrings, toNativeToken, toSugarToken } from '../../shared/variables.js'
 import type { ConfigFormHandle, ConfigFormSnapshot, McpManagerRemote, McpProbeResult, Translator } from '../context.js'
 import { deleteConfigIssues, fetchMcpServers, fetchMcpTools, fetchPolicy, fetchVariables, savePolicy } from '../api.js'
@@ -814,6 +815,7 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
                 </div>
               </div>
               <HintCard>{t('mcp.providedHint')}</HintCard>
+              {OWN_SERVER_NAMES.includes(selected) ? <HintCard>{t('mcp.ownIssueHint')}</HintCard> : null}
               {renderProbe()}
               <AgentInjectionCard key={selected} target={selected} kind="mcp" t={t} />
               <ToolList tools={availableTools} error={toolsError} t={t} server={selected} />

@@ -18,10 +18,11 @@
 
 | 问题                                            | 看这里                                                                   | 状态   | 最后核对   |
 | ----------------------------------------------- | ------------------------------------------------------------------------ | ------ | ---------- |
-| 这个插件整体怎么工作？                          | [docs/architecture.md](docs/architecture.md)                             | 已验证 | 2026-12-06 |
-| HTTP 路由、Agent MCP 工具、数据写到哪里？       | [docs/reference.md](docs/reference.md)、[docs/routes.md](docs/routes.md) | 已验证 | 2026-12-15 |
-| 非 MCP 工具怎么分组、保护配置固定了什么？       | [docs/tool-groups.md](docs/tool-groups.md)                               | 已验证 | 2026-12-06 |
-| 怎么把工具/Skill/分组标成测试模式？             | [docs/routes.md](docs/routes.md)                                         | 已验证 | 2026-12-06 |
+| 这个插件整体怎么工作？                          | [docs/architecture.md](docs/architecture.md)                             | 已验证 | 2026-12-16 |
+| HTTP 路由、Agent MCP 工具、数据写到哪里？       | [docs/reference.md](docs/reference.md)、[docs/routes.md](docs/routes.md) | 已验证 | 2026-12-16 |
+| 非 MCP 工具怎么分组、保护配置固定了什么？       | [docs/tool-groups.md](docs/tool-groups.md)                               | 已验证 | 2026-12-16 |
+| 会话级工具解锁/隐藏工具组提示怎么工作？         | [docs/session-visibility.md](docs/session-visibility.md)                 | 已验证 | 2026-12-16 |
+| 怎么把工具/Skill/分组标成测试模式？             | [docs/routes.md](docs/routes.md)                                         | 已验证 | 2026-12-16 |
 | 本地怎么构建、测试、看界面？                    | [docs/development.md](docs/development.md)                               | 已验证 | 2026-12-15 |
 | GitHub 安装为什么能直接装、不用 `allowBuilds`？ | [docs/development.md](docs/development.md)                               | 已验证 | 2026-12-02 |
 | 日常开发要不要提交 `lib/`？                     | [docs/development.md](docs/development.md)                               | 已验证 | 2026-12-02 |
@@ -38,6 +39,7 @@
 - [docs/reference.md](docs/reference.md) — 包、存储位置、策略形状、输入边界。
 - [docs/routes.md](docs/routes.md) — HTTP 路由、Agent 管理工具、测试模式触发。
 - [docs/tool-groups.md](docs/tool-groups.md) — 工具分组、保护配置、组级注入/测试、失效与未知。
+- [docs/session-visibility.md](docs/session-visibility.md) — 会话级工具解锁与隐藏工具组提示：AI 工具面、存储、保护、子会话、异常。
 - [docs/development.md](docs/development.md) — 构建/测试、代码结构、`lib/` 发版策略、本地验证。
 - [docs/releasing.md](docs/releasing.md) — 版本规则、bootstrap、OIDC 发布、手动兜底。
 - [docs/decisions/registry.md](docs/decisions/registry.md) — 已定决策及理由/代价，只追加不改写。

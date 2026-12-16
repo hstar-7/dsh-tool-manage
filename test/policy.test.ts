@@ -7,7 +7,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { compileSkillHides, compileToolDeny, normalizePolicy, policyPath } from '../lib/index.js'
+import {
+  compileSkillHides,
+  compileToolDeny,
+  normalizePolicy,
+  policyPath,
+  resolveMcpServer,
+  resolveServerProtection,
+} from '../lib/index.js'
 
 const names = ['mcp__github__search', 'mcp__github__create_issue', 'bash', 'mnemon_recall', 'run_code']
 
@@ -38,6 +45,53 @@ test('MCP injection defaults and per-preset overrides deny whole servers', () =>
   assert.deepEqual(compileToolDeny(policy, 'standard', names), ['mcp__github__create_issue', 'mcp__github__search'])
   assert.deepEqual(compileToolDeny(policy, 'review', names), [])
   assert.deepEqual(compileToolDeny(policy, undefined, names), [])
+})
+
+test('own tools are protected by the protection document, not a name exemption', () => {
+  const policy = normalizePolicy({
+    version: 6,
+    mcp: {
+      'dsh-tool-manage': { default: false, presets: { review: false } },
+      'dsh-tool-manage-local': { default: false, presets: {} },
+    },
+  })
+  const primary = [
+    'mcp__dsh-tool-manage__issue_manage',
+    'mcp__dsh-tool-manage__session_visibility_manage',
+    'mcp__dsh-tool-manage__visibility_manage',
+    'bash',
+  ]
+  // Without protection rules, switching the server off hides every own tool.
+  assert.deepEqual(compileToolDeny(policy, 'standard', primary), [
+    'mcp__dsh-tool-manage__issue_manage',
+    'mcp__dsh-tool-manage__session_visibility_manage',
+    'mcp__dsh-tool-manage__visibility_manage',
+  ])
+  const protection = {
+    version: 1 as const,
+    groups: { default: { locked: [], injection: 'configurable' as const } },
+    tools: {
+      run_code: { group: 'default', locked: [], injection: 'always' as const },
+    },
+    serverTools: {
+      issue_manage: { group: 'default', locked: [], injection: 'always' as const },
+      session_visibility_manage: { group: 'default', locked: [], injection: 'always' as const },
+    },
+  }
+  const resolved = resolveServerProtection(protection, 'dsh-tool-manage')
+  assert.deepEqual(compileToolDeny(policy, 'standard', primary, { protection: resolved }), [
+    'mcp__dsh-tool-manage__visibility_manage',
+  ])
+  // A direct protection entry can hide even the report tool; nothing is exempt by name.
+  const hostile = {
+    version: 1 as const,
+    groups: { default: { locked: [], injection: 'configurable' as const } },
+    tools: { 'mcp__dsh-tool-manage__issue_manage': { locked: [], injection: 'never' as const } },
+  }
+  assert.deepEqual(
+    compileToolDeny(policy, 'standard', ['mcp__dsh-tool-manage__issue_manage'], { protection: hostile }),
+    ['mcp__dsh-tool-manage__issue_manage'],
+  )
 })
 
 test('without an injection rule no tool is denied', () => {
@@ -182,4 +236,98 @@ test('a group-level always overrides a false policy rule', () => {
     protection,
   })
   assert.deepEqual(deny, [])
+})
+
+test('session unlocks override a hidden group unless protection forbids it', () => {
+  const policy = normalizePolicy({
+    version: 6,
+    toolGroups: { ops: { default: false, presets: {} } },
+  })
+  const protection = {
+    version: 1 as const,
+    groups: { default: { locked: [], injection: 'configurable' as const } },
+    tools: {
+      bash: { locked: [], injection: 'never' as const },
+    },
+  }
+  const groupOf = (): string => 'ops'
+  assert.deepEqual(
+    compileToolDeny(policy, 'standard', ['bash', 'read'], {
+      groupOf,
+      protection,
+      session: { unlockedGroups: ['ops'] },
+    }),
+    ['bash'],
+  )
+  assert.deepEqual(
+    compileToolDeny(policy, 'standard', ['bash', 'read'], {
+      groupOf,
+      protection,
+      session: { unlockedTools: ['read'] },
+    }),
+    ['bash'],
+  )
+})
+test('session unlocks override hidden MCP server groups and tools unless protection forbids it', () => {
+  const policy = normalizePolicy({
+    version: 6,
+    mcp: { github: { default: false, presets: {} } },
+  })
+  const names = ['mcp__github__search', 'mcp__github__create_issue']
+  assert.deepEqual(compileToolDeny(policy, 'standard', names, { session: { unlockedGroups: ['mcp:github'] } }), [])
+  assert.deepEqual(
+    compileToolDeny(policy, 'standard', names, { session: { unlockedTools: ['mcp__github__search'] } }),
+    ['mcp__github__create_issue'],
+  )
+  const protection = {
+    version: 1 as const,
+    groups: { default: { locked: [], injection: 'configurable' as const } },
+    tools: { mcp__github__search: { locked: [], injection: 'never' as const } },
+  }
+  assert.deepEqual(
+    compileToolDeny(policy, 'standard', names, {
+      protection,
+      session: { unlockedGroups: ['mcp:github'], unlockedTools: ['mcp__github__search'] },
+    }),
+    ['mcp__github__search'],
+  )
+})
+
+test('MCP server resolution keeps actual servers with shared prefixes distinct', () => {
+  const policy = normalizePolicy({
+    version: 6,
+    mcp: { a: { default: false, presets: {} } },
+  })
+  const known = ['a', 'a__b']
+  const mcpServerOf = (name: string) => resolveMcpServer(name, known)
+  // The tool belongs to server a__b, which has no rule; rule a must not hide it.
+  assert.deepEqual(compileToolDeny(policy, 'standard', ['mcp__a__b__x', 'mcp__a__y'], { mcpServerOf }), ['mcp__a__y'])
+  assert.deepEqual(
+    compileToolDeny(policy, 'standard', ['mcp__a__b__x', 'mcp__a__y'], {
+      mcpServerOf,
+      session: { unlockedGroups: ['mcp:a__b'] },
+    }),
+    ['mcp__a__y'],
+  )
+})
+
+test('an mcp:-typed group from groupOf is still handled by the MCP branch', () => {
+  const policy = normalizePolicy({
+    version: 6,
+    mcp: { github: { default: false, presets: {} } },
+    toolGroups: { ops: { default: true, presets: {} } },
+  })
+  assert.deepEqual(
+    compileToolDeny(policy, 'standard', ['mcp__github__search'], {
+      groupOf: () => 'mcp:github',
+    }),
+    ['mcp__github__search'],
+  )
+  assert.deepEqual(
+    compileToolDeny(policy, 'standard', ['mcp__github__search'], {
+      groupOf: () => 'mcp:github',
+      session: { unlockedGroups: ['mcp:github'] },
+    }),
+    [],
+  )
 })

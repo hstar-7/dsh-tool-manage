@@ -79,6 +79,34 @@ function managerOf(ctx: HostContext): McpManagerFace | undefined {
 }
 
 /**
+ * Names of MCP servers this Host currently knows about, from both the stored
+ * settings row and the live manager. Used only for name-to-server resolution
+ * of `mcp__<server>__<tool>`; any read failure degrades to the remaining
+ * sources.
+ */
+export function configuredMcpServerNames(ctx: { get(name: string): unknown }): string[] {
+  const host = ctx as HostContext
+  const names = new Set<string>()
+  try {
+    const snapshot = readMcpConfig(host)
+    for (const name of Object.keys(snapshot?.servers ?? {})) names.add(name)
+  } catch {
+    // Fall through to the live manager and its config.
+  }
+  try {
+    const manager = managerOf(host)
+    for (const view of manager?.list?.() ?? []) {
+      const name = asRecord(view)?.['name']
+      if (typeof name === 'string' && name !== '') names.add(name)
+    }
+    for (const name of Object.keys(manager?.config?.servers?.get() ?? {})) names.add(name)
+  } catch {
+    // A missing or failing manager leaves the policy keys as the usable set.
+  }
+  return [...names]
+}
+
+/**
  * Read the stored server map and its revision.
  *
  * The row id is `mcp-manager` in every shipped profile; a renamed row is found

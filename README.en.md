@@ -3,7 +3,7 @@
 **English** | [简体中文](README.md)
 
 [![CI](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml/badge.svg)](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/@hcstar/dsh-tool-manage/next.svg)](https://www.npmjs.com/package/@hcstar/dsh-tool-manage)
+[![npm](https://img.shields.io/npm/v/@hcstar/dsh-tool-manage.svg)](https://www.npmjs.com/package/@hcstar/dsh-tool-manage)
 [![license](https://img.shields.io/npm/l/@hcstar/dsh-tool-manage.svg)](LICENSE)
 
 One sidebar entry for everything a DSH profile hands to the model: **MCP servers, Agent Skills, named variables, per-resource injection, and the rest of the tool registry** — without editing config files or memorising CLI commands.
@@ -20,6 +20,7 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 - **Variables are separate from secrets**: the plugin owns metadata, labels, descriptions, and permissions; values stay in the Harness credential store, with separate human/model read/write/delete rights.
 - **The Agent can operate too**: a built-in MCP server exposes the same management actions to the Agent.
 - **The Agent reports, the human decides**: the Agent records defects in Skills, MCP tools, core tools, or the runtime; the Issues tab filters and grades them, and turns any report into a repair prompt.
+- **Test mode**: mark a tool, Skill, or whole MCP server as DEV; the first real call from the AI gets a reminder to report defects, handy for gradual validation.
 - **Works on narrow screens**: below 720px the panel becomes a single column with a capped list, naturally scrolling detail, and a save bar in normal flow.
 
 ## Features
@@ -29,7 +30,7 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 - Lists servers from `mcp-manager` plus plugin-provided servers, with live status, tool count, and source.
 - Form editing for stdio / streamable-http entries; test, restart, enable/disable, and set a one/two-character or emoji icon.
 - Per-server Agent-preset injection. The built-in `dsh-tool-manage` server is read-only here, so it cannot be deleted by accident.
-- A stuck connection is explainable: the status tag opens the state timeline, retry plan, and last error; for stdio servers, **Startup log** re-runs the command and shows the real terminal output, with secret values redacted.
+- A stuck connection is explainable: the status tag opens the state timeline, retry plan, and last error; the timeline is kept in Host memory and clears on restart. For stdio servers, **Startup log** re-runs the command and shows the real terminal output, with secret values redacted.
 - Destructive actions ask for confirmation.
 
 ![MCP servers](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/mcp-servers.png)
@@ -45,9 +46,17 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 
 ### Issues
 
-- The Agent reports through the built-in `issue_manage` tool: a Skill, an MCP tool, a core tool, or the current runtime, with severity suggestion / normal / severe / blocking. Repeats increment the count and raise severity only until a person sets it; a resolved issue reopens.
+- The Agent reports through the built-in `issue_manage` tool (always injected; the injection policy cannot hide it): a Skill, an MCP tool, a core tool, or the current runtime, with severity suggestion / normal / severe / blocking. Repeats increment the count and raise severity only until a person sets it; a resolved issue reopens.
 - Filter by status, kind, and severity; copy one or many reports as Markdown; bulk mark resolved or dismissed.
 - Select any report and choose Handle: pick a workspace and Agent preset, add extra instructions, render the repair prompt, and request a new session draft. The prompt template is editable from the gear button on the Issues tab. MCP and core-tool reports are diagnosed and recorded, not edited upstream.
+
+![Issues](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/issues.png)
+
+### Test mode
+
+- Turn on test mode from an MCP server, Skill, or tool detail; the tool table on an MCP server page has a **Test** column for individual tools, and the MCP/Skill lists show a highlighted DEV badge. A server-level mark covers that server's current and future tools.
+- When the Agent actually calls a marked target, it receives a one-time `【测试模式】` reminder to report real defects through `issue_manage`; it is not disturbed when there is nothing real to report.
+- Only a human can change marks in the panel; the Agent cannot mark itself. Each live Agent is reminded once per effective mark, including nested PTC calls. Resuming a session or reloading the plugin reminds it again.
 
 ### Variables
 
@@ -60,15 +69,16 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 ### Other tools
 
 - Collect Host-registered non-MCP tools into custom groups, with the default group as the fallback.
+- Groups can carry a description so the AI knows why tools are hidden; MCP servers also appear as groups (`mcp:<server>`), and the AI can discover hidden groups and temporarily unlock a group or one tool for the current session through `session_visibility_manage`, with prompt injection limited to hidden groups and state isolated per session.
 - Add or move tools in bulk from a group page or while creating a group; each group can inject its tools into selected Agent presets and enable test mode, and a row expands for its parameter schema or group selector.
 - `run_code` stays in the default group and is always visible; protected group capabilities cannot be changed.
-- Invalid or temporarily unreadable rules collect under "Issues" for batch deletion; unknown rows stay read-only to avoid accidental deletion.
+- Invalid or temporarily unreadable rules collect under "Anomalies" for batch deletion; unknown rows stay read-only to avoid accidental deletion.
 
 ![Other tools](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/other-tools.png)
 
 ### Mobile
 
-Below 720px the panel switches to one column: the list is capped, detail scrolls naturally, save/delete actions return to document flow, and dialogs become bottom sheets. These are real 390px-wide captures:
+Below 720px the panel switches to one column: the two tab groups each wrap onto their own full-width row, the list is capped, detail scrolls naturally, save/delete actions return to document flow, and dialogs become bottom sheets. These are real 390px-wide captures:
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/mobile-mcp.png" width="320" alt="MCP servers on a phone">
@@ -86,7 +96,7 @@ dsh plugin --profile web add @hcstar/dsh-tool-manage
 dsh restart
 ```
 
-The npm package ships a prebuilt `lib/`, so no install-time build script runs. A `0.x` API is still unstable, but plain releases go to npm `latest`; only `-rc`/`-beta` pre-releases use `next`.
+The npm package ships a prebuilt `lib/`, so no install-time build script runs. A `0.x` API is still unstable, but plain releases go to npm `latest`; only `-alpha`/`-rc`/`-beta` pre-releases use `next`.
 
 ### From GitHub
 
@@ -103,7 +113,7 @@ Pin a commit rather than a floating branch. If you change the source and install
 
 ```bash
 pnpm pack
-dsh plugin --profile web add ./hcstar-dsh-tool-manage-0.1.1.tgz
+dsh plugin --profile web add ./hcstar-dsh-tool-manage-0.4.0.tgz
 dsh restart
 ```
 
@@ -120,11 +130,12 @@ A `file:` dependency reads the repository's `lib/` directly, so run `pnpm build`
 
 ## First run
 
-1. Open **Tool manager** in the left sidebar. The tabs are MCP servers, Skills, and Other, with Variables and Issues as feature pages.
+1. Open **Tool manager** in the left sidebar. The tabs are split into two groups: **Tools** (MCP servers, Skills, Other) and **Feature pages** (Variables, Issues).
 2. In **MCP servers**, click **New server**, fill in the command or URL, and use **Test** before saving.
 3. In **Skills**, pick a skill, edit its description or body, then click **Save changes**. Read-only skills are marked.
 4. In **Variables**, create a variable and set human/model read/write/delete permissions; reference it as `{{name}}` in an MCP form.
 5. In **Other**, create a group and move tools into it; configure injection and test mode per group, and expand a tool to inspect its parameter schema.
+6. In **Issues**, review reports from the Agent, filter by status, severity, or kind, and mark them resolved, dismiss them, or generate a repair prompt.
 
 ## Where data lives
 
@@ -134,7 +145,12 @@ A `file:` dependency reads the repository's `lib/` directly, so run `pnpm build`
 | Skills            | `$DSH_HOME/skills`, `$DSH_AGENTS_HOME/skills`, and custom roots            |
 | Variable metadata | `$DSH_HOME/dsh-tool-manage/variables.json`                                 |
 | Variable values   | `$DSH_HOME/.credentials.yaml` (Harness credential store)                   |
+| Tool groups       | `$DSH_HOME/dsh-tool-manage/tool-groups.json`                               |
+| Session unlock    | `$DSH_HOME/dsh-tool-manage/sessions/<session>.json`                        |
 | Injection policy  | `$DSH_HOME/dsh-tool-manage/policy.json`                                    |
+| Issues            | `$DSH_HOME/dsh-tool-manage/issues.json`                                    |
+| Issue prompt      | `$DSH_HOME/dsh-tool-manage/issue-settings.json`                            |
+| DEV marks         | `$DSH_HOME/dsh-tool-manage/dev-targets.json`                               |
 
 For the full route list, Agent-side MCP tools, and policy shape, see [Reference](docs/reference.md).
 

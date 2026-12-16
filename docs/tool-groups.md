@@ -7,7 +7,7 @@ answers:
   - 保护配置固定了哪些行为？
   - 组级注入、组级测试和失效配置怎么工作？
 owner: hcstar
-last_check: 2026-12-06
+last_check: 2026-12-16
 sources:
   - protection.json
   - src/shared/tool-groups.ts
@@ -31,9 +31,10 @@ sources:
 - 每个非 MCP 工具恰好属于一个分组：`assignments[工具名]` 有值就用它，否则归 `default`。
 - `default` 是虚拟分组，不写入文件，不能改名或删除，组级测试固定受保护；它的注入规则可以配置。
 - 自定义分组存在 `tool-groups.json`，可改名、删除、配置组级注入和组级测试。删除分组时成员回到 `default`，同时删除该组的注入规则和组级测试标记；工具自己的测试标记保留。
+- 分组可带可选 `description`（上限 500 字符）向 AI 解释被隐藏的组；自定义组存 `groups.<id>.description`，默认组存 `defaultDescription`。面板创建弹窗、详情和 `POST /tool-group/save` 都可设置/清空。
 - 组详情页和新建分组弹窗都提供“添加工具”多选器：搜索、勾选、一次写入；新建时可以先选工具再创建。
 - `run_code` 固定在 `default`，不能换组、不能单独测、没有参数配置；它的注入固定为始终可见。
-- MCP 工具不属于任何工具分组；`mcp__*` 永远不会出现在分组里。
+- MCP 工具不属于 `tool-groups.json` 里的用户工具分组；`mcp__*` 不会出现在面板分组里，但会话级可见性会把同一 MCP 服务器的工具归为虚拟组 `mcp:<server>`（见 [会话级工具解锁](session-visibility.md)）。
 
 ## 存储
 
@@ -50,7 +51,10 @@ sources:
 ```json
 {
   "version": 1,
-  "groups": { "ops": { "name": "运维", "createdAt": "...", "updatedAt": "..." } },
+  "defaultDescription": "默认工具",
+  "groups": {
+    "ops": { "name": "运维", "description": "集群与发布", "createdAt": "...", "updatedAt": "..." }
+  },
   "assignments": { "acp_cache": "ops" }
 }
 ```
@@ -69,16 +73,24 @@ sources:
   },
   "tools": {
     "run_code": { "group": "default", "locked": ["group", "toolTest", "config"], "injection": "always" }
+  },
+  "serverTools": {
+    "issue_manage": { "group": "default", "locked": ["group", "toolTest", "config"], "injection": "always" },
+    "session_visibility_manage": {
+      "group": "default",
+      "locked": ["group", "toolTest", "config"],
+      "injection": "always"
+    }
   }
 }
 ```
 
-`locked` 是可扩展的能力名列表；未知能力忽略，便于前向兼容。`injection` 取 `configurable` / `always` / `never`。
+`locked` 是可扩展的能力名列表；未知能力忽略，便于前向兼容。`injection` 取 `configurable` / `always` / `never`。`serverTools` 声明插件自有 MCP 工具的逻辑名，启动后按实际注册 server 名展开为 public name；两个字段都必须声明且 `injection: always`。
 
 ## 注入与测试
 
-- 组级注入规则按 Agent 预设覆盖 `default`；优先级：工具级保护 > 组级保护 > 组注入规则 > 允许。
-- 注入通过 Agent 自己可 `restrict` 的工具名列表计算；`run_code` 是 DSH 保留的 PTC 通道，永远不会进入 deny。
+- 组级注入规则按 Agent 预设覆盖 `default`；单层内单工具 > 分组/服务，层间会话解锁可覆盖隐藏的组规则；优先级：工具/组保护 > 会话解锁 > 组注入规则 > 允许。
+- 注入通过 Agent 自己可 `restrict` 的工具名列表计算；`run_code` 与 `serverTools` 中的 `issue_manage`、`session_visibility_manage` 由保护名单固定始终可见（不进入 deny），不再有按名称写死的豁免；关闭服务注入只会隐藏该服务的其他工具。
 - 组级测试标记覆盖该组当前和以后新增的工具，工具行的单测开关显示“随分组”并禁用；每个 Agent 对每个生效标记只提醒一次。
 - 组级标记优先于 MCP 服务标记；同一工具不会因为两个标记收到两次提醒。
 

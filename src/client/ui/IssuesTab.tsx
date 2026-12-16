@@ -649,6 +649,7 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
         ) : (
           <>
             <div className="tm-issueTableHead">
+              <span />
               <span>
                 <input
                   type="checkbox"
@@ -659,7 +660,6 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
                   onChange={toggleAll}
                 />
               </span>
-              <span />
               <span>{t('issues.col.title')}</span>
               <span className="tm-colKind">{t('issues.col.kind')}</span>
               <span className="tm-colSeverity">{t('issues.col.severity')}</span>
@@ -886,16 +886,6 @@ function IssueRow({
           }
         }}
       >
-        <span className="tm-rowCheck">
-          <input
-            type="checkbox"
-            className="tm-check"
-            checked={checked}
-            aria-label={t('issues.selectOne', { title: issue.title })}
-            onClick={(event) => event.stopPropagation()}
-            onChange={onToggleCheck}
-          />
-        </span>
         <button
           type="button"
           className="tm-devTableToggle"
@@ -908,6 +898,16 @@ function IssueRow({
         >
           <ChevronRightIcon size={14} className="tm-devChevron" />
         </button>
+        <span className="tm-rowCheck">
+          <input
+            type="checkbox"
+            className="tm-check"
+            checked={checked}
+            aria-label={t('issues.selectOne', { title: issue.title })}
+            onClick={(event) => event.stopPropagation()}
+            onChange={onToggleCheck}
+          />
+        </span>
         <span className="tm-rowTitleCell">
           <span className="tm-rowTitleText">{issue.title}</span>
           <span className="tm-rowTitleSub">{clip(targetLabel(issue.target, t), 90)}</span>

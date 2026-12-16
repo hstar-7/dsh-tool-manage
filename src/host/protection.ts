@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 
 import type { ProtectionConfig, ProtectionStatusInfo } from '../shared/protection.js'
 import { normalizeProtection } from '../shared/protection.js'
+import { ISSUE_MANAGE_TOOL, SESSION_VISIBILITY_TOOL } from '../shared/identity.js'
 
 /** Resolve the package root from either the built `lib/index.js` or `src/host`. */
 function packageRoot(): string {
@@ -47,8 +48,37 @@ function assertUsable(config: ProtectionConfig, path: string): ProtectionConfig 
   if (config.groups['default'] === undefined) {
     throw new Error('protection: groups.default must be declared')
   }
+  for (const logical of [ISSUE_MANAGE_TOOL, SESSION_VISIBILITY_TOOL]) {
+    const rule = config.serverTools?.[logical]
+    if (rule === undefined) {
+      throw new Error(`protection: serverTools.${logical} must be declared`)
+    }
+    if (rule.injection !== 'always') {
+      throw new Error(`protection: serverTools.${logical}.injection must be "always"`)
+    }
+    if (rule.group !== undefined && rule.group !== 'default') {
+      throw new Error(`protection: serverTools.${logical}.group must be "default"`)
+    }
+  }
   void path
   return config
+}
+
+/**
+ * Expand the logical own-server protection rules to the public MCP names that
+ * the running DSH actually exposes. The package document never writes a
+ * name that depends on which server-name fallback won.
+ */
+export function resolveServerProtection(
+  config: ProtectionConfig | undefined,
+  serverName: string | undefined,
+): ProtectionConfig | undefined {
+  if (config === undefined || serverName === undefined || config.serverTools === undefined) return config
+  const tools = { ...config.tools }
+  for (const [logical, rule] of Object.entries(config.serverTools)) {
+    tools[`mcp__${serverName}__${logical}`] = rule
+  }
+  return { ...config, tools }
 }
 
 /** Read and validate the document synchronously (plugin startup). */

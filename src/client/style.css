@@ -3010,7 +3010,12 @@
     padding: 12px 14px;
   }
 
+  .tm-tabGroups {
+    flex-wrap: wrap;
+  }
+
   .tm-tabs {
+    flex: 1 1 100%;
     align-self: stretch;
     width: 100%;
   }
@@ -4302,6 +4307,10 @@
 
 .tm-issueRow[data-open='true'] {
   background: var(--dsw-alias-bg-layer-2);
+}
+
+.tm-issueRow[data-open='true'] .tm-devChevron {
+  transform: rotate(90deg);
 }
 
 .tm-rowCheck {

@@ -3,7 +3,7 @@
 [English](README.en.md) | **简体中文**
 
 [![CI](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml/badge.svg)](https://github.com/hstar-7/dsh-tool-manage/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/@hcstar/dsh-tool-manage/next.svg)](https://www.npmjs.com/package/@hcstar/dsh-tool-manage)
+[![npm](https://img.shields.io/npm/v/@hcstar/dsh-tool-manage.svg)](https://www.npmjs.com/package/@hcstar/dsh-tool-manage)
 [![license](https://img.shields.io/npm/l/@hcstar/dsh-tool-manage.svg)](LICENSE)
 
 一个侧边栏入口，统一管理 DSH profile 交给模型的一切：**MCP 服务、Agent Skills、命名变量、按资源注入，以及工具注册表的其余部分**。不用改配置文件，也不用记 CLI。
@@ -20,7 +20,7 @@
 - **变量与凭据分离**：元数据、显示名、描述和权限由插件管；真正的值留在 Harness 凭据库，人和 AI 的读/写/删权限分开。
 - **Agent 也能操作**：插件注册一个内置 MCP 服务，Agent 可以用同一套工具管理 MCP、Skills、变量和注入策略。
 - **问题由 AI 上报、人来定夺**：Agent 在使用中把 Skill / MCP / 工具或运行环境的缺陷记下来；问题页支持分级、筛选、标记状态，并把任意问题一键生成修复提示词。
-- **测试模式**：把某个工具、Skill 或整个 MCP 服务标为 DEV；AI 第一次真正调用时收到一次上报提醒，适合灰度验证新工具。
+- **测试模式**：把某个工具、Skill 或整个 MCP 服务标为 DEV；AI 第一次真正调用时收到上报提醒，适合灰度验证新工具。
 - **窄屏可用**：手机或窄窗口下自动切成单列，列表限高、详情自然滚动，保存栏不会压住内容。
 
 ## 功能
@@ -30,7 +30,7 @@
 - 列出 `mcp-manager` 配置的服务和插件注册的服务，显示实时连接状态、工具数量和来源。
 - 表单编辑 stdio / streamable-http 服务；支持测试连接、重启、启用/停用、设置单/双字符或 emoji 图标。
 - 按 Agent 预设控制每个服务的工具注入；插件自带的 `dsh-tool-manage` 服务只读展示，避免误删。
-- 连接卡住时不再只有一句话：点状态标签看状态时间线、重试计划和最后一次错误；stdio 服务还能点「启动日志」重跑命令、抓取真实终端输出（密钥值自动遮盖）。
+- 连接卡住时不再只有一句话：点状态标签看状态时间线、重试计划和最后一次错误；状态时间线保存在 Host 内存，重启后清空。stdio 服务还能点「启动日志」重跑命令、抓取真实终端输出（密钥值自动遮盖）。
 - 删除前二次确认。
 
 ![MCP 服务](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/mcp-servers.png)
@@ -46,15 +46,17 @@
 
 ### 问题
 
-- Agent 通过内置 MCP 的 `issue_manage` 上报 Skill、MCP 工具、系统工具或当前运行环境的问题，并按建议/一般/严重/阻塞分级；重复上报累加次数且只升不降，但人工改过级别后不再被上报覆盖，已解决的会重开。
+- Agent 通过内置 MCP 的 `issue_manage`（始终注入，注入策略关不掉它）上报 Skill、MCP 工具、系统工具或当前运行环境的问题，并按建议/一般/严重/阻塞分级；重复上报累加次数且只升不降，但人工改过级别后不再被上报覆盖，已解决的会重开。
 - 问题页按状态/类型/级别筛选，支持单条或批量复制 Markdown、批量标记已解决/忽略。
 - 勾选任意问题「一键处理」：可改工作区、Agent 预设并补充额外描述，生成修复提示词并请求打开新会话草稿；提示词模板可在问题页右上角设置里修改。MCP 与系统工具只诊断记录，不要求改上游。
+
+![问题](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/issues.png)
 
 ### 测试模式
 
 - 在 MCP 服务、Skill 或工具详情页打开测试模式；MCP 服务详情里的工具表格有「测试」列，可直接给单个工具开关；左侧 MCP 服务与 Skill 列表会显示高亮 DEV 标记。服务级标记覆盖该服务当前和以后新增的工具。
 - AI 实际调用被标记目标后，会收到一次 `【测试模式】` 提醒，要求发现真实问题就用 `issue_manage` 上报；没有真实问题不会打扰。
-- 标记只由人在面板修改，AI 不能自标；每个会话对每个生效标记只提醒一次，PTC 嵌套调用同样生效。
+- 标记只由人在面板修改，AI 不能自标；每个 live Agent 对每个生效标记只提醒一次，PTC 嵌套调用同样生效。会话恢复或插件重载后会重新提醒一次。
 
 ### 变量
 
@@ -67,6 +69,7 @@
 ### 其他工具
 
 - 把 Host 注册的非 MCP 工具收进可自定义的分组：默认分组兜底；组详情和新建分组弹窗都能多选工具一次性加入或移动。
+- 分组可填写描述，用于告诉 AI 为什么这些工具被隐藏；MCP 服务器也作为分组（`mcp:<server>`）参与，AI 在当前会话可发现隐藏组并通过 `session_visibility_manage` 临时解锁一个组或单个工具，提示词只注入隐藏组，状态按会话隔离。
 - 每个分组可单独设置注入到哪些 Agent 预设，也可给整组打开测试模式；工具行展开可看参数 schema 并改所属分组。
 - `run_code` 固定在默认分组、始终可见；受保护的分组能力不可改。
 - 失效或暂时读不到的规则集中到“异常”列表，可批量删除；未知条目只读，避免误删。
@@ -75,7 +78,7 @@
 
 ### 移动端
 
-低于 720px 时切换为单列：列表限高、详情自然滚动，保存/删除按钮回到文档流，对话框变成底部抽屉。下面两张是 390px 宽度的实际截图：
+低于 720px 时切换为单列：顶部两组标签各自换行铺满，列表限高、详情自然滚动，保存/删除按钮回到文档流，对话框变成底部抽屉。下面两张是 390px 宽度的实际截图：
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/mobile-mcp.png" width="320" alt="手机上的 MCP 服务列表与详情">
@@ -93,7 +96,7 @@ dsh plugin --profile web add @hcstar/dsh-tool-manage
 dsh restart
 ```
 
-npm 包内已经带好 `lib/`，不会在安装时执行构建脚本。`0.x` 在语义化版本里仍是非稳定 API，但普通版本发布到 npm 的 `latest`；只有 `-rc`/`-beta` 预发布在 `next`。
+npm 包内已经带好 `lib/`，不会在安装时执行构建脚本。`0.x` 在语义化版本里仍是非稳定 API，但普通版本发布到 npm 的 `latest`；只有带 `-alpha`/`-rc`/`-beta` 的预发布在 `next`。
 
 ### 从 GitHub
 
@@ -110,7 +113,7 @@ dsh restart
 
 ```bash
 pnpm pack
-dsh plugin --profile web add ./hcstar-dsh-tool-manage-0.1.1.tgz
+dsh plugin --profile web add ./hcstar-dsh-tool-manage-0.4.0.tgz
 dsh restart
 ```
 
@@ -127,11 +130,12 @@ dsh restart
 
 ## 第一次使用
 
-1. 打开左侧栏 **工具管理**；顶部标签是 MCP 服务、Skills、其他，功能页还有变量和问题。
+1. 打开左侧栏 **工具管理**；顶部标签分两组：**工具**（MCP 服务、Skills、其他）和 **功能页面**（变量、问题）。
 2. 在 **MCP 服务** 点 **新建服务**，填命令或 URL，先 **测试连接** 再保存。
 3. 在 **Skills** 选一个技能，改描述或正文，点 **保存更改**；只读技能会标出来。
 4. 在 **变量** 新建变量，设置人和 AI 的读/写/删权限；在 MCP 表单里用 `{{name}}` 引用。
 5. 在 **其他** 新建分组、把工具移进去，按组设置注入和测试；展开工具可确认参数 schema。
+6. 在 **问题** 查看 AI 上报的问题，按状态、级别或类型筛选，并标记已解决、忽略或一键生成修复提示词。
 
 ## 数据写到哪里
 
@@ -142,7 +146,11 @@ dsh restart
 | 变量元数据 | `$DSH_HOME/dsh-tool-manage/variables.json`                   |
 | 变量值     | `$DSH_HOME/.credentials.yaml`（Harness 凭据库）              |
 | 工具分组   | `$DSH_HOME/dsh-tool-manage/tool-groups.json`                 |
+| 会话解锁   | `$DSH_HOME/dsh-tool-manage/sessions/<session>.json`          |
 | 注入策略   | `$DSH_HOME/dsh-tool-manage/policy.json`                      |
+| 问题       | `$DSH_HOME/dsh-tool-manage/issues.json`                      |
+| 问题提示词 | `$DSH_HOME/dsh-tool-manage/issue-settings.json`              |
+| DEV 标记   | `$DSH_HOME/dsh-tool-manage/dev-targets.json`                 |
 
 完整路由、MCP 工具和策略字段见 [参考](docs/reference.md)。
 

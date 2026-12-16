@@ -376,6 +376,8 @@ export interface ToolGroupInfo {
   id: string
   /** Host-provided name; the panel localizes the built-in `default` label. */
   name: string
+  /** Optional description used by the panel and the hidden-group prompt. */
+  description?: string
   /** True for the virtual `default` group. */
   builtin: boolean
   /** Current member names, resolved from assignments and protection overrides. */
@@ -424,7 +426,10 @@ export interface OtherToolsResult {
 export interface ToolGroupSaveRequest {
   /** Absent creates a group; present renames it. */
   id?: string
-  name: string
+  /** Required for create; optional for an existing group when only description changes. */
+  name?: string
+  /** Empty string clears the description; absent keeps it. */
+  description?: string
 }
 
 /** `POST /dsh-tool-manage/tool-group/delete` request. */

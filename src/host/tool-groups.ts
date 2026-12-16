@@ -19,6 +19,7 @@ import {
   MAX_GROUPS,
   TOOL_GROUP_ID,
   emptyToolGroupDocument,
+  normalizeGroupDescription,
   normalizeGroupName,
   normalizeToolGroupDocument,
 } from '../shared/tool-groups.js'
@@ -236,6 +237,7 @@ export function buildToolGroups(
   out.push({
     id: DEFAULT_GROUP_ID,
     name: DEFAULT_GROUP_ID,
+    ...(document.defaultDescription === undefined ? {} : { description: document.defaultDescription }),
     builtin: true,
     members: (members.get(DEFAULT_GROUP_ID) ?? []).sort((left, right) => left.localeCompare(right)),
     injection: policy.toolGroups[DEFAULT_GROUP_ID] ?? ALLOW_ALL,
@@ -251,6 +253,7 @@ export function buildToolGroups(
     out.push({
       id,
       name: record.name,
+      ...(record.description === undefined ? {} : { description: record.description }),
       builtin: false,
       members: (members.get(id) ?? []).sort((left, right) => left.localeCompare(right)),
       injection: policy.toolGroups[id] ?? ALLOW_ALL,
@@ -291,6 +294,12 @@ export function enrichTool(
 export function groupNameOf(document: ToolGroupDocument, id: string): string | undefined {
   if (id === DEFAULT_GROUP_ID) return 'default'
   return document.groups[id]?.name
+}
+
+/** Resolve one group's description, including the virtual default group. */
+export function groupDescriptionOf(document: ToolGroupDocument, id: string): string | undefined {
+  if (id === DEFAULT_GROUP_ID) return document.defaultDescription
+  return document.groups[id]?.description
 }
 
 /** One serialized mutation queue, local to the store. */
@@ -379,8 +388,9 @@ export class ToolGroupStore {
   }
 
   /** Create one custom group. */
-  async createGroup(nameInput: unknown): Promise<ToolGroupRecord & { id: string }> {
+  async createGroup(nameInput: unknown, descriptionInput?: unknown): Promise<ToolGroupRecord & { id: string }> {
     const name = normalizeGroupName(nameInput)
+    const description = descriptionInput === undefined ? undefined : normalizeGroupDescription(descriptionInput)
     return await this.serialized(async () => {
       const read = await readToolGroups(this.path)
       this.assertWritable(read)
@@ -391,7 +401,12 @@ export class ToolGroupStore {
       }
       const id = this.generateId(name, document)
       const now = new Date().toISOString()
-      const record: ToolGroupRecord = { name, createdAt: now, updatedAt: now }
+      const record: ToolGroupRecord = {
+        name,
+        ...(description === undefined ? {} : { description }),
+        createdAt: now,
+        updatedAt: now,
+      }
       document.groups[id] = record
       await writeToolGroups(this.path, document)
       this.applyRead({ document, warnings: read.warnings, writeBlocked: false, readable: true })
@@ -399,30 +414,54 @@ export class ToolGroupStore {
     })
   }
 
-  /** Rename one custom group. */
-  async renameGroup(id: string, nameInput: unknown): Promise<ToolGroupRecord> {
-    const name = normalizeGroupName(nameInput)
+  /** Update a group's name and/or description; the default group accepts description only. */
+  async saveGroup(id: string, patch: { name?: unknown; description?: unknown }): Promise<ToolGroupRecord | undefined> {
+    if (id === DEFAULT_GROUP_ID && patch.name !== undefined) throw new Error('默认分组不能改名')
+    const nextName = patch.name === undefined ? undefined : normalizeGroupName(patch.name)
+    const hasDescription = Object.prototype.hasOwnProperty.call(patch, 'description')
+    const nextDescription = hasDescription ? normalizeGroupDescription(patch.description) : undefined
     return await this.serialized(async () => {
       const read = await readToolGroups(this.path)
       this.assertWritable(read)
       const document = read.document
-      if (id === DEFAULT_GROUP_ID) throw new Error('默认分组不能改名')
+      if (id === DEFAULT_GROUP_ID) {
+        if (!hasDescription) throw new Error('缺少要修改的字段')
+        if (nextDescription === undefined) delete document.defaultDescription
+        else document.defaultDescription = nextDescription
+        await writeToolGroups(this.path, document)
+        this.applyRead({ document, warnings: read.warnings, writeBlocked: false, readable: true })
+        return undefined
+      }
       const record = document.groups[id]
       if (record === undefined) throw new Error('分组不存在')
-      if (this.protection()?.groups[id]?.locked.includes('rename') === true) throw new Error('该分组受保护，不能改名')
-      if (
-        Object.entries(document.groups).some(
-          ([other, group]) => other !== id && group.name.toLowerCase() === name.toLowerCase(),
-        )
-      ) {
-        throw new Error(`分组名 "${name}" 已存在`)
+      if (nextName !== undefined) {
+        if (this.protection()?.groups[id]?.locked.includes('rename') === true) throw new Error('该分组受保护，不能改名')
+        if (
+          Object.entries(document.groups).some(
+            ([other, group]) => other !== id && group.name.toLowerCase() === nextName.toLowerCase(),
+          )
+        ) {
+          throw new Error(`分组名 "${nextName}" 已存在`)
+        }
+        record.name = nextName
       }
-      record.name = name
+      if (hasDescription) {
+        if (nextDescription === undefined) delete record.description
+        else record.description = nextDescription
+      }
+      if (nextName === undefined && !hasDescription) throw new Error('缺少要修改的字段')
       record.updatedAt = new Date().toISOString()
       await writeToolGroups(this.path, document)
       this.applyRead({ document, warnings: read.warnings, writeBlocked: false, readable: true })
       return record
     })
+  }
+
+  /** Rename one custom group. */
+  async renameGroup(id: string, nameInput: unknown): Promise<ToolGroupRecord> {
+    const record = await this.saveGroup(id, { name: nameInput })
+    if (record === undefined) throw new Error('分组不存在')
+    return record
   }
 
   /** Delete one custom group; its members fall back to default. */

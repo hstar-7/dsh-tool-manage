@@ -179,6 +179,132 @@ test('reads restrictable tool names from the 0.3 names API with the Agent scope'
   }
 })
 
+test('captures model-facing tool definitions before applying restrictions', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tm-policy-'))
+  const path = join(dir, 'policy.json')
+  try {
+    const { host, emit, agents } = fakeHost()
+    const controller = new McpPolicyController(host, path)
+    await controller.start()
+    const calls: Call[] = []
+    const agent = {
+      id: 'a1',
+      session: { header: { agentPreset: 'standard' } },
+      ctx: {
+        tools: {
+          names() {
+            const names = definitions.map((definition) => definition.name)
+            return { restrictable: new Set(names), known: new Set(names) }
+          },
+          visible() {
+            return new Map(definitions.map((definition) => [definition.name, definition]))
+          },
+          restrict(filter: { deny?: readonly string[] }): () => void {
+            calls.push({ deny: [...(filter.deny ?? [])] })
+            return () => {}
+          },
+        },
+        skills: {
+          async list() {
+            return []
+          },
+          register(): () => void {
+            return () => {}
+          },
+        },
+      },
+    }
+    agents.push(agent)
+    emit('agent/created', { agent })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.deepEqual(
+      controller
+        .observedToolDefinitions()
+        .map((definition) => definition.name)
+        .sort(),
+      definitions.map((definition) => definition.name).sort(),
+    )
+    void calls
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('session unlock state is applied to live agents and re-applied on change', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tm-policy-'))
+  const path = join(dir, 'policy.json')
+  try {
+    const { host, agents } = fakeHost()
+    const calls: Call[] = []
+    const agent = {
+      id: 'a1',
+      session: { header: { agentPreset: 'standard' } },
+      ctx: {
+        tools: {
+          names() {
+            return {
+              restrictable: new Set(['bash', 'mcp__github__search']),
+              known: new Set(['bash', 'mcp__github__search']),
+            }
+          },
+          restrict(filter: { deny?: readonly string[] }): () => void {
+            calls.push({ deny: [...(filter.deny ?? [])] })
+            return () => {}
+          },
+        },
+        skills: {
+          async list() {
+            return []
+          },
+          register(): () => void {
+            return () => {}
+          },
+        },
+      },
+    }
+    agents.push(agent)
+    const controller = new McpPolicyController(host, path)
+    controller.setToolContext({
+      protection: {
+        version: 1,
+        groups: {
+          default: { locked: [], injection: 'configurable' },
+          ops: { locked: [], injection: 'configurable' },
+        },
+        tools: { run_code: { group: 'default', locked: [], injection: 'always' } },
+      },
+      protectionStatus: {},
+      groupOf: (tool) => (tool === 'bash' ? 'ops' : undefined),
+      denyMode: 'restrictable',
+    })
+    await controller.start()
+    await controller.save(
+      normalizePolicy({
+        version: 6,
+        mcp: { github: { default: false } },
+        toolGroups: { ops: { default: false, presets: {} } },
+      }),
+    )
+    assert.deepEqual(calls.at(-1), { deny: ['bash', 'mcp__github__search'] })
+    controller.setSessionStateProvider((sessionId) =>
+      sessionId === 'a1' ? { unlockedGroups: ['ops'], unlockedTools: [] } : undefined,
+    )
+    assert.deepEqual(calls.at(-1), { deny: ['mcp__github__search'] })
+    controller.setSessionStateProvider((sessionId) =>
+      sessionId === 'a1' ? { unlockedGroups: [], unlockedTools: ['bash'] } : undefined,
+    )
+    assert.deepEqual(calls.at(-1), { deny: ['mcp__github__search'] })
+    controller.setSessionStateProvider((sessionId) =>
+      sessionId === 'a1' ? { unlockedGroups: ['mcp:github'], unlockedTools: [] } : undefined,
+    )
+    assert.deepEqual(calls.at(-1), { deny: ['bash'] })
+    controller.setSessionStateProvider(undefined)
+    assert.deepEqual(calls.at(-1), { deny: ['bash', 'mcp__github__search'] })
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('a preset switch re-applies through the committed projection', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'tm-policy-'))
   const path = join(dir, 'policy.json')

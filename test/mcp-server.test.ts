@@ -102,7 +102,14 @@ test('MCP server negotiates, lists the six tools, and calls them', async () => {
     ).tools
     assert.deepEqual(
       tools.map((tool) => tool.name),
-      ['mcp_manage', 'skill_manage', 'skill_roots', 'visibility_manage', 'catalog', 'variable_manage', 'issue_manage'],
+      [
+        'mcp_manage',
+        'skill_manage',
+        'visibility_manage',
+        'session_visibility_manage',
+        'variable_manage',
+        'issue_manage',
+      ],
     )
     assert.equal(tools[0]?.inputSchema.type, 'object')
     assert.ok(Array.isArray(tools[0]?.inputSchema.oneOf))
@@ -111,7 +118,7 @@ test('MCP server negotiates, lists the six tools, and calls them', async () => {
       jsonrpc: '2.0',
       id: 3,
       method: 'tools/call',
-      params: { name: 'catalog', arguments: { action: 'presets' } },
+      params: { name: 'visibility_manage', arguments: { action: 'presets' } },
     })
     const presetsResult = presets.body['result'] as { content: { text?: string }[]; isError?: boolean }
     assert.match(presetsResult.content[0]?.text ?? '', /"standard"/)
