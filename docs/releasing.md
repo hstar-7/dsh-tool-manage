@@ -87,7 +87,7 @@ npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能�
 
 4. 新信任关系必须在 **2 天**内完成一次真实 OIDC 发布，否则过期；配好后尽快走下面的发布流程。
 
-5. 可选加固：npmjs.com → 包 → **Settings** → **Publishing access** → 要求 2FA 并禁止 token；删除不用的 token。`bootstrap` dist-tag 目前仍在，有 dist-tag 权限时可删：
+5. 可选加固：npmjs.com → 包 → **Settings** → **Publishing access** → 要求 2FA 并禁止 token；删除不用的 token。`bootstrap` dist-tag 已于 2026-12-17 清理；后续如再出现，可用有 dist-tag 权限的账号删除：
 
    ```bash
    npm dist-tag rm @hcstar/dsh-tool-manage bootstrap
@@ -123,7 +123,7 @@ npm 不允许新包的**第一次**发布走 OIDC：包必须先存在，才能�
    - 从 `CHANGELOG.md` 抽对应段落；
    - `npm publish --access public --tag <latest|next>`，用 OIDC；普通版本用 `latest`，带 `-alpha`/`-rc`/`-beta` 的预发布用 `next`，该版本已存在则跳过发布；
    - 用该段落建 GitHub Release。
-7. 检查 npm 页面和 GitHub Release。`npm dist-tag ls @hcstar/dsh-tool-manage` 的 `latest` 应指向刚发布的普通版本；`next` 只留给预发布；当前 `next` 指向 0.2.0-alpha.1（比 `latest` 旧），清理需要 npm 2FA（见 G-010，`bootstrap` 可保留或删除）。GitHub 上只有预发布 tag 应为 prerelease。发布后工作流失败也不要复用 tag；发新的 patch 向前修。**npm 注册表可见性可能滞后**：工作流成功但 `npm view` 仍 404 时先等几分钟再复查（v0.5.0 实测约 3 分钟后才出现），不要据此重发或删 tag。
+7. 检查 npm 页面和 GitHub Release。`npm dist-tag ls @hcstar/dsh-tool-manage` 的 `latest` 应指向刚发布的普通版本；`next` 只留给预发布（2026-12-17 已清理历史 `next` 与 `bootstrap`，当前只剩 `latest: 0.5.0`；后续清理需要 npm 登录/2FA，见 G-010）。GitHub 上只有预发布 tag 应为 prerelease。发布后工作流失败也不要复用 tag；发新的 patch 向前修。**npm 注册表可见性可能滞后**：工作流成功但 `npm view` 仍 404 时先等几分钟再复查（v0.5.0 实测约 3 分钟后才出现），不要据此重发或删 tag。
 
 ## 上架插件市场
 
