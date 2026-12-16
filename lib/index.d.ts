@@ -33,6 +33,12 @@ interface ProtectionConfig {
     version: 1;
     groups: Record<string, ProtectionGroupRule>;
     tools: Record<string, ProtectionToolRule>;
+    /**
+     * Tool rules keyed by the logical tool name under this plugin's own MCP
+     * server. The Host expands each key to the actual public name at runtime;
+     * package files never need to know which server-name fallback won.
+     */
+    serverTools?: Record<string, ProtectionToolRule>;
 }
 /** Why the protection document could not be used, plus its path. */
 interface ProtectionStatusInfo {
@@ -329,6 +335,8 @@ interface ToolGroupInfo {
     id: string;
     /** Host-provided name; the panel localizes the built-in `default` label. */
     name: string;
+    /** Optional description used by the panel and the hidden-group prompt. */
+    description?: string;
     /** True for the virtual `default` group. */
     builtin: boolean;
     /** Current member names, resolved from assignments and protection overrides. */
@@ -392,6 +400,75 @@ interface VariableSaveRequest {
         human?: Partial<VariablePermissions>;
         ai?: Partial<VariablePermissions>;
     };
+}
+
+/**
+ * Session-level tool visibility state.
+ *
+ * The stored document is sparse: it records only explicit unlocks. Hidden is
+ * the default produced by the existing policy layers; an unlocked group or
+ * tool overrides a group-policy hide for the current session unless protection
+ * forbids it.
+ */
+/** Version this build writes. */
+declare const SESSION_VISIBILITY_VERSION = 1;
+/** Bound one session's explicit unlock lists. */
+declare const MAX_SESSION_TOOL_ENTRIES = 200;
+/** MCP server groups are namespaced because server names allow mixed case and underscores. */
+declare const MCP_GROUP_PREFIX = "mcp:";
+/** The session group id for one MCP server. */
+declare function mcpGroupId(server: string): string;
+/** Whether an id is an MCP server group id. */
+declare function isMcpGroupId(value: string): boolean;
+/** Whether an id is a valid session unlock group: a tool group or an MCP server group. */
+declare function isSessionGroupId(value: string): boolean;
+/** The canonical session-level unlock state. */
+interface SessionVisibilityState {
+    version: 1;
+    unlockedGroups: string[];
+    unlockedTools: string[];
+}
+/** The subset the deny compiler needs from one session. */
+interface SessionToolUnlock {
+    unlockedGroups?: readonly string[];
+    unlockedTools?: readonly string[];
+}
+/** A document with no unlocks. */
+declare function emptySessionVisibilityState(): SessionVisibilityState;
+/** Validate and copy one stored session file. Structural damage throws. */
+declare function normalizeSessionVisibilityState(input: unknown): SessionVisibilityState;
+/** Result shapes returned by the session visibility tool. */
+interface SessionGroupSummary {
+    id: string;
+    name: string;
+    description?: string;
+    toolCount: number;
+    unlocked: boolean;
+}
+interface SessionGroupToolsResult {
+    groupId: string;
+    name: string;
+    description?: string;
+    unlocked: boolean;
+    visible: {
+        name: string;
+    }[];
+    hidden: {
+        name: string;
+        description: string;
+        descriptionTruncated?: boolean;
+    }[];
+}
+interface SessionToolDetail {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+    group: string;
+    visible: boolean;
+}
+interface SessionToolsResult {
+    tools: SessionToolDetail[];
+    missing: string[];
 }
 
 /**
@@ -489,15 +566,23 @@ interface CompileToolDenyOptions {
     groupOf?: (tool: string) => string | undefined;
     /** Protection document; absent when it failed to load (the caller refuses to apply). */
     protection?: ProtectionConfig;
+    /** Explicit unlocks for one session; overrides group-policy hides but not protection. */
+    session?: SessionToolUnlock;
+    /**
+     * Resolve the actual server owning an MCP tool. The controller passes this
+     * from the host's known server names so a server such as `a__b` is not
+     * attributed to policy rule `a`; absent callers fall back to policy keys.
+     */
+    mcpServerOf?: (toolName: string) => string | undefined;
 }
 /**
  * Compute the tool names one preset must not see.
  *
  * Priority: tool-level protection > group-level protection > group policy rule
- * > default allow. MCP server rules still apply. `run_code` is never a deny
- * candidate: DSH reserves it as the PTC presentation transport and rejects a
- * restriction that names it, and the protection loader requires its
- * `injection: "always"` invariant.
+ * > session unlock > default allow. MCP server rules still apply to tools
+ * outside groups. The reserved `run_code` and this plugin's own tools carry
+ * `injection: "always"` in the protection document, so they never rely on
+ * name-based exemptions in this compiler.
  */
 declare function compileToolDeny(policy: InjectionPolicy, presetId: string | undefined, toolNames: readonly string[], options?: CompileToolDenyOptions): string[];
 /** One skill the policy hides: enough to shadow it in the Agent's catalog. */
@@ -521,6 +606,7 @@ declare class McpPolicyController {
     private policy;
     private readonly toolMasks;
     private readonly toolSignatures;
+    private readonly observedTools;
     private readonly skillMasks;
     private readonly skillSignatures;
     private timer;
@@ -532,6 +618,7 @@ declare class McpPolicyController {
     private protectionStatus;
     private groupOfTool;
     private denyModeValue;
+    private sessionState;
     private readonly applyErrors;
     constructor(host: PolicyHost, path: string);
     /** Load the document and start watching agents, presets, tools, and skills. */
@@ -552,10 +639,18 @@ declare class McpPolicyController {
         groupOf: (tool: string) => string | undefined;
         denyMode: 'restrictable' | 'global';
     }): void;
+    /** Install the per-session unlock lookup used while compiling live Agents. */
+    setSessionStateProvider(provider: ((sessionId: string) => SessionToolUnlock | undefined) | undefined): void;
     /** Recompile every live Agent after a group or protection-affecting write. */
     reapply(): void;
     /** Whether deny uses the per-Agent restrictable set or the global fallback. */
     denyMode(): 'restrictable' | 'global';
+    /**
+     * Model-facing definitions observed before this controller's masks were
+     * installed. DSH hides restricted tools from getAll(), so this catalog keeps
+     * the metadata needed to describe hidden tools to the model.
+     */
+    observedToolDefinitions(): readonly ToolDefinitionLike[];
     /** The first current per-Agent apply failure, if any. */
     applyError(): string | undefined;
     private setApplyError;
@@ -577,6 +672,8 @@ declare class McpPolicyController {
      */
     private presetOf;
     private globalToolNames;
+    /** Resolve one Agent's MCP tools against the server names this Host knows now. */
+    private mcpServerResolver;
     private applyAll;
     private applyAgent;
     private applyTools;
@@ -602,6 +699,10 @@ interface ChildContext {
     };
     /** Present when the plugin injected the `mcpManager` service. */
     mcpManager?: McpManagerFace;
+    /** Present when the plugin injected the `systemPrompt` service. */
+    systemPrompt?: PromptContextLike;
+    /** Present when the plugin injected the `sessionQuery` service. */
+    sessionQuery?: SessionQueryLike;
 }
 /** One server a plugin contributes to the MCP manager for its own lifetime. */
 interface McpManagerRegistrationEntry {
@@ -621,6 +722,29 @@ interface McpManagerRegistrationEntry {
 /** The MCP manager surface the plugin uses to publish its own server. */
 interface McpManagerFace {
     register(name: string, entry: McpManagerRegistrationEntry): () => void;
+}
+/** Minimal dynamic prompt context shape used by the session visibility prompt. */
+interface PromptContextLike {
+    context(input: {
+        name: string;
+        order: number;
+        text: string | ((context: {
+            agent?: unknown;
+            session?: {
+                id?: string;
+            };
+        }) => string);
+        interpolate?: boolean;
+        required?: boolean;
+    }): () => void;
+}
+/** Minimal session query shape used for orphan sidecar reconciliation. */
+interface SessionQueryLike {
+    listSessions?(signal?: AbortSignal): Promise<readonly {
+        header?: {
+            id?: unknown;
+        };
+    }[]>;
 }
 /** The Cordis plugin context surface this Host half uses. */
 interface HostContext {
@@ -768,6 +892,288 @@ declare function createSkillDocument(registry: SkillRegistryFace | undefined, re
 declare function deleteSkillDocument(path: string, roots?: SkillRootInfo[]): Promise<void>;
 
 /**
+ * Bind one MCP session tool call to the Agent that initiated it.
+ *
+ * DSH's MCP client sends only the tool name and arguments over HTTP; it does
+ * not carry the calling Agent. A `tools/execute` wrapper around this plugin's
+ * own session tool serializes those calls and records `exec.agent.id` while
+ * the nested MCP request reaches our in-Host server.
+ */
+
+/** The current session of a nested management tool call. */
+declare class SessionCallContext {
+    private active;
+    private queue;
+    /** The session id recorded for the in-flight management call, if any. */
+    current(): string | undefined;
+    /** Serialize one call and hold its session while the nested call runs. */
+    run<T>(sessionId: string, task: () => Promise<T>): Promise<T>;
+}
+/**
+ * Attach the execute wrapper for one dynamic tool name.
+ * Only calls to this plugin's own session tool are serialized; every other
+ * tool call passes straight through.
+ */
+declare function attachSessionCallContext(ctx: HostContext, context: SessionCallContext, toolName: () => string | undefined): void;
+
+/** The directory holding all session sidecar files. */
+declare function sessionsDir(environment?: NodeJS.ProcessEnv, home?: string): string;
+/** The file path for one session id. */
+declare function sessionStatePath(sessionId: string, environment?: NodeJS.ProcessEnv, home?: string): string;
+/** Load, read, quarantine, and reconcile session sidecars. */
+declare class SessionVisibilityStore {
+    private readonly dir;
+    private readonly logger?;
+    private readonly states;
+    private readonly blocked;
+    private queue;
+    constructor(dir?: string, logger?: {
+        warn(message: string): void;
+    } | undefined);
+    private filePath;
+    /** Load the startup snapshot synchronously. */
+    loadSync(): void;
+    private quarantineSync;
+    /** The in-memory state for one session; never returned by reference. */
+    state(sessionId: string): SessionVisibilityState;
+    /** Replace one session's state after a successful write. */
+    set(sessionId: string, state: SessionVisibilityState): Promise<void>;
+    /** Remove sidecars whose session no longer exists; returns removed session ids. */
+    reconcile(existing: ReadonlySet<string>): Promise<string[]>;
+}
+
+/** One stored custom group. */
+interface ToolGroupRecord {
+    name: string;
+    description?: string;
+    createdAt: string;
+    updatedAt: string;
+}
+/** The complete stored document. */
+interface ToolGroupDocument {
+    version: 1;
+    groups: Record<string, ToolGroupRecord>;
+    assignments: Record<string, string>;
+    /** Optional description for the virtual `default` group. */
+    defaultDescription?: string;
+}
+/**
+ * Normalize one stored document.
+ *
+ * Structural damage throws (the Host quarantines the file). Individual bad
+ * groups and assignments are dropped with a warning so one hand-edited row
+ * cannot hide the rest.
+ */
+declare function normalizeToolGroupDocument(input: unknown): {
+    document: ToolGroupDocument;
+    warnings: string[];
+};
+/** Normalize a user-facing group name; throws a user-facing error when invalid. */
+declare function normalizeGroupName(input: unknown): string;
+/** Normalize a user-facing group description; empty clears, missing is handled by callers. */
+declare function normalizeGroupDescription(input: unknown): string | undefined;
+
+/** One read result, including the degraded states the routes must expose. */
+interface ToolGroupRead {
+    document: ToolGroupDocument;
+    warnings: string[];
+    writeBlocked: boolean;
+    /** False when the file existed but could not be trusted; health stays `unknown`. */
+    readable: boolean;
+}
+/** Resolve the group document under `$DSH_HOME`. */
+declare function toolGroupsPath(environment?: NodeJS.ProcessEnv, home?: string): string;
+/** Read the document synchronously, for plugin startup. */
+declare function readToolGroupsSync(path?: string): ToolGroupRead;
+/** Read the document asynchronously, for route mutations. */
+declare function readToolGroups(path?: string): Promise<ToolGroupRead>;
+/** Atomically replace the document. */
+declare function writeToolGroups(path: string, document: ToolGroupDocument): Promise<void>;
+/** Whether a group id currently exists, including the virtual default. */
+declare function hasToolGroup(document: ToolGroupDocument, id: string): boolean;
+/** Human label for one group. */
+declare function toolGroupLabel(document: ToolGroupDocument, id: string): string;
+/** The raw stored assignment, without protection or fallback. */
+declare function assignedGroupOf(document: ToolGroupDocument, tool: string): string | undefined;
+/** The effective group after protection overrides and fallback. */
+declare function effectiveGroupOf(document: ToolGroupDocument, protection: ProtectionConfig | undefined, tool: string): string;
+/** Merge tool- and group-level locks into the capabilities the tool row shows. */
+declare function protectionOf(protection: ProtectionConfig | undefined, tool: string, group: string): {
+    group: string;
+    locked: ProtectionLock[];
+    injection: ProtectionInjection;
+};
+/** Build the group rows the Other page renders from the current inventory. */
+declare function buildToolGroups(document: ToolGroupDocument, policy: InjectionPolicy, protection: ProtectionConfig | undefined, tools: readonly string[]): ToolGroupInfo[];
+/** Synthesize the reserved PTC transport tool the panel always shows. */
+declare function runCodeTool(protection: ProtectionConfig | undefined): OtherToolInfo;
+/** Enrich one collector row with group and protection data. */
+declare function enrichTool(tool: Omit<OtherToolInfo, 'group' | 'protection' | 'enforceable'>, document: ToolGroupDocument, protection: ProtectionConfig | undefined, enforceable: boolean): OtherToolInfo;
+/** Resolve one group's display name, or undefined when it is not a group. */
+declare function groupNameOf(document: ToolGroupDocument, id: string): string | undefined;
+/** Resolve one group's description, including the virtual default group. */
+declare function groupDescriptionOf(document: ToolGroupDocument, id: string): string | undefined;
+/** One serialized mutation queue, local to the store. */
+declare class ToolGroupStore {
+    private readonly path;
+    private readonly protection;
+    private document;
+    private warnings;
+    private writeBlocked;
+    private loaded;
+    private readable;
+    private queue;
+    constructor(path?: string, protection?: () => ProtectionConfig | undefined);
+    /** Load the startup snapshot synchronously. */
+    loadSync(): void;
+    /** Load the snapshot asynchronously. */
+    load(): Promise<void>;
+    private applyRead;
+    /** The current document. */
+    current(): ToolGroupDocument;
+    /** Non-fatal load warnings plus the blocked state. */
+    status(): {
+        warnings: string[];
+        writeBlocked: boolean;
+        loaded: boolean;
+        readable: boolean;
+    };
+    /** Effective group for one tool. */
+    groupOf(tool: string): string;
+    /** The raw assignment, or undefined when the tool follows default. */
+    assignedGroupOf(tool: string): string | undefined;
+    private serialized;
+    private assertWritable;
+    private generateId;
+    /** Create one custom group. */
+    createGroup(nameInput: unknown, descriptionInput?: unknown): Promise<ToolGroupRecord & {
+        id: string;
+    }>;
+    /** Update a group's name and/or description; the default group accepts description only. */
+    saveGroup(id: string, patch: {
+        name?: unknown;
+        description?: unknown;
+    }): Promise<ToolGroupRecord | undefined>;
+    /** Rename one custom group. */
+    renameGroup(id: string, nameInput: unknown): Promise<ToolGroupRecord>;
+    /** Delete one custom group; its members fall back to default. */
+    deleteGroup(id: string): Promise<{
+        members: string[];
+    }>;
+    /**
+     * Move one tool to a group.
+     * @param knownTools - current inventory names; the cap only counts resolvable members.
+     */
+    assignTool(toolInput: string, group: string, knownTools?: ReadonlySet<string>): Promise<void>;
+    /** Move several tools in one write; one invalid member aborts the whole batch. */
+    assignTools(toolInputs: readonly string[], group: string, knownTools?: ReadonlySet<string>): Promise<void>;
+    /** Remove an assignment without touching policy or the group itself. */
+    clearAssignment(toolInput: string): Promise<void>;
+}
+
+/**
+ * Session-level visibility service.
+ *
+ * Owns the AI-facing list/query/unlock operations, the hidden-group prompt,
+ * and the synchronous state lookup the deny compiler reads. Every calculation
+ * uses the current group membership, policy, protection, and session state;
+ * nothing is cached across a group or policy change.
+ */
+
+/** How many hidden tools one group may list in the system prompt. */
+declare const MAX_PROMPT_GROUP_TOOLS = 12;
+/** Total code-point budget for the hidden-group system prompt. */
+declare const MAX_PROMPT_TEXT = 4000;
+/** Code points kept from a tool or group description in compact output. */
+declare const MAX_COMPACT_DESCRIPTION = 200;
+/** Batch limit for the `tools` action. */
+declare const MAX_TOOL_LOOKUP = 20;
+/** The Agent shape visibility calculations need. */
+interface VisibilityAgent {
+    id: string;
+    session?: {
+        header?: {
+            agentPreset?: string;
+        };
+    };
+    ctx?: {
+        tools?: unknown;
+    };
+}
+/** Truncate text to a code-point budget, adding an ellipsis when shortened. */
+declare function truncateDescription(text: string, max?: number): {
+    text: string;
+    truncated: boolean;
+};
+/** The visibility service interface used by the Host routes/tools. */
+interface SessionVisibilityOptions {
+    /** Effective group for non-MCP tools; matches the policy compiler's resolver. */
+    groupOf: (tool: string) => string | undefined;
+    /** Runtime protection document (resolved for the registered own-server name). */
+    protection: () => ProtectionConfig | undefined;
+    /** Definitions observed before policy masks hid restricted tools. */
+    observedTools?: () => readonly ToolDefinitionLike[];
+    logger?: {
+        warn(message: string): void;
+    };
+}
+declare class SessionVisibilityService {
+    private readonly host;
+    private readonly policy;
+    private readonly groups;
+    private readonly store;
+    private readonly options;
+    constructor(host: HostContext, policy: McpPolicyController, groups: ToolGroupStore, store: SessionVisibilityStore, options: SessionVisibilityOptions);
+    /** The state read by the deny compiler and tool actions. */
+    stateOf(sessionId: string): SessionVisibilityState;
+    /** One Agent's preset with the same projection-first fallback as the policy controller. */
+    private presetFor;
+    /** The live Agent for a session, when one is still registered. */
+    private liveAgent;
+    /** Server names this Host currently knows about, used to resolve MCP public names. */
+    private knownMcpServers;
+    /**
+     * All tools with their effective group. Non-MCP tools come from the
+     * collector; MCP tools come from the global registry plus the observed
+     * catalog, which retains metadata after an Agent's mask hides them.
+     */
+    private inventory;
+    /**
+     * Names the Agent can actually see or hide. When the registry does not expose
+     * per-Agent restrictable names, treat every collected inventory name as
+     * available (the same global fallback the deny compiler uses).
+     */
+    private availableFor;
+    private deniedFor;
+    private groupRows;
+    private isNeverProtected;
+    private cleanState;
+    private persist;
+    /** List all tool groups with their current session unlock flag. */
+    list(sessionId: string, agent?: VisibilityAgent): SessionGroupSummary[];
+    /** Query one group: visible tools are names only, hidden tools carry compact descriptions. */
+    groupTools(sessionId: string, groupId: string, agent?: VisibilityAgent): SessionGroupToolsResult;
+    /** Query full metadata for a batch of tools; unknown names go to `missing`. */
+    tools(sessionId: string, names: readonly string[], agent?: VisibilityAgent): SessionToolsResult;
+    /** Unlock one tool group or MCP server group for this session. */
+    unlockGroup(sessionId: string, groupIdInput: string, agent?: VisibilityAgent): Promise<{
+        groupId: string;
+        unlockedGroups: string[];
+    }>;
+    /** Unlock one tool (including a single MCP tool) for this session. */
+    unlockTool(sessionId: string, toolInput: string): Promise<{
+        tool: string;
+        unlockedTools: string[];
+    }>;
+    /** Build the dynamic system-prompt context: only hidden, unlockable groups. */
+    promptText(agent?: VisibilityAgent): string;
+    /** Reconcile sidecars with all known sessions when the Host exposes the query service. */
+    reconcileSessions(): Promise<void>;
+}
+/** Register the dynamic hidden-group prompt context. */
+declare function attachSessionVisibilityPrompt(ctx: HostContext, service: SessionVisibilityService): void;
+
+/**
  * Minimal model-facing tool scaffolding for the Host half.
  *
  * The plugin ships no `@deepseek-ai/*` runtime import: a profile install
@@ -806,8 +1212,22 @@ declare class ToolError extends Error {
     constructor(code: string, message: string);
 }
 
-/** The seven model-facing tool definitions this plugin exposes. */
-declare function createToolManagerTools(ctx: HostContext, policy: McpPolicyController): ToolDefinitionFace[];
+/** Optional collaborators for the session visibility tool. */
+interface ToolManagerToolDeps {
+    sessionVisibility?: SessionVisibilityService;
+    sessionCallContext?: SessionCallContext;
+}
+/** The model-facing tool definitions this plugin exposes. */
+declare function createToolManagerTools(ctx: HostContext, policy: McpPolicyController, deps?: ToolManagerToolDeps): ToolDefinitionFace[];
+
+/** Update the registration name after the MCP manager accepts or releases it. */
+declare function setRegisteredMcpServerName(name: string | undefined): void;
+/** The current own-server registration name, if any. */
+declare function registeredMcpServerName(): string | undefined;
+/** The public name of this plugin's own `issue_manage`, once registered. */
+declare function issueManagePublicName(): string | undefined;
+/** The public name of this plugin's own `session_visibility_manage`, once registered. */
+declare function sessionVisibilityPublicName(): string | undefined;
 
 /** The Host-internal MCP server for the tool manager. */
 declare class ToolManagerMcpServer {
@@ -818,7 +1238,7 @@ declare class ToolManagerMcpServer {
     private readonly streams;
     private protocolVersion;
     private sessionId;
-    constructor(ctx: HostContext, policy: McpPolicyController);
+    constructor(ctx: HostContext, policy: McpPolicyController, deps?: ToolManagerToolDeps);
     /** The path the MCP client must use; it contains the per-process token. */
     get path(): string;
     /** Start on a random loopback port; returns the URL registered with the manager. */
@@ -841,9 +1261,13 @@ declare class ToolManagerMcpServer {
     /** Execute one management tool and map its result to MCP content. */
     private callTool;
 }
-/** Resolve the exact public tool name, or undefined when the server is not registered. */
-declare function issueManagePublicName(): string | undefined;
-declare function attachMcpServer(ctx: HostContext, policy: McpPolicyController): void;
+
+interface AttachMcpServerOptions {
+    toolDeps?: ToolManagerToolDeps;
+    /** Called after the registration name is set or cleared, so protection can re-expand. */
+    onRegistrationChange?: (name: string | undefined) => void;
+}
+declare function attachMcpServer(ctx: HostContext, policy: McpPolicyController, options?: AttachMcpServerOptions): void;
 
 /** DEV test-mode contracts: marks a human sets, and the panel reads. */
 /** What can be marked for DEV testing. */
@@ -1168,6 +1592,15 @@ declare function splitMcpToolName(name: string): {
     server: string;
     tool: string;
 } | undefined;
+/**
+ * Resolve the server that owns one public MCP tool name.
+ *
+ * Known server names are preferred (longest prefix wins, so `a__b` beats `a`
+ * and server names containing `__` stay intact). When none matches, fall back
+ * to the conventional first-segment split for servers this host has not seen
+ * in policy, manager, or settings yet.
+ */
+declare function resolveMcpServer(name: string, knownServers: Iterable<string>): string | undefined;
 /** Build the public tool name for one server and raw tool. */
 declare function mcpToolName(server: string, tool: string): string;
 /** Group the host's MCP tool definitions by server name. */
@@ -1403,6 +1836,12 @@ declare function renderIssuePrompt(template: string, issues: readonly IssueRecor
 
 /** The shipped protection document path. */
 declare function protectionPath(): string;
+/**
+ * Expand the logical own-server protection rules to the public MCP names that
+ * the running DSH actually exposes. The package document never writes a
+ * name that depends on which server-name fallback won.
+ */
+declare function resolveServerProtection(config: ProtectionConfig | undefined, serverName: string | undefined): ProtectionConfig | undefined;
 /** Read and validate the document synchronously (plugin startup). */
 declare function loadProtectionSync(path?: string): {
     config?: ProtectionConfig;
@@ -1413,123 +1852,6 @@ declare function loadProtection(path?: string): Promise<{
     config?: ProtectionConfig;
     status: ProtectionStatusInfo;
 }>;
-
-/** One stored custom group. */
-interface ToolGroupRecord {
-    name: string;
-    createdAt: string;
-    updatedAt: string;
-}
-/** The complete stored document. */
-interface ToolGroupDocument {
-    version: 1;
-    groups: Record<string, ToolGroupRecord>;
-    assignments: Record<string, string>;
-}
-/**
- * Normalize one stored document.
- *
- * Structural damage throws (the Host quarantines the file). Individual bad
- * groups and assignments are dropped with a warning so one hand-edited row
- * cannot hide the rest.
- */
-declare function normalizeToolGroupDocument(input: unknown): {
-    document: ToolGroupDocument;
-    warnings: string[];
-};
-/** Normalize a user-facing group name; throws a user-facing error when invalid. */
-declare function normalizeGroupName(input: unknown): string;
-
-/** One read result, including the degraded states the routes must expose. */
-interface ToolGroupRead {
-    document: ToolGroupDocument;
-    warnings: string[];
-    writeBlocked: boolean;
-    /** False when the file existed but could not be trusted; health stays `unknown`. */
-    readable: boolean;
-}
-/** Resolve the group document under `$DSH_HOME`. */
-declare function toolGroupsPath(environment?: NodeJS.ProcessEnv, home?: string): string;
-/** Read the document synchronously, for plugin startup. */
-declare function readToolGroupsSync(path?: string): ToolGroupRead;
-/** Read the document asynchronously, for route mutations. */
-declare function readToolGroups(path?: string): Promise<ToolGroupRead>;
-/** Atomically replace the document. */
-declare function writeToolGroups(path: string, document: ToolGroupDocument): Promise<void>;
-/** Whether a group id currently exists, including the virtual default. */
-declare function hasToolGroup(document: ToolGroupDocument, id: string): boolean;
-/** Human label for one group. */
-declare function toolGroupLabel(document: ToolGroupDocument, id: string): string;
-/** The raw stored assignment, without protection or fallback. */
-declare function assignedGroupOf(document: ToolGroupDocument, tool: string): string | undefined;
-/** The effective group after protection overrides and fallback. */
-declare function effectiveGroupOf(document: ToolGroupDocument, protection: ProtectionConfig | undefined, tool: string): string;
-/** Merge tool- and group-level locks into the capabilities the tool row shows. */
-declare function protectionOf(protection: ProtectionConfig | undefined, tool: string, group: string): {
-    group: string;
-    locked: ProtectionLock[];
-    injection: ProtectionInjection;
-};
-/** Build the group rows the Other page renders from the current inventory. */
-declare function buildToolGroups(document: ToolGroupDocument, policy: InjectionPolicy, protection: ProtectionConfig | undefined, tools: readonly string[]): ToolGroupInfo[];
-/** Synthesize the reserved PTC transport tool the panel always shows. */
-declare function runCodeTool(protection: ProtectionConfig | undefined): OtherToolInfo;
-/** Enrich one collector row with group and protection data. */
-declare function enrichTool(tool: Omit<OtherToolInfo, 'group' | 'protection' | 'enforceable'>, document: ToolGroupDocument, protection: ProtectionConfig | undefined, enforceable: boolean): OtherToolInfo;
-/** Resolve one group's display name, or undefined when it is not a group. */
-declare function groupNameOf(document: ToolGroupDocument, id: string): string | undefined;
-/** One serialized mutation queue, local to the store. */
-declare class ToolGroupStore {
-    private readonly path;
-    private readonly protection;
-    private document;
-    private warnings;
-    private writeBlocked;
-    private loaded;
-    private readable;
-    private queue;
-    constructor(path?: string, protection?: () => ProtectionConfig | undefined);
-    /** Load the startup snapshot synchronously. */
-    loadSync(): void;
-    /** Load the snapshot asynchronously. */
-    load(): Promise<void>;
-    private applyRead;
-    /** The current document. */
-    current(): ToolGroupDocument;
-    /** Non-fatal load warnings plus the blocked state. */
-    status(): {
-        warnings: string[];
-        writeBlocked: boolean;
-        loaded: boolean;
-        readable: boolean;
-    };
-    /** Effective group for one tool. */
-    groupOf(tool: string): string;
-    /** The raw assignment, or undefined when the tool follows default. */
-    assignedGroupOf(tool: string): string | undefined;
-    private serialized;
-    private assertWritable;
-    private generateId;
-    /** Create one custom group. */
-    createGroup(nameInput: unknown): Promise<ToolGroupRecord & {
-        id: string;
-    }>;
-    /** Rename one custom group. */
-    renameGroup(id: string, nameInput: unknown): Promise<ToolGroupRecord>;
-    /** Delete one custom group; its members fall back to default. */
-    deleteGroup(id: string): Promise<{
-        members: string[];
-    }>;
-    /**
-     * Move one tool to a group.
-     * @param knownTools - current inventory names; the cap only counts resolvable members.
-     */
-    assignTool(toolInput: string, group: string, knownTools?: ReadonlySet<string>): Promise<void>;
-    /** Move several tools in one write; one invalid member aborts the whole batch. */
-    assignTools(toolInputs: readonly string[], group: string, knownTools?: ReadonlySet<string>): Promise<void>;
-    /** Remove an assignment without touching policy or the group itself. */
-    clearAssignment(toolInput: string): Promise<void>;
-}
 
 /**
  * Health projection for persisted injection rules.
@@ -1568,5 +1890,5 @@ declare function skillIssues(policy: InjectionPolicy, skills: readonly string[],
 /** Register the management routes; headless compositions without a web server simply get none. */
 declare function apply(ctx: HostContext): void;
 
-export { DEFAULT_ISSUE_PROMPT_TEMPLATE, DevTargetStore, MAX_ISSUE_DETAIL, MAX_ISSUE_EVIDENCE, MAX_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_TITLE, McpPolicyController, McpStatusLog, POLICY_VERSION, ToolError, ToolGroupStore, ToolManagerMcpServer, apply, applySkillFields, assignedGroupOf, attachDevMode, attachMcpServer, buildToolGroups, coerceMcpEntry, collectOtherTools, compileSkillHides, compileToolDeny, countIssues, createSkillContent, createSkillDocument, createToolManagerTools, defaultIssueSettings, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteSkillDocument, deleteVariable, devNoticeText, devTargetsPath, diagnoseMcpServer, dshHome, effectiveGroupOf, emptyPolicy, enrichTool, entryToNative, entryToSugar, findMcpEntry, getVariable, groupMcpTools, groupNameOf, hasToolGroup, hasVisibleTool, isInside, isVariableName, issueManagePublicName, issueSettingsPath, issuesPath, listIssues, listLocalSkills, listMcpServers, listSkills, listVariables, loadProtection, loadProtectionSync, matchDevTarget, mcpIssues, mcpToolName, mergeMcpEntry, normalizeDevTarget, normalizeGroupName, normalizeMcpEntry, normalizePolicy, normalizeProtection, normalizeToolGroupDocument, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, protectionOf, protectionPath, readDevTargets, readIssueDocument, readIssueSettings, readMcpConfig, readSkillDocument, readToolGroups, readToolGroupsSync, redactDiagnostic, removeMcpServer, renderIssuePrompt, reportIssue, resolveIssueTarget, restartMcpServer, restrictableToolNames, runCodeTool, saveIssueSettings, saveSkillDocument, saveVariable, setIssueSeverity, setIssueStatus, setIssueStatuses, skillIssues, sortIssues, splitDocument, splitMcpToolName, stateDir, statePath, statusEventOf, summarizeSkillFile, toNativeToken, toSugarToken, toolDefinitions, toolGroupIssues, toolGroupLabel, toolGroupsPath, upsertMcpServer, variableNames, variablesPath, writeToolGroups };
-export type { ProtectionConfig, ProtectionInjection, ProtectionLock, ProtectionStatusInfo, ToolDefinitionLike, ToolRegistryFace };
+export { DEFAULT_ISSUE_PROMPT_TEMPLATE, DevTargetStore, MAX_COMPACT_DESCRIPTION, MAX_ISSUE_DETAIL, MAX_ISSUE_EVIDENCE, MAX_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_TITLE, MAX_PROMPT_GROUP_TOOLS, MAX_PROMPT_TEXT, MAX_SESSION_TOOL_ENTRIES, MAX_TOOL_LOOKUP, MCP_GROUP_PREFIX, McpPolicyController, McpStatusLog, POLICY_VERSION, SESSION_VISIBILITY_VERSION, SessionCallContext, SessionVisibilityService, SessionVisibilityStore, ToolError, ToolGroupStore, ToolManagerMcpServer, apply, applySkillFields, assignedGroupOf, attachDevMode, attachMcpServer, attachSessionCallContext, attachSessionVisibilityPrompt, buildToolGroups, coerceMcpEntry, collectOtherTools, compileSkillHides, compileToolDeny, countIssues, createSkillContent, createSkillDocument, createToolManagerTools, defaultIssueSettings, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteSkillDocument, deleteVariable, devNoticeText, devTargetsPath, diagnoseMcpServer, dshHome, effectiveGroupOf, emptyPolicy, emptySessionVisibilityState, enrichTool, entryToNative, entryToSugar, findMcpEntry, getVariable, groupDescriptionOf, groupMcpTools, groupNameOf, hasToolGroup, hasVisibleTool, isInside, isMcpGroupId, isSessionGroupId, isVariableName, issueManagePublicName, issueSettingsPath, issuesPath, listIssues, listLocalSkills, listMcpServers, listSkills, listVariables, loadProtection, loadProtectionSync, matchDevTarget, mcpGroupId, mcpIssues, mcpToolName, mergeMcpEntry, normalizeDevTarget, normalizeGroupDescription, normalizeGroupName, normalizeMcpEntry, normalizePolicy, normalizeProtection, normalizeSessionVisibilityState, normalizeToolGroupDocument, issueManagePublicName as ownIssueManagePublicName, sessionVisibilityPublicName as ownSessionVisibilityPublicName, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, protectionOf, protectionPath, readDevTargets, readIssueDocument, readIssueSettings, readMcpConfig, readSkillDocument, readToolGroups, readToolGroupsSync, redactDiagnostic, registeredMcpServerName, removeMcpServer, renderIssuePrompt, reportIssue, resolveIssueTarget, resolveMcpServer, resolveServerProtection, restartMcpServer, restrictableToolNames, runCodeTool, saveIssueSettings, saveSkillDocument, saveVariable, sessionStatePath, sessionVisibilityPublicName, sessionsDir, setIssueSeverity, setIssueStatus, setIssueStatuses, setRegisteredMcpServerName, skillIssues, sortIssues, splitDocument, splitMcpToolName, stateDir, statePath, statusEventOf, summarizeSkillFile, toNativeToken, toSugarToken, toolDefinitions, toolGroupIssues, toolGroupLabel, toolGroupsPath, truncateDescription, upsertMcpServer, variableNames, variablesPath, writeToolGroups };
+export type { ProtectionConfig, ProtectionInjection, ProtectionLock, ProtectionStatusInfo, SessionGroupSummary, SessionGroupToolsResult, SessionToolDetail, SessionToolsResult, SessionVisibilityState, ToolDefinitionLike, ToolRegistryFace };
