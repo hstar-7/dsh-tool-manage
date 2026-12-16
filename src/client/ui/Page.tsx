@@ -1,12 +1,22 @@
-/** The global panel: one header and five preserved tabs. */
+/** The global panel: one header and preserved tabs plus in-panel help. */
 import React from 'react'
 
 import type { ConfigFormHandle, McpManagerRemote, Translator, UiWorkspaceFace, WorkspacesFace } from '../context.js'
+import { HelpTab } from './HelpTab.js'
 import { IssuesTab } from './IssuesTab.js'
 import { McpTab } from './McpTab.js'
 import { PanelBoundary } from './PanelBoundary.js'
 import { SkillsTab } from './SkillsTab.js'
-import { AlertIcon, BookIcon, CloseIcon, SlidersIcon, TerminalIcon, VariableIcon, WrenchIcon } from './icons.js'
+import {
+  AlertIcon,
+  BookIcon,
+  CloseIcon,
+  HelpIcon,
+  SlidersIcon,
+  TerminalIcon,
+  VariableIcon,
+  WrenchIcon,
+} from './icons.js'
 import { OtherTab } from './OtherTab.js'
 import { VariablesTab } from './VariablesTab.js'
 
@@ -24,7 +34,8 @@ export interface ToolManagerPageProps {
 }
 
 /** The panel's tab ids, in display order. */
-type TabId = 'mcp' | 'skills' | 'issues' | 'variables' | 'other'
+type CountTab = 'mcp' | 'skills' | 'issues' | 'variables' | 'other'
+type TabId = CountTab | 'help'
 
 /** Render the tool manager panel. */
 export function ToolManagerPage({
@@ -36,7 +47,7 @@ export function ToolManagerPage({
   getWorkspaces,
 }: ToolManagerPageProps): React.JSX.Element {
   const [tab, setTab] = React.useState<TabId>('mcp')
-  const [counts, setCounts] = React.useState<Record<TabId, number>>({
+  const [counts, setCounts] = React.useState<Record<CountTab, number>>({
     mcp: 0,
     skills: 0,
     issues: 0,
@@ -44,7 +55,7 @@ export function ToolManagerPage({
     other: 0,
   })
   const counter = React.useCallback(
-    (id: TabId) => (count: number) => {
+    (id: CountTab) => (count: number) => {
       setCounts((previous) => (previous[id] === count ? previous : { ...previous, [id]: count }))
     },
     [],
@@ -54,6 +65,41 @@ export function ToolManagerPage({
   const onIssueCount = React.useMemo(() => counter('issues'), [counter])
   const onVariableCount = React.useMemo(() => counter('variables'), [counter])
   const onOtherCount = React.useMemo(() => counter('other'), [counter])
+  const tabsRef = React.useRef<HTMLElement | null>(null)
+
+  React.useEffect(() => {
+    const nav = tabsRef.current
+    const active = nav?.querySelector<HTMLElement>('.tm-tab[data-active="true"]')
+    if (nav === null || active === null || active === undefined) return
+    const navRect = nav.getBoundingClientRect()
+    const activeRect = active.getBoundingClientRect()
+    if (activeRect.left < navRect.left) {
+      nav.scrollLeft -= navRect.left - activeRect.left + 12
+    } else if (activeRect.right > navRect.right) {
+      nav.scrollLeft += activeRect.right - navRect.right + 12
+    }
+  }, [tab])
+
+  React.useEffect(() => {
+    const nav = tabsRef.current
+    if (nav === null) return
+    const sync = (): void => {
+      const max = nav.scrollWidth - nav.clientWidth
+      const overflow = max > 1
+      nav.dataset.fadeLeft = overflow && nav.scrollLeft > 1 ? 'true' : 'false'
+      nav.dataset.fadeRight = overflow && nav.scrollLeft < max - 1 ? 'true' : 'false'
+    }
+    sync()
+    nav.addEventListener('scroll', sync, { passive: true })
+    window.addEventListener('resize', sync)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync)
+    observer?.observe(nav)
+    return () => {
+      nav.removeEventListener('scroll', sync)
+      window.removeEventListener('resize', sync)
+      observer?.disconnect()
+    }
+  }, [tab, counts])
 
   return (
     <div className="tm-root">
@@ -72,42 +118,42 @@ export function ToolManagerPage({
             </button>
           )}
         </div>
-        <div className="tm-tabGroups">
-          <nav className="tm-tabs tm-tabs--tools" aria-label={t('tab.group.tools')}>
-            <button type="button" className="tm-tab" data-active={tab === 'mcp'} onClick={() => setTab('mcp')}>
-              <TerminalIcon size={15} />
-              <span className="tm-tabLabel">{t('tab.mcp')}</span>
-              <span className="tm-tabCount">{counts.mcp}</span>
-            </button>
-            <button type="button" className="tm-tab" data-active={tab === 'skills'} onClick={() => setTab('skills')}>
-              <BookIcon size={15} />
-              <span className="tm-tabLabel">{t('tab.skills')}</span>
-              <span className="tm-tabCount">{counts.skills}</span>
-            </button>
-            <button type="button" className="tm-tab" data-active={tab === 'other'} onClick={() => setTab('other')}>
-              <WrenchIcon size={15} />
-              <span className="tm-tabLabel">{t('tab.other')}</span>
-              <span className="tm-tabCount">{counts.other}</span>
-            </button>
-          </nav>
-          <nav className="tm-tabs tm-tabs--features" aria-label={t('tab.group.features')}>
-            <button
-              type="button"
-              className="tm-tab"
-              data-active={tab === 'variables'}
-              onClick={() => setTab('variables')}
-            >
-              <VariableIcon size={15} />
-              <span className="tm-tabLabel">{t('tab.variables')}</span>
-              <span className="tm-tabCount">{counts.variables}</span>
-            </button>
-            <button type="button" className="tm-tab" data-active={tab === 'issues'} onClick={() => setTab('issues')}>
-              <AlertIcon size={15} />
-              <span className="tm-tabLabel">{t('tab.issues')}</span>
-              <span className="tm-tabCount">{counts.issues}</span>
-            </button>
-          </nav>
-        </div>
+        <nav ref={tabsRef} className="tm-tabs" aria-label={t('tab.group.all')}>
+          <button type="button" className="tm-tab" data-active={tab === 'mcp'} onClick={() => setTab('mcp')}>
+            <TerminalIcon size={15} />
+            <span className="tm-tabLabel">{t('tab.mcp')}</span>
+            <span className="tm-tabCount">{counts.mcp}</span>
+          </button>
+          <button type="button" className="tm-tab" data-active={tab === 'skills'} onClick={() => setTab('skills')}>
+            <BookIcon size={15} />
+            <span className="tm-tabLabel">{t('tab.skills')}</span>
+            <span className="tm-tabCount">{counts.skills}</span>
+          </button>
+          <button type="button" className="tm-tab" data-active={tab === 'other'} onClick={() => setTab('other')}>
+            <WrenchIcon size={15} />
+            <span className="tm-tabLabel">{t('tab.other')}</span>
+            <span className="tm-tabCount">{counts.other}</span>
+          </button>
+          <button
+            type="button"
+            className="tm-tab"
+            data-active={tab === 'variables'}
+            onClick={() => setTab('variables')}
+          >
+            <VariableIcon size={15} />
+            <span className="tm-tabLabel">{t('tab.variables')}</span>
+            <span className="tm-tabCount">{counts.variables}</span>
+          </button>
+          <button type="button" className="tm-tab" data-active={tab === 'issues'} onClick={() => setTab('issues')}>
+            <AlertIcon size={15} />
+            <span className="tm-tabLabel">{t('tab.issues')}</span>
+            <span className="tm-tabCount">{counts.issues}</span>
+          </button>
+          <button type="button" className="tm-tab" data-active={tab === 'help'} onClick={() => setTab('help')}>
+            <HelpIcon size={15} />
+            <span className="tm-tabLabel">{t('tab.help')}</span>
+          </button>
+        </nav>
       </header>
 
       <div className="tm-panels">
@@ -140,6 +186,11 @@ export function ToolManagerPage({
         <div className="tm-panel" hidden={tab !== 'other'}>
           <PanelBoundary label={t('tab.other')}>
             <OtherTab t={t} onCount={onOtherCount} />
+          </PanelBoundary>
+        </div>
+        <div className="tm-panel" hidden={tab !== 'help'}>
+          <PanelBoundary label={t('tab.help')}>
+            <HelpTab t={t} />
           </PanelBoundary>
         </div>
       </div>

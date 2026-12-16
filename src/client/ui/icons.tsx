@@ -287,3 +287,24 @@ export function VariableIcon(props: IconProps): React.JSX.Element {
     </Icon>
   )
 }
+
+/** Help: a question mark in a circle. */
+export function HelpIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.6 9.2a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2.9-1.2 1.8" />
+      <path d="M12 16.6h.01" />
+    </Icon>
+  )
+}
+
+/** Sidebar panel: hide/show a side navigation column. */
+export function PanelIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Icon {...props}>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <path d="M9 4v16" />
+    </Icon>
+  )
+}

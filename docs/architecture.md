@@ -101,7 +101,7 @@ v6 不再有“按预设的工具/Skill 掩码列表”；每个资源自己带�
 
 - 新增一个管理动作：先在 `src/shared/contracts.ts` 加类型，再在 `src/host/agent-tools.ts` 注册工具，最后在 `src/client/` 加入口。
 - 新增界面文案：改 `src/client/locales.ts`，中文是默认语言，英文走同一套 key。
-- 新增标签页：在 `src/client/index.tsx` 的 tab 列表加一项，并在 `src/client/style.css` 检查窄屏布局。
+- 新增标签页：在 `src/client/ui/Page.tsx` 的标签栏和面板里加一项，并在 `src/client/style.css` 检查标签栏横向滚动与窄屏布局。
 
 ## 相关文档
 

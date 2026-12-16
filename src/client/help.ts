@@ -1,0 +1,177 @@
+/**
+ * In-panel help documents (Markdown, rendered by `MarkdownView`).
+ *
+ * Kept next to the client instead of `docs/`: the panel ships only `lib/`,
+ * and these explain user-facing behavior and boundaries (default injection,
+ * test mode) inside the surface where those controls live.
+ */
+export const helpMarkdown: { zh: string; en: string } = {
+  zh: `# 工具管理帮助
+
+这个面板集中管理当前 DSH profile 交给模型使用的资源：MCP 服务、Skills、非 MCP 工具分组、变量、注入策略与问题上报。面板不保存第二份配置——这里改的就是各系统原本使用的那一份。
+
+## 面板定位与数据边界
+
+- **单一事实来源**：MCP 条目就是 \`mcp-manager\` 的配置；Skills 就是磁盘上的文件；变量值保存在 Harness 凭据库。
+- **只读内容**：插件注册的 MCP 服务、运行时 Skill、只读技能根目录只展示，不提供修改或删除。
+- **破坏性操作**：删除 MCP 服务、Skill、变量都需要二次确认；AI 侧管理工具要求 \`confirm: true\`。
+- **有界输入**：HTTP 请求体上限 4 MB；单个 Skill 文件/资源上限 1 MB；路径限制在已注册的技能根目录内。
+- **运行时状态**：MCP 连接状态、Status 时间线只存在 Host 内存里，Host 重启后清空；面板不猜测状态。
+
+## 默认注入
+
+“默认注入”决定某个 MCP 服务、Skill 或工具分组**默认是否进入 Agent 的工具/技能列表**。
+
+- **打开**：没有单独设置的 Agent 预设都可以使用它。
+- **关闭**：没有单独设置的预设都看不到它。这只是隐藏，不会停用 MCP 连接、删除 Skill 或修改磁盘文件；重新打开即可恢复。
+- **预设覆盖**：每个 Agent 预设可以单独设置开关，预设设置优先于默认注入；卡片上的“已覆盖”标签表示该预设与默认值不同。
+- **作用范围**：MCP 服务的开关影响该服务提供的全部工具；工具分组开关影响组内的非 MCP 工具；Skill 开关按 Skill 名生效。
+- **受保护项**：\`run_code\`、\`issue_manage\`、\`session_visibility_manage\` 由 \`protection.json\` 固定为始终可见，任何注入规则都藏不掉；受保护分组的能力不能在面板里修改。
+- **会话级解锁**：被隐藏的工具组（包括 MCP 虚拟分组 \`mcp:<server>\`）会在系统提示词里提示 AI；AI 可在当前会话用 \`session_visibility_manage\` 临时解锁一个组或单个工具。解锁状态只属于当前会话，不写回 \`policy.json\`，且保护规则始终优先。
+- **常见误解**：关闭注入不等于停用服务；它只改变 Agent 可见性。
+
+## 测试模式（DEV）
+
+测试模式用于灰度验证新工具或 Skill：先标记，等 AI 真正调用时收集真实问题。
+
+- **只能由人改**：测试模式只在面板里开关；AI 的管理工具不能自己标记。
+- **标记对象**：MCP 服务、单个 MCP 工具、工具分组、Skill、系统工具。服务级标记覆盖该服务当前和以后新增的全部工具；分组标记覆盖该组当前和以后新增的成员，工具行会显示“随服务 / 随分组”。
+- **优先级**：服务级和分组级标记会遮蔽成员自己的工具标记，同一个工具不会收到两次提醒。
+- **不参与**：\`issue_manage\` 等受保护的流程上报工具不参与测试模式。
+- **触发提醒**：AI 实际调用被标记目标后，会收到一条【测试模式】提醒，要求发现真实问题就用 \`issue_manage\` 上报；没有真实问题不打扰。每个 live Agent 对每个生效标记只提醒一次；PTC 嵌套调用同样生效；被拒绝或取消的调用不提醒。
+- **生命周期**：会话恢复或插件重载后会重新提醒一次。列表里的 DEV 徽标表示该目标处于测试模式。
+
+## MCP 服务
+
+- 列出 \`mcp-manager\` 配置的服务和插件注册的服务，显示实时连接状态、工具数量与来源。
+- 表单编辑 stdio / streamable-http；支持测试连接、重启、启停、图标设置与按 Agent 预设注入。
+- 连接卡住时点状态标签看状态时间线；stdio 服务可点“启动日志”重跑命令抓取终端输出，密钥值会自动遮盖。
+- 插件提供的 \`dsh-tool-manage\` 服务只读；要隐藏它的工具请改注入策略，不要删除服务。
+- 删除服务前会二次确认。
+
+## Skills
+
+- 扫描内置根目录和自定义根目录，支持目录包（\`<dir>/SKILL.md\`）和扁平 \`<name>.md\`；同名 Skill 只保留优先级最高的一个，并标出被遮蔽的来源。
+- 表单编辑 \`name\` / \`description\` / \`whenToUse\` / 自动加载 / 手动调用；也可以切换到原文模式编辑整个文件。
+- 文件区可预览 \`SKILL.md\` 与资源文件；Markdown 文件支持“预览 / 原文”切换和标题导航；窄屏可全屏预览，并可隐藏/显示左侧文件列表。
+- 只读根目录与运行时 Skill 只展示，不提供改/删；删除前需确认。
+
+## 其他工具与分组
+
+- 非 MCP 工具按分组管理，每个工具恰好属于一个分组；\`default\` 是内置兜底组，不写入文件，不可改名/删除，组级测试受保护。
+- 自定义分组可改名、删除、填写描述（描述会展示给 AI，帮助它理解被隐藏的组），并批量添加或移动工具。
+- 分组可以设置注入到哪些 Agent 预设，也可以整组开启测试模式；工具行可展开查看参数 schema 与所属分组。
+- \`run_code\` 固定在 \`default\` 且始终可见；受保护配置不可在面板中修改。
+- 异常列表区分“失效”（目标确实不存在）与“未知”（暂时读不到）；失效项可批量删除，未知项只读以避免误删。
+
+## 变量
+
+- 变量名是 POSIX 标识符；在 MCP 配置里用 \`{{name}}\` 引用，保存时落成 \`\${credential:NAME}\`，连接时由 MCP 客户端解析。
+- 元数据存在插件状态目录，值存在 Harness 凭据库；面板只显示掩码。
+- 人与 AI 的读 / 写 / 删权限分开设置；删除变量会同时移除凭据。
+
+## 问题
+
+- AI 通过内置 MCP 的 \`issue_manage\` 上报 Skill、MCP 工具、系统工具或运行环境的问题；重复上报累加次数且级别只升不降，人工改过级别后不再被覆盖，已解决的会重开。
+- 人在问题页按状态、类型、级别筛选，展开详情、复制 Markdown、批量标记已解决或忽略；状态与级别只能由人修改。
+- “AI 一键处理”把问题渲染成修复提示词（模板可在右上角设置里改），可修改工作区、Agent 预设并补充描述，然后打开新会话草稿。
+
+## 文件与存储位置
+
+| 数据 | 位置 |
+| --- | --- |
+| MCP 服务 | profile 的 \`mcp-manager\` 配置 |
+| Skills | \`$DSH_HOME/skills\`、\`$DSH_AGENTS_HOME/skills\` 及自定义根目录 |
+| 变量元数据 | \`$DSH_HOME/dsh-tool-manage/variables.json\` |
+| 变量值 | \`$DSH_HOME/.credentials.yaml\` |
+| 工具分组 | \`$DSH_HOME/dsh-tool-manage/tool-groups.json\` |
+| 注入策略 | \`$DSH_HOME/dsh-tool-manage/policy.json\` |
+| 问题 | \`$DSH_HOME/dsh-tool-manage/issues.json\` |
+| 测试标记 | \`$DSH_HOME/dsh-tool-manage/dev-targets.json\` |
+| 会话解锁 | \`$DSH_HOME/dsh-tool-manage/sessions/<session>.json\` |
+`,
+  en: `# Tool manager help
+
+This panel manages what the current DSH profile hands to the model: MCP servers, Skills, non-MCP tool groups, variables, injection policy, and issue reports. It does not keep a second copy of anything — edits here write the same configuration or files the rest of DSH uses.
+
+## Scope and data boundaries
+
+- **Single source of truth**: MCP entries are the \`mcp-manager\` configuration; Skills are files on disk; variable values live in the Harness credential store.
+- **Read-only surfaces**: plugin-registered MCP servers, runtime Skills, and read-only skill roots are shown but cannot be edited or deleted here.
+- **Destructive actions**: deleting an MCP server, Skill, or variable asks for confirmation; Agent-side management tools require \`confirm: true\`.
+- **Bounded input**: HTTP bodies are capped at 4 MB; a single Skill file/resource is capped at 1 MB; paths must stay inside registered skill roots.
+- **Runtime state**: MCP connection state and the status timeline live in Host memory and reset when Host restarts; the panel never guesses at disk or connection state.
+
+## Inject by default
+
+"Inject by default" decides whether an MCP server, Skill, or tool group is **visible to Agents by default**.
+
+- **On**: every Agent preset without its own override can use it.
+- **Off**: presets without their own override cannot see it. This hides it only — connections stay up, Skills and files stay on disk, and turning it back on restores visibility.
+- **Preset overrides**: each Agent preset has its own switch that takes priority over the default; the "Override" tag means the preset differs from the default.
+- **Scope**: the MCP server switch covers all tools it provides; a tool group switch covers its non-MCP tools; a Skill switch applies by Skill name.
+- **Protected items**: \`run_code\`, \`issue_manage\`, and \`session_visibility_manage\` are fixed as always visible by \`protection.json\` and cannot be hidden by injection rules; protected group capabilities cannot be changed here.
+- **Session unlock**: hidden tool groups (including virtual MCP groups \`mcp:<server>\`) are described to the AI in its system prompt; the AI can call \`session_visibility_manage\` to unlock one group or one tool for the current session. Unlocks never write back to \`policy.json\`, and protection rules still win.
+- **Common misunderstanding**: turning injection off does not disable the server; it only changes Agent visibility.
+
+## Test mode (DEV)
+
+Test mode supports canary validation of a new tool or Skill: mark it first, then collect real issues when the AI actually calls it.
+
+- **Human-only writes**: test mode is toggled in this panel only; Agent management tools cannot mark themselves.
+- **Targets**: MCP servers, individual MCP tools, tool groups, Skills, and system tools. A server-level mark covers all current and future tools in that server; a group-level mark covers all current and future members, and rows show "Via server / Via group".
+- **Precedence**: server and group marks shadow member tool marks, so one call never produces two reminders.
+- **Not included**: protected reporting tools such as \`issue_manage\` do not participate in test mode.
+- **Reminder**: after the AI actually calls a marked target, it gets one 【Test mode】 notice asking it to report real problems through \`issue_manage\`; it is not nagged when nothing is wrong. Each live Agent gets one reminder per active mark; nested PTC calls count too; rejected or cancelled calls do not trigger it.
+- **Lifetime**: session resume or plugin reload re-arms one reminder. A DEV badge in a list means that target is in test mode.
+
+## MCP servers
+
+- Lists servers configured in \`mcp-manager\` plus plugin-registered servers, with live connection state, tool count, and source.
+- Form editing for stdio / streamable-http; supports test connection, restart, enable/disable, icon, and per-preset injection.
+- For stuck connections, click the status tag for the status timeline; stdio servers also offer a startup log that re-runs the command and redacts secrets.
+- The plugin's own \`dsh-tool-manage\` server is read-only; hide its tools through injection instead of deleting the server.
+- Deleting a server asks for confirmation.
+
+## Skills
+
+- Scans built-in and custom roots, supporting directory packages (\`<dir>/SKILL.md\`) and flat \`<name>.md\` files; duplicate names keep only the highest-priority root, and shadowed sources are noted.
+- Form editing for \`name\` / \`description\` / \`whenToUse\` / auto-load / manual invocation; raw mode edits the entire file.
+- The file area previews \`SKILL.md\` and resource files; Markdown files support a Preview / Source toggle and heading navigation; narrow screens support fullscreen preview with a hideable file list.
+- Read-only roots and runtime Skills are display-only; deletion asks for confirmation.
+
+## Other tools and groups
+
+- Non-MCP tools are managed by group; every tool belongs to exactly one group. \`default\` is the built-in fallback group, is not stored in a file, cannot be renamed or deleted, and has protected group test mode.
+- Custom groups can be renamed, deleted, given a description (shown to the AI to explain hidden groups), and receive tools in bulk.
+- Groups can choose which Agent presets they inject into and enable group-wide test mode; tool rows expand to show the argument schema and group.
+- \`run_code\` is fixed in \`default\` and always visible; protected configuration cannot be changed in the panel.
+- The issues list distinguishes "invalid" (the target truly no longer exists) from "unknown" (temporarily unreadable); invalid entries can be batch-deleted, while unknown entries stay read-only to avoid deleting something that may come back.
+
+## Variables
+
+- Variable names are POSIX identifiers; reference them as \`{{name}}\` in MCP config, which saves as \`\${credential:NAME}\` and is resolved by the MCP client at connect time.
+- Metadata lives in the plugin state directory; values live in the Harness credential store and are shown masked.
+- Human and AI read / write / delete permissions are separate; deleting a variable also removes its credential.
+
+## Issues
+
+- The AI reports Skill, MCP tool, system tool, or runtime issues through the built-in \`issue_manage\` tool; repeats increment the count and can raise severity, but a human-set severity is no longer overwritten, and resolved issues reopen on repeat.
+- The Issues page filters by status, kind, and severity, expands details, copies Markdown, and batch-resolves or dismisses; only humans change status and severity.
+- "Handle with AI" renders a fix prompt (editable in the page's settings), lets you pick a workspace and preset and add context, then opens a new session draft.
+
+## Files and storage
+
+| Data | Location |
+| --- | --- |
+| MCP servers | the profile's \`mcp-manager\` configuration |
+| Skills | \`$DSH_HOME/skills\`, \`$DSH_AGENTS_HOME/skills\`, and custom roots |
+| Variable metadata | \`$DSH_HOME/dsh-tool-manage/variables.json\` |
+| Variable values | \`$DSH_HOME/.credentials.yaml\` |
+| Tool groups | \`$DSH_HOME/dsh-tool-manage/tool-groups.json\` |
+| Injection policy | \`$DSH_HOME/dsh-tool-manage/policy.json\` |
+| Issues | \`$DSH_HOME/dsh-tool-manage/issues.json\` |
+| Test marks | \`$DSH_HOME/dsh-tool-manage/dev-targets.json\` |
+| Session unlocks | \`$DSH_HOME/dsh-tool-manage/sessions/<session>.json\` |
+`,
+}

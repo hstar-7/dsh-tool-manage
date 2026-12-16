@@ -7,7 +7,7 @@ answers:
   - 从 GitHub 安装为什么不需要 allowBuilds？
   - lib/ 什么时候提交？
 owner: hcstar
-last_check: 2026-12-03
+last_check: 2026-12-16
 sources:
   - package.json
   - scripts/check-client-bundle.mjs
@@ -76,7 +76,7 @@ Host 与 Client 的边界由 ESLint 的 `no-restricted-imports` 强制：`shared
 
 2. 重启该 DSH 实例，打开它的 Web 地址，在左侧栏点 **工具管理**。
 
-3. 至少验证：面板能打开、四个标签页能切换、改一个表单能保存、窄屏（≤720px）布局不挤压标题、浏览器 console 无报错。
+3. 至少验证：面板能打开、六个标签页能切换、顶部标签栏在窄屏下可横向滚动、改一个表单能保存、窄屏（≤720px）布局不挤压标题、浏览器 console 无报错。
 
 ## 仓库内的 lib/（只在发版时提交）
 

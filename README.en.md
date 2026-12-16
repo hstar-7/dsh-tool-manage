@@ -16,12 +16,13 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 
 - **One panel instead of scattered config**: MCP servers, Skills, variables, injection policy, and a tool registry overview live in one sidebar, split into tabs.
 - **Forms, not hand-written JSON**: create/edit MCP servers, test connections, restart, enable/disable, and set icons from the panel.
-- **Skills are files**: browse, edit, create, and delete them in place; changes are synced to disk, with no second skill library.
+- **Skills are files**: browse, edit, create, and delete them in place; changes are synced to disk, with no second skill library. The file area renders Markdown with heading navigation.
 - **Variables are separate from secrets**: the plugin owns metadata, labels, descriptions, and permissions; values stay in the Harness credential store, with separate human/model read/write/delete rights.
 - **The Agent can operate too**: a built-in MCP server exposes the same management actions to the Agent.
 - **The Agent reports, the human decides**: the Agent records defects in Skills, MCP tools, core tools, or the runtime; the Issues tab filters and grades them, and turns any report into a repair prompt.
+- **In-panel help**: a Markdown help page explains default injection, test mode, group protection, and each feature's boundaries, with a heading outline.
 - **Test mode**: mark a tool, Skill, or whole MCP server as DEV; the first real call from the AI gets a reminder to report defects, handy for gradual validation.
-- **Works on narrow screens**: below 720px the panel becomes a single column with a capped list, naturally scrolling detail, and a save bar in normal flow.
+- **Works on narrow screens**: on phones and tablets Skills switches between list and detail, file preview can go fullscreen with a hideable file list, and the save bar stays in normal flow.
 
 ## Features
 
@@ -40,6 +41,7 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 - Scans built-in and custom roots, grouped by source; supports directory bundles (`<dir>/SKILL.md`) and flat `.md` files.
 - Form editing for `name` / `description` / `whenToUse` / model invocation / user invocation, or raw-file editing.
 - Create, delete, and read resource files; read-only roots and runtime Skills are display-only.
+- The file viewer renders `SKILL.md` and `.md` resources as Markdown with a Preview / Source toggle and heading navigation; on narrow screens it can go fullscreen and hide the file list.
 - A duplicate Skill name keeps only the highest-priority copy, and the panel shows which source was shadowed.
 
 ![Skills](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/skills.png)
@@ -48,7 +50,7 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 
 - The Agent reports through the built-in `issue_manage` tool (always injected; the injection policy cannot hide it): a Skill, an MCP tool, a core tool, or the current runtime, with severity suggestion / normal / severe / blocking. Repeats increment the count and raise severity only until a person sets it; a resolved issue reopens.
 - Filter by status, kind, and severity; copy one or many reports as Markdown; bulk mark resolved or dismissed.
-- Select any report and choose Handle: pick a workspace and Agent preset, add extra instructions, render the repair prompt, and request a new session draft. The prompt template is editable from the gear button on the Issues tab. MCP and core-tool reports are diagnosed and recorded, not edited upstream.
+- Select any report and choose Handle: pick a workspace and Agent preset, add extra instructions, render the repair prompt, and request a new session draft. The prompt template is editable from the gear button in the Issues list header. MCP and core-tool reports are diagnosed and recorded, not edited upstream.
 
 ![Issues](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/issues.png)
 
@@ -78,7 +80,7 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 
 ### Mobile
 
-Below 720px the panel switches to one column: the two tab groups each wrap onto their own full-width row, the list is capped, detail scrolls naturally, save/delete actions return to document flow, and dialogs become bottom sheets. These are real 390px-wide captures:
+On narrow screens the panel switches to one column: the six tabs merge into a single horizontally scrollable strip that keeps the active tab in view, the list is capped, detail scrolls naturally, save/delete actions return to document flow, and dialogs become bottom sheets. On narrow screens Skills alternates between the list and detail, and file preview opens a fullscreen overlay with a hideable file list. These are real 390px-wide captures:
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/mobile-mcp.png" width="320" alt="MCP servers on a phone">
@@ -130,7 +132,7 @@ A `file:` dependency reads the repository's `lib/` directly, so run `pnpm build`
 
 ## First run
 
-1. Open **Tool manager** in the left sidebar. The tabs are split into two groups: **Tools** (MCP servers, Skills, Other) and **Feature pages** (Variables, Issues).
+1. Open **Tool manager** in the left sidebar. A single tab strip lists MCP servers, Skills, Other, Variables, Issues, and Help in that order; scroll it horizontally when space is tight. Read **Help** first if a switch's boundaries are unclear.
 2. In **MCP servers**, click **New server**, fill in the command or URL, and use **Test** before saving.
 3. In **Skills**, pick a skill, edit its description or body, then click **Save changes**. Read-only skills are marked.
 4. In **Variables**, create a variable and set human/model read/write/delete permissions; reference it as `{{name}}` in an MCP form.

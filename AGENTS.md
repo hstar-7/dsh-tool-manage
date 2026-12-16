@@ -23,7 +23,7 @@
 | 非 MCP 工具怎么分组、保护配置固定了什么？       | [docs/tool-groups.md](docs/tool-groups.md)                               | 已验证 | 2026-12-16 |
 | 会话级工具解锁/隐藏工具组提示怎么工作？         | [docs/session-visibility.md](docs/session-visibility.md)                 | 已验证 | 2026-12-16 |
 | 怎么把工具/Skill/分组标成测试模式？             | [docs/routes.md](docs/routes.md)                                         | 已验证 | 2026-12-16 |
-| 本地怎么构建、测试、看界面？                    | [docs/development.md](docs/development.md)                               | 已验证 | 2026-12-15 |
+| 本地怎么构建、测试、看界面？                    | [docs/development.md](docs/development.md)                               | 已验证 | 2026-12-16 |
 | GitHub 安装为什么能直接装、不用 `allowBuilds`？ | [docs/development.md](docs/development.md)                               | 已验证 | 2026-12-02 |
 | 日常开发要不要提交 `lib/`？                     | [docs/development.md](docs/development.md)                               | 已验证 | 2026-12-02 |
 | 怎么发版、上架市场、OIDC、bootstrap？           | [docs/releasing.md](docs/releasing.md)                                   | 已验证 | 2026-12-04 |

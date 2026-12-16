@@ -18,7 +18,9 @@ import type { Translator } from '../context.js'
 import { AgentInjectionCard } from './AgentInjectionCard.js'
 import { DevToggle } from './DevToggle.js'
 import { InvalidConfigTable } from './InvalidConfigTable.js'
+import { MarkdownView } from './Markdown.js'
 import { useDevTargets } from '../dev-store.js'
+import { useMediaQuery } from './hooks.js'
 import {
   HostError,
   createSkill,
@@ -53,6 +55,7 @@ import {
   FolderIcon,
   MaximizeIcon,
   MinimizeIcon,
+  PanelIcon,
   PlusIcon,
   SearchIcon,
   SlidersIcon,
@@ -61,6 +64,38 @@ import {
 
 /** The provider's skill-name rule. */
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+/** Markdown files open in the rendered viewer by default. */
+function isMarkdownPath(path: string): boolean {
+  return /\.(md|markdown)$/i.test(path)
+}
+
+/** Preview / source toggle for Markdown viewers. */
+function ViewToggle({
+  value,
+  onChange,
+  t,
+}: {
+  value: 'preview' | 'source'
+  onChange: (next: 'preview' | 'source') => void
+  t: Translator
+}): React.JSX.Element {
+  return (
+    <div className="tm-seg" role="group">
+      <button
+        type="button"
+        className="tm-segItem"
+        data-active={value === 'preview'}
+        onClick={() => onChange('preview')}
+      >
+        {t('skills.files.preview')}
+      </button>
+      <button type="button" className="tm-segItem" data-active={value === 'source'} onClick={() => onChange('source')}>
+        {t('skills.files.source')}
+      </button>
+    </div>
+  )
+}
 
 /** Format a byte count for the resource list. */
 function bytes(value: number): string {
@@ -145,6 +180,7 @@ export interface SkillsTabProps {
 export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
   const devTargets = useDevTargets()
   const toast = useToast()
+  const narrow = useMediaQuery('(max-width: 980px)')
   const [list, setList] = React.useState<SkillListResult | null>(null)
   const [listLoading, setListLoading] = React.useState(true)
   const [listError, setListError] = React.useState<string | null>(null)
@@ -169,6 +205,10 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [issuesOpen, setIssuesOpen] = React.useState(false)
   const [fileFullscreen, setFileFullscreen] = React.useState(false)
+  const [fileNav, setFileNav] = React.useState<boolean | null>(null)
+  const [rootPreview, setRootPreview] = React.useState(true)
+  const [resourcePreview, setResourcePreview] = React.useState(true)
+  const [narrowView, setNarrowView] = React.useState<'list' | 'detail'>('list')
   const [collapsed, setCollapsed] = React.useState<Record<string, boolean>>({})
   const [selectedResource, setSelectedResource] = React.useState<string | null>(null)
   const [resource, setResource] = React.useState<SkillResourceContent | null>(null)
@@ -230,6 +270,9 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
         setRaw(next.content)
         setRawEditing(false)
         setSaveError(null)
+        setRootPreview(true)
+        setResourcePreview(true)
+        setFileNav(null)
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
@@ -247,7 +290,25 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
     setSelectedResource(null)
     setResource(null)
     setResourceError(null)
+    setResourcePreview(true)
   }, [selectedPath])
+
+  React.useEffect(() => {
+    if (narrow && selectedPath === null) setNarrowView('list')
+  }, [narrow, selectedPath])
+
+  React.useEffect(() => {
+    if (!narrow) setNarrowView('list')
+  }, [narrow])
+
+  React.useEffect(() => {
+    if (!fileFullscreen) return
+    const handler = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setFileFullscreen(false)
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [fileFullscreen])
 
   React.useEffect(() => {
     if (selectedPath === null || selectedResource === null) {
@@ -320,6 +381,15 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
     } catch {
       toast.show(t('common.copyFailed'), 'error')
     }
+  }
+
+  const selectSkill = (skill: SkillSummaryInfo): void => {
+    const path = skill.path ?? null
+    setSelectedPath(path)
+    setSelectedResource(null)
+    setSettingsOpen(false)
+    setFileFullscreen(false)
+    if (path !== null) setNarrowView('detail')
   }
 
   const save = async (): Promise<void> => {
@@ -422,19 +492,11 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
                   tabIndex={0}
                   className="tm-skillRow"
                   data-selected={selected}
-                  onClick={() => {
-                    setSelectedPath(skill.path ?? null)
-                    setSelectedResource(null)
-                    setSettingsOpen(false)
-                    setFileFullscreen(false)
-                  }}
+                  onClick={() => selectSkill(skill)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' || event.key === ' ') {
                       event.preventDefault()
-                      setSelectedPath(skill.path ?? null)
-                      setSelectedResource(null)
-                      setSettingsOpen(false)
-                      setFileFullscreen(false)
+                      selectSkill(skill)
                     }
                   }}
                 >
@@ -514,11 +576,19 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
       )
     }
     if (resource === null) return null
+    const markdown = isMarkdownPath(resource.path) && !resource.binary && resource.content !== undefined
     return (
       <div className="tm-resourceView">
         <div className="tm-resourceHead">
           <code className="tm-code tm-code--sm">{resource.path}</code>
           <span className="tm-pathStats">{bytes(resource.bytes)}</span>
+          {markdown ? (
+            <ViewToggle
+              value={resourcePreview ? 'preview' : 'source'}
+              onChange={(next) => setResourcePreview(next === 'preview')}
+              t={t}
+            />
+          ) : null}
           <Button
             variant="ghost"
             size="sm"
@@ -533,6 +603,8 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
         </div>
         {resource.binary ? (
           <Callout tone="warn">{t('skills.files.binary')}</Callout>
+        ) : markdown && resourcePreview ? (
+          <MarkdownView source={resource.content ?? ''} tocLabel={t('markdown.toc')} />
         ) : (
           <pre className="tm-resourceContent">{resource.content}</pre>
         )}
@@ -562,16 +634,35 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
   const renderFileContent = (): React.ReactNode => {
     if (selectedResource !== null) return renderResourceView()
     if (doc === null) return null
-    return rawEditing ? (
-      <textarea
-        id="tm-skill-raw"
-        className="tm-input tm-input--mono tm-rawEditor tm-rawEditor--fill"
-        value={raw}
-        spellCheck={false}
-        onChange={(event) => setRaw(event.target.value)}
-      />
-    ) : (
-      <pre className="tm-rawView">{doc.content}</pre>
+    if (rawEditing) {
+      return (
+        <textarea
+          id="tm-skill-raw"
+          className="tm-input tm-input--mono tm-rawEditor tm-rawEditor--fill"
+          value={raw}
+          spellCheck={false}
+          onChange={(event) => setRaw(event.target.value)}
+        />
+      )
+    }
+    return (
+      <div className="tm-rootViewer">
+        <div className="tm-fileViewerBar">
+          <code className="tm-code tm-code--sm" title={doc.path}>
+            {t('skills.files.rootFile')}
+          </code>
+          <ViewToggle
+            value={rootPreview ? 'preview' : 'source'}
+            onChange={(next) => setRootPreview(next === 'preview')}
+            t={t}
+          />
+        </div>
+        {rootPreview ? (
+          <MarkdownView source={doc.content} tocLabel={t('markdown.toc')} />
+        ) : (
+          <pre className="tm-rawView">{doc.content}</pre>
+        )}
+      </div>
     )
   }
 
@@ -581,6 +672,7 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
       setSelectedResource(path)
       setResourceError(null)
       setFileFullscreen(true)
+      setFileNav(null)
     }
     return (
       <div className="tm-fileDock">
@@ -635,14 +727,33 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
 
   const renderFileFullscreen = (): React.ReactNode => {
     if (doc === null) return null
+    const navVisible = fileNav ?? !narrow
     return (
-      <div className="tm-fileFullscreen">
+      <div
+        className="tm-fileFullscreen"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('skills.files.title')}
+        data-nav={navVisible ? 'true' : 'false'}
+      >
         <div className="tm-fileFullscreenHead">
-          <div>
-            <h3 className="tm-sectionTitle">{t('skills.files.title')}</h3>
-            <p className="tm-sectionHint">{t('skills.files.count', { count: String(doc.resources.length + 1) })}</p>
+          <div className="tm-fileFullscreenTitle">
+            <h3 className="tm-sectionTitle">{doc.name}</h3>
+            <p className="tm-sectionHint">
+              {selectedResource ?? t('skills.files.rootFile')} ·{' '}
+              {t('skills.files.count', { count: String(doc.resources.length + 1) })}
+            </p>
           </div>
           <div className="tm-fileFullscreenActions">
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<PanelIcon size={14} />}
+              aria-pressed={navVisible}
+              onClick={() => setFileNav(!navVisible)}
+            >
+              {navVisible ? t('skills.files.hideTree') : t('skills.files.showTree')}
+            </Button>
             {selectedResource === null && !readonly ? (
               rawEditing ? (
                 <Button
@@ -681,7 +792,7 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
           </div>
         </div>
         <div className="tm-fileFullscreenBody">
-          {renderFileTree()}
+          {navVisible ? renderFileTree() : null}
           <div className="tm-skillFileMain">{renderFileContent()}</div>
         </div>
       </div>
@@ -703,7 +814,11 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
         </Callout>
       ) : null}
 
-      <div className="tm-split">
+      <div
+        className="tm-split tm-skillsSplit"
+        data-narrow={narrow ? 'true' : 'false'}
+        data-view={narrow ? narrowView : 'split'}
+      >
         <aside className="tm-card tm-listCard">
           <div className="tm-listHead">
             <span className="tm-listTitle">{t('skills.listTitle')}</span>
@@ -773,6 +888,13 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
         </aside>
 
         <section className="tm-card tm-detailCard">
+          {narrow ? (
+            <div className="tm-narrowBar">
+              <Button variant="ghost" size="sm" icon={<PanelIcon size={14} />} onClick={() => setNarrowView('list')}>
+                {t('skills.backToList')}
+              </Button>
+            </div>
+          ) : null}
           {settingsOpen ? (
             <SkillSettingsPanel
               t={t}
@@ -1002,6 +1124,7 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
             setCreateOpen(false)
             toast.show(t('skills.toast.created'))
             setSelectedPath(created.path ?? null)
+            setNarrowView('detail')
             void load(undefined, true)
           }}
         />

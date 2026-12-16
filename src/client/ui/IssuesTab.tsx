@@ -40,8 +40,8 @@ import { Button, Callout, EmptyState, Modal, Tag, ToastView, useToast } from './
 import {
   AlertIcon,
   BookIcon,
-  ChevronRightIcon,
   CopyIcon,
+  PanelIcon,
   RefreshIcon,
   SearchIcon,
   SettingsIcon,
@@ -49,6 +49,7 @@ import {
   TerminalIcon,
   WrenchIcon,
 } from './icons.js'
+import { useMediaQuery } from './hooks.js'
 
 /** Props for the issues tab. */
 export interface IssuesTabProps {
@@ -78,12 +79,6 @@ function recount(issues: readonly IssueRecord[]): IssueCounts {
     else counts.dismissed += 1
   }
   return counts
-}
-
-/** Short one-line clip for a list row. */
-function clip(text: string, max: number): string {
-  const clean = text.replace(/\s+/g, ' ').trim()
-  return clean.length <= max ? clean : `${clean.slice(0, max - 1)}…`
 }
 
 /** Indent a multi-line block so copied Markdown keeps its structure. */
@@ -184,7 +179,9 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>('open')
   const [kindFilter, setKindFilter] = React.useState<KindFilter>('all')
   const [severityFilter, setSeverityFilter] = React.useState<SeverityFilter>('all')
-  const [expandedId, setExpandedId] = React.useState<string | null>(null)
+  const [selectedId, setSelectedId] = React.useState<string | null>(null)
+  const [narrowView, setNarrowView] = React.useState<'list' | 'detail'>('list')
+  const narrow = useMediaQuery('(max-width: 980px)')
   const [checked, setChecked] = React.useState<ReadonlySet<string>>(new Set())
   const [bulkBusy, setBulkBusy] = React.useState(false)
   const [busyId, setBusyId] = React.useState<string | null>(null)
@@ -264,6 +261,19 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
     onCount?.(counts.open)
   }, [counts.open, onCount])
 
+  React.useEffect(() => {
+    if (!narrow) setNarrowView('list')
+  }, [narrow])
+
+  React.useEffect(() => {
+    if (issues === null || selectedId === null) return
+    if (!issues.some((issue) => issue.id === selectedId)) setSelectedId(null)
+  }, [issues, selectedId])
+
+  React.useEffect(() => {
+    if (narrow && narrowView === 'detail' && selectedId === null) setNarrowView('list')
+  }, [narrow, narrowView, selectedId])
+
   const needle = query.trim().toLowerCase()
   const statusRank = (status: IssueStatus): number => (status === 'open' ? 0 : status === 'resolved' ? 1 : 2)
   const filtered = React.useMemo(
@@ -291,6 +301,7 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
   )
 
   const checkedIssues = React.useMemo(() => (issues ?? []).filter((issue) => checked.has(issue.id)), [checked, issues])
+  const selected = React.useMemo(() => (issues ?? []).find((issue) => issue.id === selectedId), [issues, selectedId])
   const labels = React.useMemo(() => promptLabels(t), [t])
   const promptPreview = React.useMemo(
     () => renderIssuePrompt(templateUsed, pendingIssues, extra, labels),
@@ -317,6 +328,18 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
       }
       return next
     })
+  }
+
+  const selectIssue = (id: string): void => {
+    setSelectedId(id)
+    if (narrow) setNarrowView('detail')
+  }
+
+  const clearFilters = (): void => {
+    setQuery('')
+    setStatusFilter('all')
+    setSeverityFilter('all')
+    setKindFilter('all')
   }
 
   const copyOne = async (issue: IssueRecord): Promise<void> => {
@@ -546,8 +569,8 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
         </Callout>
       ) : null}
 
-      <div className="tm-toolbar">
-        <div className="tm-search">
+      <div className="tm-issueToolbar">
+        <div className="tm-search tm-issueSearch">
           <SearchIcon size={15} className="tm-searchIcon" />
           <input
             className="tm-searchInput"
@@ -557,136 +580,182 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
             aria-label={t('issues.search')}
           />
         </div>
-        <select
-          className="tm-input tm-issueFilter"
-          value={statusFilter}
-          aria-label={t('issues.filter.status')}
-          onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
-        >
-          <option value="all">{t('issues.filter.allStatus')}</option>
-          <option value="open">{t('issues.status.open')}</option>
-          <option value="resolved">{t('issues.status.resolved')}</option>
-          <option value="dismissed">{t('issues.status.dismissed')}</option>
-        </select>
-        <select
-          className="tm-input tm-issueFilter"
-          value={severityFilter}
-          aria-label={t('issues.filter.severity')}
-          onChange={(event) => setSeverityFilter(event.target.value as SeverityFilter)}
-        >
-          <option value="all">{t('issues.filter.allSeverities')}</option>
-          {SEVERITIES.map((severity) => (
-            <option key={severity} value={severity}>
-              {severityLabel(severity, t)}
-            </option>
-          ))}
-        </select>
-        <select
-          className="tm-input tm-issueFilter"
-          value={kindFilter}
-          aria-label={t('issues.filter.kind')}
-          onChange={(event) => setKindFilter(event.target.value as KindFilter)}
-        >
-          <option value="all">{t('issues.filter.allKinds')}</option>
-          <option value="mcp">{t('issues.kind.mcp')}</option>
-          <option value="skill">{t('issues.kind.skill')}</option>
-          <option value="tool">{t('issues.kind.tool')}</option>
-          <option value="unbound">{t('issues.kind.unbound')}</option>
-        </select>
-        <span className="tm-toolbarGrow" />
-        <Button variant="ghost" size="sm" aria-label={t('issues.settings.title')} onClick={openSettings}>
-          <SettingsIcon size={14} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label={t('common.refresh')}
-          disabled={loading}
-          onClick={() => {
-            void load()
-          }}
-        >
-          <RefreshIcon size={14} />
-        </Button>
+        <div className="tm-issueFilters">
+          <select
+            className="tm-input tm-issueFilter"
+            value={statusFilter}
+            aria-label={t('issues.filter.status')}
+            onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+          >
+            <option value="all">{t('issues.filter.allStatus')}</option>
+            <option value="open">{t('issues.status.open')}</option>
+            <option value="resolved">{t('issues.status.resolved')}</option>
+            <option value="dismissed">{t('issues.status.dismissed')}</option>
+          </select>
+          <select
+            className="tm-input tm-issueFilter"
+            value={severityFilter}
+            aria-label={t('issues.filter.severity')}
+            onChange={(event) => setSeverityFilter(event.target.value as SeverityFilter)}
+          >
+            <option value="all">{t('issues.filter.allSeverities')}</option>
+            {SEVERITIES.map((severity) => (
+              <option key={severity} value={severity}>
+                {severityLabel(severity, t)}
+              </option>
+            ))}
+          </select>
+          <select
+            className="tm-input tm-issueFilter"
+            value={kindFilter}
+            aria-label={t('issues.filter.kind')}
+            onChange={(event) => setKindFilter(event.target.value as KindFilter)}
+          >
+            <option value="all">{t('issues.filter.allKinds')}</option>
+            <option value="mcp">{t('issues.kind.mcp')}</option>
+            <option value="skill">{t('issues.kind.skill')}</option>
+            <option value="tool">{t('issues.kind.tool')}</option>
+            <option value="unbound">{t('issues.kind.unbound')}</option>
+          </select>
+        </div>
       </div>
 
       {checkedIssues.length > 0 ? (
-        <div className="tm-batchBar">
-          <label className="tm-checkLabel">
-            <input type="checkbox" checked={allChecked} onChange={toggleAll} aria-label={t('issues.selectAll')} />
-            <span>{t('issues.selected', { count: String(checkedIssues.length) })}</span>
-          </label>
+        <div className="tm-batchBar tm-issueBatchBar">
+          <span className="tm-issueBatchCount">{t('issues.selected', { count: String(checkedIssues.length) })}</span>
           <span className="tm-batchHint">{t('issues.handleCount', { count: String(checkedIssues.length) })}</span>
           <span className="tm-toolbarGrow" />
           <Button variant="secondary" size="sm" icon={<CopyIcon size={14} />} onClick={() => void copyChecked()}>
             {t('issues.copySelected')}
           </Button>
           <Button variant="ghost" size="sm" disabled={bulkBusy} onClick={() => void bulkStatus('resolved')}>
-            {t('issues.markResolved')}
+            {t('issues.bulkResolve')}
           </Button>
           <Button variant="ghost" size="sm" disabled={bulkBusy} onClick={() => void bulkStatus('dismissed')}>
-            {t('issues.markDismissed')}
+            {t('issues.bulkDismiss')}
           </Button>
           <Button variant="primary" size="sm" disabled={bulkBusy} onClick={() => openHandle(checkedIssues)}>
-            {t('issues.fixSelected')}
+            {t('issues.bulkHandle', { count: String(checkedIssues.length) })}
           </Button>
         </div>
       ) : null}
 
-      <div className="tm-issueTableWrap">
-        {loading && issues === null ? (
-          <div className="tm-skeletonList">
-            {[0, 1, 2, 3, 4].map((index) => (
-              <div className="tm-skeletonRow" key={index} />
-            ))}
+      <div
+        className="tm-split tm-issuesSplit"
+        data-narrow={narrow ? 'true' : 'false'}
+        data-view={narrow ? narrowView : 'split'}
+      >
+        <aside className="tm-card tm-listCard tm-issueListCard">
+          <div className="tm-listHead tm-issueListHead">
+            <span className="tm-listTitle">{t('issues.listTitle')}</span>
+            <span className="tm-listCount">{loading && issues === null ? '…' : filtered.length}</span>
+            <span className="tm-toolbarGrow" />
+            <input
+              type="checkbox"
+              className="tm-check tm-issueSelectAll"
+              checked={allChecked}
+              disabled={filtered.length === 0}
+              aria-label={t('issues.selectAll')}
+              title={t('issues.selectAll')}
+              onChange={toggleAll}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              className="tm-iconBtn"
+              aria-label={t('common.refresh')}
+              title={t('common.refresh')}
+              disabled={loading}
+              onClick={() => {
+                void load()
+              }}
+            >
+              <RefreshIcon size={14} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="tm-iconBtn"
+              aria-label={t('issues.settings.title')}
+              title={t('issues.settings.title')}
+              onClick={openSettings}
+            >
+              <SettingsIcon size={14} />
+            </Button>
           </div>
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            icon={<AlertIcon size={22} />}
-            title={needle === '' ? t('issues.emptyList') : t('common.noMatch')}
-            hint={t('issues.emptyHint')}
-          />
-        ) : (
-          <>
-            <div className="tm-issueTableHead">
-              <span />
-              <span>
-                <input
-                  type="checkbox"
-                  className="tm-check"
-                  checked={allChecked}
-                  disabled={filtered.length === 0}
-                  aria-label={t('issues.selectAll')}
-                  onChange={toggleAll}
-                />
-              </span>
-              <span>{t('issues.col.title')}</span>
-              <span className="tm-colKind">{t('issues.col.kind')}</span>
-              <span className="tm-colSeverity">{t('issues.col.severity')}</span>
-              <span className="tm-colStatus">{t('issues.col.status')}</span>
-              <span className="tm-colCount">{t('issues.col.count')}</span>
-              <span className="tm-colTime">{t('issues.col.time')}</span>
-              <span className="tm-colActions">{t('issues.col.actions')}</span>
+          {loading && issues === null ? (
+            <div className="tm-issueListBody">
+              <div className="tm-skeletonList">
+                {[0, 1, 2, 3, 4].map((index) => (
+                  <div className="tm-skeletonRow" key={index} />
+                ))}
+              </div>
             </div>
-            {filtered.map((issue) => (
-              <IssueRow
-                key={issue.id}
-                t={t}
-                issue={issue}
-                checked={checked.has(issue.id)}
-                expanded={expandedId === issue.id}
-                busy={busyId === issue.id}
-                writeBlocked={writeBlocked}
-                onToggleCheck={() => toggle(issue.id)}
-                onToggleExpand={() => setExpandedId((previous) => (previous === issue.id ? null : issue.id))}
-                onCopy={() => void copyOne(issue)}
-                onHandle={() => openHandle([issue])}
-                onStatus={(status) => changeStatus(issue, status)}
-                onSeverity={(severity) => changeSeverity(issue, severity)}
+          ) : filtered.length === 0 ? (
+            <div className="tm-issueListBody tm-issueListBody--empty">
+              <EmptyState
+                icon={<AlertIcon size={22} />}
+                title={issues !== null && issues.length > 0 ? t('common.noMatch') : t('issues.emptyList')}
+                hint={issues !== null && issues.length > 0 ? undefined : t('issues.emptyHint')}
+                action={
+                  issues !== null && issues.length > 0 ? (
+                    <Button variant="ghost" size="sm" onClick={clearFilters}>
+                      {t('issues.clearFilters')}
+                    </Button>
+                  ) : undefined
+                }
               />
-            ))}
-          </>
-        )}
+            </div>
+          ) : (
+            <div className="tm-issueList">
+              {filtered.map((issue) => (
+                <IssueRow
+                  key={issue.id}
+                  t={t}
+                  issue={issue}
+                  checked={checked.has(issue.id)}
+                  selected={selectedId === issue.id}
+                  onSelect={() => selectIssue(issue.id)}
+                  onToggleCheck={() => toggle(issue.id)}
+                />
+              ))}
+            </div>
+          )}
+        </aside>
+
+        <section className="tm-card tm-detailCard tm-issueDetailCard">
+          {narrow ? (
+            <div className="tm-narrowBar">
+              <Button variant="ghost" size="sm" icon={<PanelIcon size={14} />} onClick={() => setNarrowView('list')}>
+                {t('issues.backToList')}
+              </Button>
+            </div>
+          ) : null}
+          {selected === undefined ? (
+            loading && issues === null ? (
+              <div className="tm-issueDetailLoad" aria-hidden="true">
+                {[0, 1, 2].map((index) => (
+                  <div className="tm-skeletonRow" key={index} />
+                ))}
+              </div>
+            ) : (
+              <EmptyState icon={<AlertIcon size={22} />} title={t('issues.emptyTitle')} hint={t('issues.emptyHint')} />
+            )
+          ) : (
+            <IssueDetail
+              t={t}
+              issue={selected}
+              busy={busyId === selected.id}
+              writeBlocked={writeBlocked}
+              inFilter={filtered.some((issue) => issue.id === selected.id)}
+              onClearFilters={clearFilters}
+              onCopy={() => void copyOne(selected)}
+              onHandle={() => openHandle([selected])}
+              onStatus={(status) => changeStatus(selected, status)}
+              onSeverity={(severity) => changeSeverity(selected, severity)}
+            />
+          )}
+        </section>
       </div>
 
       {settingsOpen ? (
@@ -833,71 +902,49 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
   )
 }
 
-/** Compact date for the "last seen" table column. */
+/** Compact date for the "last seen" list rows. */
 function shortTime(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return iso
   return date.toLocaleString(undefined, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
-/** Props for one expandable issue table row. */
+/** Kind glyph shared by list rows and the detail pane. */
+function TargetIcon({ kind, size = 13 }: { kind: IssueTargetKind; size?: number }): React.JSX.Element {
+  if (kind === 'skill') return <BookIcon size={size} />
+  if (kind === 'mcp') return <TerminalIcon size={size} />
+  if (kind === 'tool') return <WrenchIcon size={size} />
+  return <AlertIcon size={size} />
+}
+
+/** Props for one issue list row. */
 interface IssueRowProps {
   t: Translator
   issue: IssueRecord
   checked: boolean
-  expanded: boolean
-  busy: boolean
-  writeBlocked: boolean
+  selected: boolean
+  onSelect: () => void
   onToggleCheck: () => void
-  onToggleExpand: () => void
-  onCopy: () => void
-  onHandle: () => void
-  onStatus: (status: IssueStatus) => void
-  onSeverity: (severity: IssueSeverity) => void
 }
 
-/** One issue row: summary cells plus an expandable detail drawer. */
-function IssueRow({
-  t,
-  issue,
-  checked,
-  expanded,
-  busy,
-  writeBlocked,
-  onToggleCheck,
-  onToggleExpand,
-  onCopy,
-  onHandle,
-  onStatus,
-  onSeverity,
-}: IssueRowProps): React.JSX.Element {
+/** One issue list card: title, target, status tags, count and last seen. */
+function IssueRow({ t, issue, checked, selected, onSelect, onToggleCheck }: IssueRowProps): React.JSX.Element {
   return (
-    <>
-      <div
-        className="tm-issueRow"
-        data-open={expanded}
-        role="button"
-        tabIndex={0}
-        onClick={onToggleExpand}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            onToggleExpand()
-          }
-        }}
-      >
-        <button
-          type="button"
-          className="tm-devTableToggle"
-          aria-expanded={expanded}
-          aria-label={t('issues.expand', { title: issue.title })}
-          onClick={(event) => {
-            event.stopPropagation()
-            onToggleExpand()
-          }}
-        >
-          <ChevronRightIcon size={14} className="tm-devChevron" />
-        </button>
+    <div
+      className="tm-issueItem"
+      data-selected={selected}
+      role="button"
+      tabIndex={0}
+      onClick={onSelect}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onSelect()
+        }
+      }}
+    >
+      <div className="tm-issueItemTop">
+        <span className="tm-issueItemTitle">{issue.title}</span>
         <span className="tm-rowCheck">
           <input
             type="checkbox"
@@ -905,146 +952,173 @@ function IssueRow({
             checked={checked}
             aria-label={t('issues.selectOne', { title: issue.title })}
             onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
             onChange={onToggleCheck}
           />
         </span>
-        <span className="tm-rowTitleCell">
-          <span className="tm-rowTitleText">{issue.title}</span>
-          <span className="tm-rowTitleSub">{clip(targetLabel(issue.target, t), 90)}</span>
-        </span>
-        <span className="tm-rowKindCell">
-          {issue.target.kind === 'skill' ? (
-            <BookIcon size={14} />
-          ) : issue.target.kind === 'mcp' ? (
-            <TerminalIcon size={14} />
-          ) : issue.target.kind === 'tool' ? (
-            <WrenchIcon size={14} />
-          ) : (
-            <AlertIcon size={14} />
-          )}
-          {kindLabel(issue.target.kind, t)}
-        </span>
-        <span className="tm-rowSeverityCell">
-          <Tag tone={issue.severity === 'blocking' ? 'danger' : issue.severity === 'severe' ? 'warn' : 'quiet'}>
-            {severityLabel(issue.severity, t)}
-          </Tag>
-        </span>
-        <span className="tm-rowStatusCell">
-          <Tag tone={issue.status === 'open' ? 'warn' : issue.status === 'resolved' ? 'ok' : 'neutral'}>
-            {statusLabel(issue.status, t)}
-          </Tag>
-        </span>
-        <span className="tm-rowCountCell">
-          <span className="tm-badgeCount" title={t('issues.hitCount', { count: String(issue.count) })}>
-            {issue.count}
-          </span>
-        </span>
-        <span className="tm-rowTimeCell" title={new Date(issue.lastSeen).toLocaleString()}>
+      </div>
+      <div
+        className="tm-issueItemTarget"
+        title={`${kindLabel(issue.target.kind, t)} · ${targetLabel(issue.target, t)}`}
+      >
+        <TargetIcon kind={issue.target.kind} />
+        <span>{targetLabel(issue.target, t)}</span>
+      </div>
+      <div className="tm-issueItemMeta">
+        <Tag tone={issue.status === 'open' ? 'warn' : issue.status === 'resolved' ? 'ok' : 'neutral'}>
+          {statusLabel(issue.status, t)}
+        </Tag>
+        <Tag tone={issue.severity === 'blocking' ? 'danger' : issue.severity === 'severe' ? 'warn' : 'quiet'}>
+          {severityLabel(issue.severity, t)}
+        </Tag>
+        <span className="tm-issueItemCount">{t('issues.hitCount', { count: String(issue.count) })}</span>
+        <span className="tm-issueItemTime" title={new Date(issue.lastSeen).toLocaleString()}>
           {shortTime(issue.lastSeen)}
         </span>
-        <span className="tm-rowActionCell">
-          <button
-            type="button"
-            className="tm-iconBtn"
-            title={t('issues.copy')}
-            aria-label={t('issues.copy')}
-            onClick={(event) => {
-              event.stopPropagation()
-              onCopy()
-            }}
-          >
-            <CopyIcon size={14} />
-          </button>
-          <button
-            type="button"
-            className="tm-iconBtn tm-rowActionAi"
-            title={t('issues.handleOne')}
-            aria-label={t('issues.handleOne')}
-            onClick={(event) => {
-              event.stopPropagation()
-              onHandle()
-            }}
-          >
-            <SparkIcon size={14} />
-          </button>
-        </span>
       </div>
-      {expanded ? (
-        <div className="tm-issueExpand">
-          <div className="tm-issueMeta">
-            <label className="tm-inlineField">
-              <span>{t('issues.severityLabel')}</span>
-              <select
-                className="tm-input tm-issueFilter"
-                value={issue.severity}
-                disabled={busy || writeBlocked}
-                aria-label={t('issues.severityLabel')}
-                onChange={(event) => onSeverity(event.target.value as IssueSeverity)}
-              >
-                {SEVERITIES.map((severity) => (
-                  <option key={severity} value={severity}>
-                    {severityLabel(severity, t)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span>
-              {t('issues.firstSeen')}: {new Date(issue.firstSeen).toLocaleString()}
-            </span>
-            <span>
-              {t('issues.lastSeen')}: {new Date(issue.lastSeen).toLocaleString()}
-            </span>
-            <span>
-              ID: <code>{issue.id}</code>
-            </span>
+    </div>
+  )
+}
+
+/** Props for the issue detail pane. */
+interface IssueDetailProps {
+  t: Translator
+  issue: IssueRecord
+  busy: boolean
+  writeBlocked: boolean
+  inFilter: boolean
+  onClearFilters: () => void
+  onCopy: () => void
+  onHandle: () => void
+  onStatus: (status: IssueStatus) => void
+  onSeverity: (severity: IssueSeverity) => void
+}
+
+/** Full issue report with triage actions, metadata, and detail/evidence blocks. */
+function IssueDetail({
+  t,
+  issue,
+  busy,
+  writeBlocked,
+  inFilter,
+  onClearFilters,
+  onCopy,
+  onHandle,
+  onStatus,
+  onSeverity,
+}: IssueDetailProps): React.JSX.Element {
+  const locked = busy || writeBlocked
+  return (
+    <div className="tm-detailScroll tm-issueDetailScroll">
+      {inFilter ? null : (
+        <div className="tm-issueFilterNotice" role="status">
+          <AlertIcon size={14} />
+          <span>{t('issues.outsideFilter')}</span>
+          <Button variant="ghost" size="sm" onClick={onClearFilters}>
+            {t('issues.clearFilters')}
+          </Button>
+        </div>
+      )}
+      <div className="tm-issueDetailHead">
+        <div className="tm-detailTitleRow">
+          <div className="tm-detailMark tm-issueMark">
+            <AlertIcon size={18} />
           </div>
-          <div className="tm-issueExpandActions">
+          <div className="tm-detailTitleText tm-issueTitleText">
+            <h2>{issue.title}</h2>
+            <p
+              className="tm-issueTarget"
+              title={`${kindLabel(issue.target.kind, t)} · ${targetLabel(issue.target, t)}`}
+            >
+              <TargetIcon kind={issue.target.kind} size={12} />
+              <span>{targetLabel(issue.target, t)}</span>
+            </p>
+            <div className="tm-detailTags">
+              <Tag tone={issue.status === 'open' ? 'warn' : issue.status === 'resolved' ? 'ok' : 'neutral'}>
+                {statusLabel(issue.status, t)}
+              </Tag>
+              <Tag tone={issue.severity === 'blocking' ? 'danger' : issue.severity === 'severe' ? 'warn' : 'quiet'}>
+                {severityLabel(issue.severity, t)}
+              </Tag>
+              <Tag tone="quiet">{kindLabel(issue.target.kind, t)}</Tag>
+              <Tag tone="quiet">{t('issues.hitCount', { count: String(issue.count) })}</Tag>
+            </div>
+          </div>
+        </div>
+        <div className="tm-issueActionRow">
+          <label className="tm-inlineField tm-issueSeverity">
+            <span>{t('issues.severityLabel')}</span>
+            <select
+              className="tm-input tm-issueFilter"
+              value={issue.severity}
+              disabled={locked}
+              aria-label={t('issues.severityLabel')}
+              onChange={(event) => onSeverity(event.target.value as IssueSeverity)}
+            >
+              {SEVERITIES.map((severity) => (
+                <option key={severity} value={severity}>
+                  {severityLabel(severity, t)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="tm-issueActions">
+            <Button variant="ghost" size="sm" icon={<CopyIcon size={14} />} onClick={onCopy}>
+              {t('issues.copy')}
+            </Button>
             {issue.status === 'open' ? (
               <>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy || writeBlocked}
-                  onClick={() => onStatus('resolved')}
-                >
+                <Button variant="secondary" size="sm" disabled={locked} onClick={() => onStatus('resolved')}>
                   {t('issues.markResolved')}
                 </Button>
-                <Button variant="ghost" size="sm" disabled={busy || writeBlocked} onClick={() => onStatus('dismissed')}>
+                <Button variant="ghost" size="sm" disabled={locked} onClick={() => onStatus('dismissed')}>
                   {t('issues.markDismissed')}
+                </Button>
+                <Button variant="primary" size="sm" icon={<SparkIcon size={13} />} onClick={onHandle}>
+                  {t('issues.handleOne')}
                 </Button>
               </>
             ) : (
-              <Button variant="secondary" size="sm" disabled={busy || writeBlocked} onClick={() => onStatus('open')}>
+              <Button variant="secondary" size="sm" disabled={locked} onClick={() => onStatus('open')}>
                 {t('issues.reopen')}
               </Button>
             )}
-            <Button variant="primary" size="sm" icon={<SparkIcon size={13} />} onClick={onHandle}>
-              {t('issues.handleOne')}
-            </Button>
           </div>
-          {issue.target.path !== undefined ? (
-            <section className="tm-toolSection">
-              <h3 className="tm-toolSectionTitle">{t('issues.path')}</h3>
-              <pre className="tm-pre">{issue.target.path}</pre>
-            </section>
-          ) : null}
-          <section className="tm-toolSection">
-            <h3 className="tm-toolSectionTitle">{t('issues.detail')}</h3>
-            <pre className="tm-pre tm-issueText">{issue.detail}</pre>
-          </section>
-          {issue.evidence !== undefined ? (
-            <section className="tm-toolSection">
-              <h3 className="tm-toolSectionTitle">{t('issues.evidence')}</h3>
-              <pre className="tm-pre tm-issueText">{issue.evidence}</pre>
-            </section>
-          ) : null}
-          {issue.reopenedAt !== undefined ? (
-            <p className="tm-fieldHint">
-              {t('issues.reopenedAt', { time: new Date(issue.reopenedAt).toLocaleString() })}
-            </p>
-          ) : null}
         </div>
+      </div>
+      <div className="tm-issueMetaGrid">
+        <div className="tm-issueMetaCell">
+          <span className="tm-issueMetaLabel">{t('issues.firstSeen')}</span>
+          <span>{new Date(issue.firstSeen).toLocaleString()}</span>
+        </div>
+        <div className="tm-issueMetaCell">
+          <span className="tm-issueMetaLabel">{t('issues.lastSeen')}</span>
+          <span>{new Date(issue.lastSeen).toLocaleString()}</span>
+        </div>
+        <div className="tm-issueMetaCell tm-issueMetaCell--wide">
+          <span className="tm-issueMetaLabel">ID</span>
+          <code>{issue.id}</code>
+        </div>
+      </div>
+      {issue.target.path !== undefined ? (
+        <section className="tm-issueSection">
+          <h3 className="tm-issueSectionTitle">{t('issues.path')}</h3>
+          <pre className="tm-pre tm-issuePath">{issue.target.path}</pre>
+        </section>
       ) : null}
-    </>
+      <section className="tm-issueSection">
+        <h3 className="tm-issueSectionTitle">{t('issues.detail')}</h3>
+        <pre className="tm-pre tm-issueText tm-issueBlock">{issue.detail}</pre>
+      </section>
+      {issue.evidence !== undefined ? (
+        <section className="tm-issueSection">
+          <h3 className="tm-issueSectionTitle">{t('issues.evidence')}</h3>
+          <pre className="tm-pre tm-issueText tm-issueBlock">{issue.evidence}</pre>
+        </section>
+      ) : null}
+      {issue.reopenedAt !== undefined ? (
+        <p className="tm-fieldHint">{t('issues.reopenedAt', { time: new Date(issue.reopenedAt).toLocaleString() })}</p>
+      ) : null}
+    </div>
   )
 }
