@@ -51,6 +51,49 @@ interface ProtectionStatusInfo {
  */
 declare function normalizeProtection(input: unknown): ProtectionConfig;
 
+/** Built-in template used until the user saves their own. */
+declare const DEFAULT_DESCRIPTION_PROMPT_TEMPLATE = "\u8BF7\u6839\u636E\u4E0B\u9762\u7684\u5DE5\u5177\u6E05\u5355\uFF0C\u5199\u4E00\u6BB5\u7B80\u6D01\u7684\u4E2D\u6587\u6982\u8FF0\uFF0C\u8BF4\u660E\u8FD9\u7EC4\u5DE5\u5177\u7684\u4E3B\u8981\u7528\u9014\u548C\u9002\u7528\u573A\u666F\u3002\n\n\u76EE\u6807\u540D\u79F0\uFF1A{{name}}\n\u5DE5\u5177\u6570\u91CF\uFF1A{{count}}\n\n\u5DE5\u5177\u6E05\u5355\uFF1A\n{{tools}}\n\n\u8981\u6C42\uFF1A\n1. \u53EA\u8F93\u51FA\u63CF\u8FF0\u6B63\u6587\uFF0C\u4E0D\u8981\u6807\u9898\u3001\u5F15\u53F7\u6216 Markdown \u4EE3\u7801\u5757\u3002\n2. \u7528 1-3 \u53E5\u8BDD\u8BF4\u660E\u8FD9\u7EC4\u5DE5\u5177\u80FD\u505A\u4EC0\u4E48\u3001\u4EC0\u4E48\u65F6\u5019\u4F7F\u7528\u3002\n3. \u4E0D\u8D85\u8FC7 500 \u4E2A\u5B57\u7B26\u3002\n4. \u4E0D\u8981\u7F16\u9020\u6E05\u5355\u91CC\u6CA1\u6709\u7684\u4FE1\u606F\u3002";
+/** Hard cap, matching the Host-side validation. */
+declare const MAX_DESCRIPTION_PROMPT_TEMPLATE = 20000;
+/** One tool's description in the prompt; longer text is cut with an ellipsis. */
+declare const MAX_DESCRIPTION_TOOL_CHARS = 1000;
+/** Tools listed in one prompt; the remainder is summarized in one line. */
+declare const MAX_DESCRIPTION_TOOLS = 200;
+/** One tool line sent to the model. */
+interface DescriptionToolLine {
+    name: string;
+    description: string;
+}
+/** Placeholder input for one generated description. */
+interface DescriptionPromptInput {
+    /** Group id or MCP server name. */
+    name: string;
+    tools: readonly DescriptionToolLine[];
+}
+/** One stored description-prompt document. */
+interface DescriptionSettings {
+    version: 1;
+    promptTemplate: string;
+}
+/** Render the tool list block one line per tool. */
+declare function renderDescriptionTools(tools: readonly DescriptionToolLine[]): string;
+/**
+ * Render the final prompt.
+ * @param template - user template with `{{name}}`, `{{tools}}`, `{{count}}`.
+ * @param input - target name and its tools.
+ * @returns the prompt with every known placeholder replaced.
+ */
+declare function renderDescriptionPrompt(template: string, input: DescriptionPromptInput): string;
+/**
+ * Normalize one model-written description to the stored field rules.
+ * @param text - raw model text.
+ * @returns trimmed text and whether it had to be cut to the stored cap.
+ */
+declare function clampDescription(text: string): {
+    text: string;
+    truncated: boolean;
+};
+
 /**
  * Shared wire contracts for the tool manager's Host routes and browser bundle.
  *
@@ -956,6 +999,8 @@ interface ToolGroupDocument {
     assignments: Record<string, string>;
     /** Optional description for the virtual `default` group. */
     defaultDescription?: string;
+    /** Optional descriptions for virtual MCP groups, keyed by MCP server name. */
+    mcpDescriptions?: Record<string, string>;
 }
 /**
  * Normalize one stored document.
@@ -1013,6 +1058,8 @@ declare function enrichTool(tool: Omit<OtherToolInfo, 'group' | 'protection' | '
 declare function groupNameOf(document: ToolGroupDocument, id: string): string | undefined;
 /** Resolve one group's description, including the virtual default group. */
 declare function groupDescriptionOf(document: ToolGroupDocument, id: string): string | undefined;
+/** Resolve one MCP virtual group's description. */
+declare function mcpDescriptionOf(document: ToolGroupDocument, server: string): string | undefined;
 /** One serialized mutation queue, local to the store. */
 declare class ToolGroupStore {
     private readonly path;
@@ -1056,6 +1103,8 @@ declare class ToolGroupStore {
     }): Promise<ToolGroupRecord | undefined>;
     /** Rename one custom group. */
     renameGroup(id: string, nameInput: unknown): Promise<ToolGroupRecord>;
+    /** Save or clear one MCP virtual group's description. */
+    saveMcpDescription(nameInput: unknown, descriptionInput: unknown): Promise<string | undefined>;
     /** Delete one custom group; its members fall back to default. */
     deleteGroup(id: string): Promise<{
         members: string[];
@@ -1413,13 +1462,6 @@ declare class DevTargetStore {
 /** Register the reminder hook; disposed with the plugin scope. */
 declare function attachDevMode(ctx: HostContext, store: DevTargetStore): void;
 
-/** Resolve `$DSH_HOME` the same way every state file does. */
-declare function dshHome(environment?: NodeJS.ProcessEnv, home?: string): string;
-/** Resolve the state directory, migrating the pre-rename name once. */
-declare function stateDir(environment?: NodeJS.ProcessEnv, home?: string): string;
-/** Resolve one file inside the state directory. */
-declare function statePath(name: string, environment?: NodeJS.ProcessEnv, home?: string): string;
-
 /**
  * In-memory connection-state timeline for the MCP fleet.
  *
@@ -1463,6 +1505,26 @@ declare class McpStatusLog {
     /** Forget one server, or all of them when no name is given. */
     clear(name?: string): void;
 }
+
+/** Host services the new routes need beyond the policy controller. */
+interface ToolManagerRouteDeps {
+    protection: () => {
+        config?: ProtectionConfig;
+        status: ProtectionStatusInfo;
+    };
+    groups: ToolGroupStore;
+    /** Connection-state history recorded at the Host; absent in checks that only mount routes. */
+    statusLog?: McpStatusLog;
+}
+/** Register every dsh-tool-manage route on the Host web server. */
+declare function attachToolManagerRoutes(ctx: HostContext, policy: McpPolicyController, devStore: DevTargetStore, deps: ToolManagerRouteDeps): void;
+
+/** Resolve `$DSH_HOME` the same way every state file does. */
+declare function dshHome(environment?: NodeJS.ProcessEnv, home?: string): string;
+/** Resolve the state directory, migrating the pre-rename name once. */
+declare function stateDir(environment?: NodeJS.ProcessEnv, home?: string): string;
+/** Resolve one file inside the state directory. */
+declare function statePath(name: string, environment?: NodeJS.ProcessEnv, home?: string): string;
 
 /**
  * One-shot diagnostic capture for a configured stdio MCP server.
@@ -1778,6 +1840,8 @@ interface IssueReportResult {
 declare function reportIssue(ctx: HostContext, input: IssueReportInput): Promise<IssueReportResult>;
 /** Change one issue's severity; the panel is the only caller. */
 declare function setIssueSeverity(id: string, severity: IssueSeverity): Promise<IssueRecord>;
+/** Change one issue's target kind; the panel is the only caller. */
+declare function setIssueKind(id: string, kind: IssueTargetKind): Promise<IssueRecord>;
 /** Read only the status counts, for the panel tab badge. */
 declare function countIssues(): Promise<IssueCounts>;
 /** Result of one batch status change. */
@@ -1833,6 +1897,60 @@ interface IssuePromptLabels {
  * @returns the prompt with every known placeholder replaced.
  */
 declare function renderIssuePrompt(template: string, issues: readonly IssueRecord[], extra: string, labels: IssuePromptLabels): string;
+
+/** Minimal shape of one streamed LLM chunk the collector reads. */
+interface LlmChunkLike {
+    type?: unknown;
+    text?: unknown;
+    reason?: {
+        kind?: unknown;
+        failure?: {
+            message?: unknown;
+            code?: unknown;
+        };
+    };
+}
+/** Minimal host surface needed for generation. */
+interface DescriptionHost {
+    get(name: string): unknown;
+}
+/** One generated description plus whether it hit the stored length cap. */
+interface GeneratedDescription {
+    text: string;
+    truncated: boolean;
+}
+/** Default budget for one one-shot generation. */
+declare const DESCRIPTION_GENERATION_TIMEOUT_MS = 90000;
+/** Optional cancellation and timeout override. */
+interface GenerateDescriptionOptions {
+    signal?: AbortSignal;
+    timeoutMs?: number;
+}
+/** Collect text deltas until the stream reaches its terminal finish chunk. */
+declare function collectDescriptionText(stream: AsyncIterable<LlmChunkLike>): Promise<string>;
+/**
+ * Generate one description from a rendered prompt.
+ * @param host - plugin host context exposing `llm` and `agentDefaultModel`.
+ * @param prompt - rendered prompt text.
+ * @param options - optional cancellation and timeout override.
+ */
+declare function generateDescription(host: DescriptionHost, prompt: string, options?: GenerateDescriptionOptions): Promise<GeneratedDescription>;
+
+/** One read plus non-fatal problems. */
+interface DescriptionSettingsRead {
+    settings: DescriptionSettings;
+    warnings: string[];
+    /** True when the existing file must not be overwritten. */
+    writeBlocked: boolean;
+}
+/** The path of the settings document. */
+declare function descriptionSettingsPath(environment?: NodeJS.ProcessEnv, home?: string): string;
+/** The built-in document. */
+declare function defaultDescriptionSettings(): DescriptionSettings;
+/** Read the template; a missing file yields the built-in one. */
+declare function readDescriptionSettings(path?: string): Promise<DescriptionSettingsRead>;
+/** Persist the template. */
+declare function saveDescriptionSettings(template: string, path?: string): Promise<DescriptionSettings>;
 
 /** The shipped protection document path. */
 declare function protectionPath(): string;
@@ -1890,5 +2008,5 @@ declare function skillIssues(policy: InjectionPolicy, skills: readonly string[],
 /** Register the management routes; headless compositions without a web server simply get none. */
 declare function apply(ctx: HostContext): void;
 
-export { DEFAULT_ISSUE_PROMPT_TEMPLATE, DevTargetStore, MAX_COMPACT_DESCRIPTION, MAX_ISSUE_DETAIL, MAX_ISSUE_EVIDENCE, MAX_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_TITLE, MAX_PROMPT_GROUP_TOOLS, MAX_PROMPT_TEXT, MAX_SESSION_TOOL_ENTRIES, MAX_TOOL_LOOKUP, MCP_GROUP_PREFIX, McpPolicyController, McpStatusLog, POLICY_VERSION, SESSION_VISIBILITY_VERSION, SessionCallContext, SessionVisibilityService, SessionVisibilityStore, ToolError, ToolGroupStore, ToolManagerMcpServer, apply, applySkillFields, assignedGroupOf, attachDevMode, attachMcpServer, attachSessionCallContext, attachSessionVisibilityPrompt, buildToolGroups, coerceMcpEntry, collectOtherTools, compileSkillHides, compileToolDeny, countIssues, createSkillContent, createSkillDocument, createToolManagerTools, defaultIssueSettings, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteSkillDocument, deleteVariable, devNoticeText, devTargetsPath, diagnoseMcpServer, dshHome, effectiveGroupOf, emptyPolicy, emptySessionVisibilityState, enrichTool, entryToNative, entryToSugar, findMcpEntry, getVariable, groupDescriptionOf, groupMcpTools, groupNameOf, hasToolGroup, hasVisibleTool, isInside, isMcpGroupId, isSessionGroupId, isVariableName, issueManagePublicName, issueSettingsPath, issuesPath, listIssues, listLocalSkills, listMcpServers, listSkills, listVariables, loadProtection, loadProtectionSync, matchDevTarget, mcpGroupId, mcpIssues, mcpToolName, mergeMcpEntry, normalizeDevTarget, normalizeGroupDescription, normalizeGroupName, normalizeMcpEntry, normalizePolicy, normalizeProtection, normalizeSessionVisibilityState, normalizeToolGroupDocument, issueManagePublicName as ownIssueManagePublicName, sessionVisibilityPublicName as ownSessionVisibilityPublicName, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, protectionOf, protectionPath, readDevTargets, readIssueDocument, readIssueSettings, readMcpConfig, readSkillDocument, readToolGroups, readToolGroupsSync, redactDiagnostic, registeredMcpServerName, removeMcpServer, renderIssuePrompt, reportIssue, resolveIssueTarget, resolveMcpServer, resolveServerProtection, restartMcpServer, restrictableToolNames, runCodeTool, saveIssueSettings, saveSkillDocument, saveVariable, sessionStatePath, sessionVisibilityPublicName, sessionsDir, setIssueSeverity, setIssueStatus, setIssueStatuses, setRegisteredMcpServerName, skillIssues, sortIssues, splitDocument, splitMcpToolName, stateDir, statePath, statusEventOf, summarizeSkillFile, toNativeToken, toSugarToken, toolDefinitions, toolGroupIssues, toolGroupLabel, toolGroupsPath, truncateDescription, upsertMcpServer, variableNames, variablesPath, writeToolGroups };
+export { DEFAULT_DESCRIPTION_PROMPT_TEMPLATE, DEFAULT_ISSUE_PROMPT_TEMPLATE, DESCRIPTION_GENERATION_TIMEOUT_MS, DevTargetStore, MAX_COMPACT_DESCRIPTION, MAX_DESCRIPTION_PROMPT_TEMPLATE, MAX_DESCRIPTION_TOOLS, MAX_DESCRIPTION_TOOL_CHARS, MAX_ISSUE_DETAIL, MAX_ISSUE_EVIDENCE, MAX_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_TITLE, MAX_PROMPT_GROUP_TOOLS, MAX_PROMPT_TEXT, MAX_SESSION_TOOL_ENTRIES, MAX_TOOL_LOOKUP, MCP_GROUP_PREFIX, McpPolicyController, McpStatusLog, POLICY_VERSION, SESSION_VISIBILITY_VERSION, SessionCallContext, SessionVisibilityService, SessionVisibilityStore, ToolError, ToolGroupStore, ToolManagerMcpServer, apply, applySkillFields, assignedGroupOf, attachDevMode, attachMcpServer, attachSessionCallContext, attachSessionVisibilityPrompt, attachToolManagerRoutes, buildToolGroups, clampDescription, coerceMcpEntry, collectDescriptionText, collectOtherTools, compileSkillHides, compileToolDeny, countIssues, createSkillContent, createSkillDocument, createToolManagerTools, defaultDescriptionSettings, defaultIssueSettings, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteSkillDocument, deleteVariable, descriptionSettingsPath, devNoticeText, devTargetsPath, diagnoseMcpServer, dshHome, effectiveGroupOf, emptyPolicy, emptySessionVisibilityState, enrichTool, entryToNative, entryToSugar, findMcpEntry, generateDescription, getVariable, groupDescriptionOf, groupMcpTools, groupNameOf, hasToolGroup, hasVisibleTool, isInside, isMcpGroupId, isSessionGroupId, isVariableName, issueManagePublicName, issueSettingsPath, issuesPath, listIssues, listLocalSkills, listMcpServers, listSkills, listVariables, loadProtection, loadProtectionSync, matchDevTarget, mcpDescriptionOf, mcpGroupId, mcpIssues, mcpToolName, mergeMcpEntry, normalizeDevTarget, normalizeGroupDescription, normalizeGroupName, normalizeMcpEntry, normalizePolicy, normalizeProtection, normalizeSessionVisibilityState, normalizeToolGroupDocument, issueManagePublicName as ownIssueManagePublicName, sessionVisibilityPublicName as ownSessionVisibilityPublicName, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, protectionOf, protectionPath, readDescriptionSettings, readDevTargets, readIssueDocument, readIssueSettings, readMcpConfig, readSkillDocument, readToolGroups, readToolGroupsSync, redactDiagnostic, registeredMcpServerName, removeMcpServer, renderDescriptionPrompt, renderDescriptionTools, renderIssuePrompt, reportIssue, resolveIssueTarget, resolveMcpServer, resolveServerProtection, restartMcpServer, restrictableToolNames, runCodeTool, saveDescriptionSettings, saveIssueSettings, saveSkillDocument, saveVariable, sessionStatePath, sessionVisibilityPublicName, sessionsDir, setIssueKind, setIssueSeverity, setIssueStatus, setIssueStatuses, setRegisteredMcpServerName, skillIssues, sortIssues, splitDocument, splitMcpToolName, stateDir, statePath, statusEventOf, summarizeSkillFile, toNativeToken, toSugarToken, toolDefinitions, toolGroupIssues, toolGroupLabel, toolGroupsPath, truncateDescription, upsertMcpServer, variableNames, variablesPath, writeToolGroups };
 export type { ProtectionConfig, ProtectionInjection, ProtectionLock, ProtectionStatusInfo, SessionGroupSummary, SessionGroupToolsResult, SessionToolDetail, SessionToolsResult, SessionVisibilityState, ToolDefinitionLike, ToolRegistryFace };
