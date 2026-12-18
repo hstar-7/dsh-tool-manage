@@ -7,11 +7,13 @@ answers:
   - 保护配置固定了哪些行为？
   - 组级注入、组级测试和失效配置怎么工作？
 owner: hcstar
-last_check: 2026-12-16
+last_check: 2026-12-18
 sources:
   - protection.json
   - src/shared/tool-groups.ts
   - src/host/tool-groups.ts
+  - src/host/description.ts
+  - src/shared/description-prompt.ts
   - src/shared/protection.ts
   - src/host/protection.ts
   - src/host/config-health.ts
@@ -24,17 +26,17 @@ sources:
 > **不答**：HTTP 路由全表 → [reference](reference.md)；面板交互细节 → 源码 `src/client/ui/OtherTab.tsx`。
 > **读我当**：要改分组归属、组级注入/测试，或判断一条配置为什么显示失效/未知。
 > **别读我当**：只需要安装和使用步骤 → 根目录 `README.md`。
-> **依据**：`src/host/tool-groups.ts`、`src/host/protection.ts`、`src/host/config-health.ts`、`protection.json`（最后核对 2026-12-06）。
+> **依据**：`src/host/tool-groups.ts`、`src/host/protection.ts`、`src/host/config-health.ts`、`protection.json`（最后核对 2026-12-18）。
 
 ## 分组模型
 
 - 每个非 MCP 工具恰好属于一个分组：`assignments[工具名]` 有值就用它，否则归 `default`。
 - `default` 是虚拟分组，不写入文件，不能改名或删除，组级测试固定受保护；它的注入规则可以配置。
 - 自定义分组存在 `tool-groups.json`，可改名、删除、配置组级注入和组级测试。删除分组时成员回到 `default`，同时删除该组的注入规则和组级测试标记；工具自己的测试标记保留。
-- 分组可带可选 `description`（上限 500 字符）向 AI 解释被隐藏的组；自定义组存 `groups.<id>.description`，默认组存 `defaultDescription`。面板创建弹窗、详情和 `POST /tool-group/save` 都可设置/清空。
+- 分组可带可选 `description`（上限 500 字符）向 AI 解释被隐藏的组；自定义组存 `groups.<id>.description`，默认组存 `defaultDescription`。面板创建弹窗、详情和 `POST /tool-group/save` 都可设置/清空；编辑框里的“AI 一键生成”调用当前默认模型生成概述并回填草稿，不自动保存，超 500 字截断并提示。
 - 组详情页和新建分组弹窗都提供“添加工具”多选器：搜索、勾选、一次写入；新建时可以先选工具再创建。
 - `run_code` 固定在 `default`，不能换组、不能单独测、没有参数配置；它的注入固定为始终可见。
-- MCP 工具不属于 `tool-groups.json` 里的用户工具分组；`mcp__*` 不会出现在面板分组里，但会话级可见性会把同一 MCP 服务器的工具归为虚拟组 `mcp:<server>`（见 [会话级工具解锁](session-visibility.md)）。
+- MCP 工具不属于 `tool-groups.json` 里的用户工具分组；`mcp__*` 不会出现在面板分组里，但会话级可见性会把同一 MCP 服务器的工具归为虚拟组 `mcp:<server>`（见 [会话级工具解锁](session-visibility.md)）。该虚拟组的描述不读 MCP 原生 instructions，存 `tool-groups.json` 的 `mcpDescriptions.<server>`（最多 200 条、每条上限 500 字符）；面板 MCP 详情可编辑并 AI 生成，空串清除。
 
 ## 存储
 
@@ -55,11 +57,12 @@ sources:
   "groups": {
     "ops": { "name": "运维", "description": "集群与发布", "createdAt": "...", "updatedAt": "..." }
   },
+  "mcpDescriptions": { "my-server": "数据库查询与运维" },
   "assignments": { "acp_cache": "ops" }
 }
 ```
 
-分组 id 形如 `^[a-z0-9][a-z0-9_-]{0,63}$`，不能叫 `default`；名称 1–80 字符、大小写不敏感唯一；最多 50 个分组、1000 条归属。`default` 不存进文件，归属到 `default` 时删除该条 assignment。
+分组 id 形如 `^[a-z0-9][a-z0-9_-]{0,63}$`，不能叫 `default`；名称 1–80 字符、大小写不敏感唯一；最多 50 个分组、1000 条归属、200 条 MCP 描述。`default` 不存进文件，归属到 `default` 时删除该条 assignment。
 
 ## 保护配置
 

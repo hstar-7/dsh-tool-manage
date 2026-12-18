@@ -6,9 +6,10 @@ answers:
   - 隐藏工具组会怎样提示 AI？解锁与查询工具面有哪些动作？
   - 会话级解锁存在哪里，多 Agent、异常和保护怎么处理？
 owner: hcstar
-last_check: 2026-12-16
+last_check: 2026-12-18
 sources:
   - src/host/session-visibility.ts
+  - src/host/tool-groups.ts
   - src/host/session-store.ts
   - src/host/session-call-context.ts
   - src/shared/session-visibility.ts
@@ -26,7 +27,7 @@ sources:
 > **不答**：工具分组/保护的完整规则 → [tool-groups](tool-groups.md)；HTTP 路由与工具全表 → [routes](routes.md)。
 > **读我当**：排查会话解锁不生效、理解 `session_visibility_manage`、改隐藏组提示或会话存储时。
 > **别读我当**：只需要安装和使用步骤 → 根目录 `README.md`。
-> **依据**：实现、单测（`test/session-visibility.test.ts` 等）与隔离 DSH lab profile（`0.3.0-rc.2`）端到端验证（2026-12-16，见 [_gaps](_gaps.md) G-018）。
+> **依据**：实现、单测（`test/session-visibility.test.ts` 等）与隔离 DSH lab profile（`0.3.0-rc.2`）端到端验证（2026-12-18，见 [_gaps](_gaps.md) G-018）。
 
 ## 目标与范围
 
@@ -66,13 +67,13 @@ sources:
 
 - `group_tools` 对已可见工具只给名字（上下文里已有工具完整信息）；只有隐藏工具才带描述，截断阈值 200 code points（含省略号）；`descriptionTruncated` 标记是否截断。
 - 解锁单工具后，该工具从隐藏提示中消失；组本身是否隐藏按组内剩余隐藏工具判断。
-- 工具组 id 可以是 `default`、自定义组或 MCP 虚拟组 `mcp:<server>`；MCP 虚拟组不在 `tool-groups.json` 中落盘，也不会出现在面板的非 MCP 分组里。
-- 工具组可带可选 `description`（上限 500 字符）：`tool-groups.json` 的自定义组字段 `groups.<id>.description`，默认组字段 `defaultDescription`；`POST /tool-group/save` 可创建/更新/清空，面板创建弹窗、分组详情与编辑描述入口同步支持。
+- 工具组 id 可以是 `default`、自定义组或 MCP 虚拟组 `mcp:<server>`；MCP 虚拟组不会出现在面板的非 MCP 分组里，其描述存 `tool-groups.json` 的 `mcpDescriptions.<server>`（不读 MCP 原生 instructions）。
+- 工具组（含 MCP 虚拟组）可带可选 `description`（上限 500 字符）：自定义组存 `groups.<id>.description`，默认组存 `defaultDescription`；`POST /tool-group/save` 或 `POST /mcp/description` 可创建/更新/清空，面板分组详情、MCP 详情与“AI 一键生成”入口同步支持。
 
 ## 系统提示词与多 Agent
 
 - 系统提示词只注入当前被隐藏且仍有可解锁工具的组（包括隐藏的 MCP 服务器组 `mcp:<server>`），不注入已可见的组，也不处理未隐藏的组。
-- 被隐藏组提示包含：组名、分组 `description`（有则带）、隐藏工具名及工具注册的 `description`；组/工具描述截断 200 code points，每组最多 12 个工具，总长度上限 4000 code points，超出用剩余组数汇总；排除保护 `never` 工具。
+- 被隐藏组提示包含：组名、组或 MCP 虚拟组的 `description`（有则带）、隐藏工具名及工具注册的 `description`；组/工具描述截断 200 code points，每组最多 12 个工具，总长度上限 4000 code points，超出用剩余组数汇总；排除保护 `never` 工具。
 - 通过 `systemPrompt.context` 注册（name `dsh-tool-manage:hidden-tool-groups`，order 300，`interpolate: false`，`required: true`）；provider 同步读取会话状态。解锁或策略变化后，下个模型请求会刷新上下文并接受由此触发的提示词缓存失效。
 - DSH 的 `restrict` 会把被隐藏工具从注册表的可见列表与 `get()` 中移除，因此仅靠当前可见工具无法知道隐藏组的成员和描述。插件在应用 mask 前缓存观察到的工具定义（`McpPolicyController.observedToolDefinitions()`），会话服务用这份缓存补齐组内隐藏工具的名称、描述与参数；`promptText` 也必须向内层工具作用域传入原始 Agent 对象（DSH 按对象身份索引 Agent 作用域，复制对象会读到错误的空作用域）。
 - 子会话使用自己的 sessionId 与附属文件；不读取父会话解锁，也不会反向影响父会话。

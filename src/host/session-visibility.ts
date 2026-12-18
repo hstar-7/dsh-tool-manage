@@ -23,7 +23,7 @@ import { collectOtherTools } from './other-tools.js'
 import { compileToolDeny, type McpPolicyController } from './policy.js'
 import { sessionVisibilityPublicName } from './own-server.js'
 import type { SessionVisibilityStore } from './session-store.js'
-import { groupDescriptionOf, type ToolGroupStore } from './tool-groups.js'
+import { groupDescriptionOf, mcpDescriptionOf, type ToolGroupStore } from './tool-groups.js'
 import { restrictableToolNames, toolDefinitions, type ToolDefinitionLike } from './tool-registry.js'
 import { ToolError } from './tool-kit.js'
 
@@ -256,9 +256,12 @@ export class SessionVisibilityService {
       mcpMembers.set(tool.group, members)
     }
     for (const [id, members] of [...mcpMembers.entries()].sort((left, right) => left[0].localeCompare(right[0]))) {
+      const server = id.slice(MCP_GROUP_PREFIX.length)
+      const description = mcpDescriptionOf(document, server)
       rows.push({
         id,
-        name: id.slice(MCP_GROUP_PREFIX.length),
+        name: server,
+        ...(description === undefined ? {} : { description }),
         builtin: false,
         members: members.sort((left, right) => left.localeCompare(right)),
         unlocked: state.unlockedGroups.includes(id),

@@ -1,17 +1,17 @@
-/** The global panel: one header and preserved tabs plus in-panel help. */
+/** The global panel: one header and preserved tabs. */
 import React from 'react'
 
 import type { ConfigFormHandle, McpManagerRemote, Translator, UiWorkspaceFace, WorkspacesFace } from '../context.js'
-import { HelpTab } from './HelpTab.js'
 import { IssuesTab } from './IssuesTab.js'
 import { McpTab } from './McpTab.js'
 import { PanelBoundary } from './PanelBoundary.js'
 import { SkillsTab } from './SkillsTab.js'
+import { SettingsModal } from './SettingsModal.js'
 import {
   AlertIcon,
   BookIcon,
   CloseIcon,
-  HelpIcon,
+  SettingsIcon,
   SlidersIcon,
   TerminalIcon,
   VariableIcon,
@@ -35,7 +35,7 @@ export interface ToolManagerPageProps {
 
 /** The panel's tab ids, in display order. */
 type CountTab = 'mcp' | 'skills' | 'issues' | 'variables' | 'other'
-type TabId = CountTab | 'help'
+type TabId = CountTab
 
 /** Render the tool manager panel. */
 export function ToolManagerPage({
@@ -47,6 +47,8 @@ export function ToolManagerPage({
   getWorkspaces,
 }: ToolManagerPageProps): React.JSX.Element {
   const [tab, setTab] = React.useState<TabId>('mcp')
+  const [settingsOpen, setSettingsOpen] = React.useState(false)
+  const [settingsRevision, setSettingsRevision] = React.useState(0)
   const [counts, setCounts] = React.useState<Record<CountTab, number>>({
     mcp: 0,
     skills: 0,
@@ -118,42 +120,49 @@ export function ToolManagerPage({
             </button>
           )}
         </div>
-        <nav ref={tabsRef} className="tm-tabs" aria-label={t('tab.group.all')}>
-          <button type="button" className="tm-tab" data-active={tab === 'mcp'} onClick={() => setTab('mcp')}>
-            <TerminalIcon size={15} />
-            <span className="tm-tabLabel">{t('tab.mcp')}</span>
-            <span className="tm-tabCount">{counts.mcp}</span>
-          </button>
-          <button type="button" className="tm-tab" data-active={tab === 'skills'} onClick={() => setTab('skills')}>
-            <BookIcon size={15} />
-            <span className="tm-tabLabel">{t('tab.skills')}</span>
-            <span className="tm-tabCount">{counts.skills}</span>
-          </button>
-          <button type="button" className="tm-tab" data-active={tab === 'other'} onClick={() => setTab('other')}>
-            <WrenchIcon size={15} />
-            <span className="tm-tabLabel">{t('tab.other')}</span>
-            <span className="tm-tabCount">{counts.other}</span>
-          </button>
+        <div className="tm-headTools">
+          <nav ref={tabsRef} className="tm-tabs" aria-label={t('tab.group.all')}>
+            <button type="button" className="tm-tab" data-active={tab === 'mcp'} onClick={() => setTab('mcp')}>
+              <TerminalIcon size={15} />
+              <span className="tm-tabLabel">{t('tab.mcp')}</span>
+              <span className="tm-tabCount">{counts.mcp}</span>
+            </button>
+            <button type="button" className="tm-tab" data-active={tab === 'skills'} onClick={() => setTab('skills')}>
+              <BookIcon size={15} />
+              <span className="tm-tabLabel">{t('tab.skills')}</span>
+              <span className="tm-tabCount">{counts.skills}</span>
+            </button>
+            <button type="button" className="tm-tab" data-active={tab === 'other'} onClick={() => setTab('other')}>
+              <WrenchIcon size={15} />
+              <span className="tm-tabLabel">{t('tab.other')}</span>
+              <span className="tm-tabCount">{counts.other}</span>
+            </button>
+            <button
+              type="button"
+              className="tm-tab"
+              data-active={tab === 'variables'}
+              onClick={() => setTab('variables')}
+            >
+              <VariableIcon size={15} />
+              <span className="tm-tabLabel">{t('tab.variables')}</span>
+              <span className="tm-tabCount">{counts.variables}</span>
+            </button>
+            <button type="button" className="tm-tab" data-active={tab === 'issues'} onClick={() => setTab('issues')}>
+              <AlertIcon size={15} />
+              <span className="tm-tabLabel">{t('tab.issues')}</span>
+              <span className="tm-tabCount">{counts.issues}</span>
+            </button>
+          </nav>
           <button
             type="button"
-            className="tm-tab"
-            data-active={tab === 'variables'}
-            onClick={() => setTab('variables')}
+            className="tm-iconBtn tm-headSettings"
+            aria-label={t('settings.open')}
+            title={t('settings.open')}
+            onClick={() => setSettingsOpen(true)}
           >
-            <VariableIcon size={15} />
-            <span className="tm-tabLabel">{t('tab.variables')}</span>
-            <span className="tm-tabCount">{counts.variables}</span>
+            <SettingsIcon size={17} />
           </button>
-          <button type="button" className="tm-tab" data-active={tab === 'issues'} onClick={() => setTab('issues')}>
-            <AlertIcon size={15} />
-            <span className="tm-tabLabel">{t('tab.issues')}</span>
-            <span className="tm-tabCount">{counts.issues}</span>
-          </button>
-          <button type="button" className="tm-tab" data-active={tab === 'help'} onClick={() => setTab('help')}>
-            <HelpIcon size={15} />
-            <span className="tm-tabLabel">{t('tab.help')}</span>
-          </button>
-        </nav>
+        </div>
       </header>
 
       <div className="tm-panels">
@@ -164,7 +173,7 @@ export function ToolManagerPage({
         </div>
         <div className="tm-panel" hidden={tab !== 'skills'}>
           <PanelBoundary label={t('tab.skills')}>
-            <SkillsTab t={t} onCount={onSkillCount} />
+            <SkillsTab t={t} onCount={onSkillCount} settingsRevision={settingsRevision} />
           </PanelBoundary>
         </div>
         <div className="tm-panel" hidden={tab !== 'issues'}>
@@ -188,12 +197,14 @@ export function ToolManagerPage({
             <OtherTab t={t} onCount={onOtherCount} />
           </PanelBoundary>
         </div>
-        <div className="tm-panel" hidden={tab !== 'help'}>
-          <PanelBoundary label={t('tab.help')}>
-            <HelpTab t={t} />
-          </PanelBoundary>
-        </div>
       </div>
+      {settingsOpen ? (
+        <SettingsModal
+          t={t}
+          onClose={() => setSettingsOpen(false)}
+          onSkillRootsSaved={() => setSettingsRevision((value) => value + 1)}
+        />
+      ) : null}
     </div>
   )
 }

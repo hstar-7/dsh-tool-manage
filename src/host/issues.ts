@@ -21,7 +21,14 @@ import type {
   IssueTarget,
   IssueTargetKind,
 } from '../shared/issues.js'
-import { isIssueSeverity, issueTargetKey, maxSeverity, normalizeIssueTitle, SEVERITY_RANK } from '../shared/issues.js'
+import {
+  isIssueSeverity,
+  isIssueTargetKind,
+  issueTargetKey,
+  maxSeverity,
+  normalizeIssueTitle,
+  SEVERITY_RANK,
+} from '../shared/issues.js'
 import type { HostContext } from './context.js'
 import { toolDefinitions } from './tool-registry.js'
 import { splitMcpToolName } from './mcp-tools.js'
@@ -538,6 +545,24 @@ export async function setIssueSeverity(id: string, severity: IssueSeverity): Pro
     if (issue === undefined) throw new ToolError('not_found', `unknown issue "${id}"`)
     issue.severity = severity
     issue.severitySource = 'human'
+    await writeIssueDocument({ version: DOCUMENT_VERSION, issues: read.document.issues })
+    return issue
+  })
+}
+
+/** Change one issue's target kind; the panel is the only caller. */
+export async function setIssueKind(id: string, kind: IssueTargetKind): Promise<IssueRecord> {
+  if (!isIssueTargetKind(kind)) {
+    throw new ToolError('invalid_argument', '"kind" must be mcp, skill, tool, or unbound')
+  }
+  return await serialized(async () => {
+    const read = await readIssueDocument()
+    if (read.writeBlocked) {
+      throw new ToolError('read_only', read.warnings.join('；') || 'issues.json 当前不可写')
+    }
+    const issue = read.document.issues.find((candidate) => candidate.id === id)
+    if (issue === undefined) throw new ToolError('not_found', `unknown issue "${id}"`)
+    issue.target.kind = kind
     await writeIssueDocument({ version: DOCUMENT_VERSION, issues: read.document.issues })
     return issue
   })

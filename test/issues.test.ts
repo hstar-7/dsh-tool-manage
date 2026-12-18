@@ -22,6 +22,7 @@ import {
   resolveIssueTarget,
   saveIssueSettings,
   setIssueSeverity,
+  setIssueKind,
   setIssueStatus,
   setIssueStatuses,
   ToolError,
@@ -435,4 +436,29 @@ test('batch status changes write once and report missing ids', async () => {
   assert.deepEqual(result.missing, ['iss_missing'])
   const listed = await listIssues({ status: 'resolved' })
   assert.equal(listed.issues.length, 2)
+})
+
+test('changes an issue target kind and persists it', async () => {
+  await tempHome()
+  const reported = await reportIssue(ctx, {
+    target: { kind: 'unbound', name: 'lookup' },
+    title: 'returns empty result',
+    detail: 'It timed out.',
+  })
+  assert.equal(reported.issue.target.kind, 'unbound')
+
+  const changed = await setIssueKind(reported.issue.id, 'mcp')
+  assert.equal(changed.target.kind, 'mcp')
+  assert.equal(changed.target.name, 'lookup')
+  assert.equal((await listIssues({ kind: 'mcp' })).issues.length, 1)
+  assert.equal((await listIssues({ kind: 'unbound' })).issues.length, 0)
+
+  await assert.rejects(
+    () => setIssueKind(reported.issue.id, 'unknown' as never),
+    (error: unknown) => error instanceof ToolError && error.code === 'invalid_argument',
+  )
+  await assert.rejects(
+    () => setIssueKind('iss_missing', 'tool'),
+    (error: unknown) => error instanceof ToolError && error.code === 'not_found',
+  )
 })

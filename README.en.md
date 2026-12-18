@@ -19,8 +19,9 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 - **Skills are files**: browse, edit, create, and delete them in place; changes are synced to disk, with no second skill library. The file area renders Markdown with heading navigation.
 - **Variables are separate from secrets**: the plugin owns metadata, labels, descriptions, and permissions; values stay in the Harness credential store, with separate human/model read/write/delete rights.
 - **The Agent can operate too**: a built-in MCP server exposes the same management actions to the Agent.
+- **AI-assisted descriptions**: generate tool-group and MCP server descriptions in place; description templates, issue-handling templates, and skill scan roots live in the top-right Settings panel.
 - **The Agent reports, the human decides**: the Agent records defects in Skills, MCP tools, core tools, or the runtime; the Issues tab filters and grades them, and turns any report into a repair prompt.
-- **In-panel help**: a Markdown help page explains default injection, test mode, group protection, and each feature's boundaries, with a heading outline.
+- **Help in settings**: a Markdown help section explains default injection, test mode, group protection, and each feature's boundaries, with a heading outline.
 - **Test mode**: mark a tool, Skill, or whole MCP server as DEV; the first real call from the AI gets a reminder to report defects, handy for gradual validation.
 - **Works on narrow screens**: on phones and tablets Skills switches between list and detail, file preview can go fullscreen with a hideable file list, and the save bar stays in normal flow.
 
@@ -30,6 +31,7 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 
 - Lists servers from `mcp-manager` plus plugin-provided servers, with live status, tool count, and source.
 - Form editing for stdio / streamable-http entries; test, restart, enable/disable, and set a one/two-character or emoji icon.
+- Each detail view also edits the server description (up to 500 characters, empty clears it); "Generate with AI" uses the current default model to fill the draft and does not save automatically.
 - Per-server Agent-preset injection. The built-in `dsh-tool-manage` server is read-only here, so it cannot be deleted by accident.
 - A stuck connection is explainable: the status tag opens the state timeline, retry plan, and last error; the timeline is kept in Host memory and clears on restart. For stdio servers, **Startup log** re-runs the command and shows the real terminal output, with secret values redacted.
 - Destructive actions ask for confirmation.
@@ -49,8 +51,8 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 ### Issues
 
 - The Agent reports through the built-in `issue_manage` tool (always injected; the injection policy cannot hide it): a Skill, an MCP tool, a core tool, or the current runtime, with severity suggestion / normal / severe / blocking. Repeats increment the count and raise severity only until a person sets it; a resolved issue reopens.
-- Filter by status, kind, and severity; copy one or many reports as Markdown; bulk mark resolved or dismissed.
-- Select any report and choose Handle: pick a workspace and Agent preset, add extra instructions, render the repair prompt, and request a new session draft. The prompt template is editable from the gear button in the Issues list header. MCP and core-tool reports are diagnosed and recorded, not edited upstream.
+- Filter by status, kind, and severity; copy one or many reports as Markdown; bulk mark resolved or dismissed. In the detail pane, edit kind and severity directly and switch status from the bottom dropdown.
+- Select any report and choose Handle: pick a workspace and Agent preset, add extra instructions, render the repair prompt, and request a new session draft. The prompt template is editable in the top-right Settings panel. MCP and core-tool reports are diagnosed and recorded, not edited upstream.
 
 ![Issues](https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/issues.png)
 
@@ -71,7 +73,7 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 ### Other tools
 
 - Collect Host-registered non-MCP tools into custom groups, with the default group as the fallback.
-- Groups can carry a description so the AI knows why tools are hidden; MCP servers also appear as groups (`mcp:<server>`), and the AI can discover hidden groups and temporarily unlock a group or one tool for the current session through `session_visibility_manage`, with prompt injection limited to hidden groups and state isolated per session.
+- Groups can carry a description (with AI generation in the editor) so the AI knows why tools are hidden; MCP servers also appear as groups (`mcp:<server>`), and the AI can discover hidden groups and temporarily unlock a group or one tool for the current session through `session_visibility_manage`, with prompt injection limited to hidden groups and state isolated per session.
 - Add or move tools in bulk from a group page or while creating a group; each group can inject its tools into selected Agent presets and enable test mode, and a row expands for its parameter schema or group selector.
 - `run_code` stays in the default group and is always visible; protected group capabilities cannot be changed.
 - Invalid or temporarily unreadable rules collect under "Anomalies" for batch deletion; unknown rows stay read-only to avoid accidental deletion.
@@ -80,7 +82,7 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 
 ### Mobile
 
-On narrow screens the panel switches to one column: the six tabs merge into a single horizontally scrollable strip that keeps the active tab in view, the list is capped, detail scrolls naturally, save/delete actions return to document flow, and dialogs become bottom sheets. On narrow screens Skills alternates between the list and detail, and file preview opens a fullscreen overlay with a hideable file list. These are real 390px-wide captures:
+On narrow screens the panel switches to one column: the five tabs merge into a single horizontally scrollable strip that keeps the active tab in view, the list is capped, detail scrolls naturally, save/delete actions return to document flow, and dialogs become bottom sheets. Settings stays full-screen, with its left navigation turning into a horizontally scrollable strip. On narrow screens Skills alternates between the list and detail, and file preview opens a fullscreen overlay with a hideable file list. These are real 390px-wide captures:
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/hstar-7/dsh-tool-manage/main/docs/assets/screenshots/mobile-mcp.png" width="320" alt="MCP servers on a phone">
@@ -132,27 +134,28 @@ A `file:` dependency reads the repository's `lib/` directly, so run `pnpm build`
 
 ## First run
 
-1. Open **Tool manager** in the left sidebar. A single tab strip lists MCP servers, Skills, Other, Variables, Issues, and Help in that order; scroll it horizontally when space is tight. Read **Help** first if a switch's boundaries are unclear.
+1. Open **Tool manager** in the left sidebar. A single tab strip lists MCP servers, Skills, Other, Variables, and Issues in that order; scroll it horizontally when space is tight. The top-right gear opens full-screen settings with description prompt, issue-handling prompt, skill scan directories, and Help in the left navigation; read **Help** there if a switch's boundaries are unclear.
 2. In **MCP servers**, click **New server**, fill in the command or URL, and use **Test** before saving.
 3. In **Skills**, pick a skill, edit its description or body, then click **Save changes**. Read-only skills are marked.
 4. In **Variables**, create a variable and set human/model read/write/delete permissions; reference it as `{{name}}` in an MCP form.
 5. In **Other**, create a group and move tools into it; configure injection and test mode per group, and expand a tool to inspect its parameter schema.
-6. In **Issues**, review reports from the Agent, filter by status, severity, or kind, and mark them resolved, dismiss them, or generate a repair prompt.
+6. In **Issues**, review reports from the Agent, filter by status, severity, or kind; edit kind/severity or switch status from the bottom dropdown in the detail pane, and copy or generate a repair prompt.
 
 ## Where data lives
 
-| Data              | Location                                                                   |
-| ----------------- | -------------------------------------------------------------------------- |
-| MCP servers       | The profile's `mcp-manager` config (the same one the settings page writes) |
-| Skills            | `$DSH_HOME/skills`, `$DSH_AGENTS_HOME/skills`, and custom roots            |
-| Variable metadata | `$DSH_HOME/dsh-tool-manage/variables.json`                                 |
-| Variable values   | `$DSH_HOME/.credentials.yaml` (Harness credential store)                   |
-| Tool groups       | `$DSH_HOME/dsh-tool-manage/tool-groups.json`                               |
-| Session unlock    | `$DSH_HOME/dsh-tool-manage/sessions/<session>.json`                        |
-| Injection policy  | `$DSH_HOME/dsh-tool-manage/policy.json`                                    |
-| Issues            | `$DSH_HOME/dsh-tool-manage/issues.json`                                    |
-| Issue prompt      | `$DSH_HOME/dsh-tool-manage/issue-settings.json`                            |
-| DEV marks         | `$DSH_HOME/dsh-tool-manage/dev-targets.json`                               |
+| Data               | Location                                                                   |
+| ------------------ | -------------------------------------------------------------------------- |
+| MCP servers        | The profile's `mcp-manager` config (the same one the settings page writes) |
+| Skills             | `$DSH_HOME/skills`, `$DSH_AGENTS_HOME/skills`, and custom roots            |
+| Variable metadata  | `$DSH_HOME/dsh-tool-manage/variables.json`                                 |
+| Variable values    | `$DSH_HOME/.credentials.yaml` (Harness credential store)                   |
+| Tool groups        | `$DSH_HOME/dsh-tool-manage/tool-groups.json`                               |
+| Session unlock     | `$DSH_HOME/dsh-tool-manage/sessions/<session>.json`                        |
+| Injection policy   | `$DSH_HOME/dsh-tool-manage/policy.json`                                    |
+| Issues             | `$DSH_HOME/dsh-tool-manage/issues.json`                                    |
+| Issue prompt       | `$DSH_HOME/dsh-tool-manage/issue-settings.json`                            |
+| Description prompt | `$DSH_HOME/dsh-tool-manage/description-settings.json`                      |
+| DEV marks          | `$DSH_HOME/dsh-tool-manage/dev-targets.json`                               |
 
 For the full route list, Agent-side MCP tools, and policy shape, see [Reference](docs/reference.md).
 

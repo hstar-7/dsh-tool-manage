@@ -22,8 +22,18 @@ import type {
 import { OWN_SERVER_NAMES } from '../../shared/identity.js'
 import { mapEntryStrings, toNativeToken, toSugarToken } from '../../shared/variables.js'
 import type { ConfigFormHandle, ConfigFormSnapshot, McpManagerRemote, McpProbeResult, Translator } from '../context.js'
-import { deleteConfigIssues, fetchMcpServers, fetchMcpTools, fetchPolicy, fetchVariables, savePolicy } from '../api.js'
+import {
+  HostError,
+  deleteConfigIssues,
+  fetchMcpServers,
+  fetchMcpTools,
+  fetchPolicy,
+  fetchVariables,
+  saveMcpDescription,
+  savePolicy,
+} from '../api.js'
 import { AgentInjectionCard } from './AgentInjectionCard.js'
+import { DescriptionEditor } from './DescriptionEditor.js'
 import { McpDiagnoseDialog, McpStatusDialog } from './McpDiagnosis.js'
 import { DevToggle } from './DevToggle.js'
 import { InvalidConfigTable } from './InvalidConfigTable.js'
@@ -224,10 +234,16 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
   const toast = useToast()
   const [issues, setIssues] = React.useState<ConfigIssue[]>([])
   const [issuesOpen, setIssuesOpen] = React.useState(false)
+  const [descriptions, setDescriptions] = React.useState<Record<string, string>>({})
   const loadIssues = React.useCallback(async (signal?: AbortSignal): Promise<void> => {
     try {
       const result = await fetchMcpServers(signal)
       setIssues(result.issues)
+      const next: Record<string, string> = {}
+      for (const server of result.servers) {
+        if (server.description !== undefined) next[server.name] = server.description
+      }
+      setDescriptions(next)
     } catch {
       // The MCP tab already reports connection/config problems; issue discovery
       // must not add a second competing error banner.
@@ -320,7 +336,7 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
   /** Bumped when the draft is re-seeded from the Host, so local row editors reset. */
   const [draftNonce, setDraftNonce] = React.useState(0)
   const [query, setQuery] = React.useState('')
-  const [busy, setBusy] = React.useState<'save' | 'test' | 'restart' | 'delete' | null>(null)
+  const [busy, setBusy] = React.useState<'save' | 'test' | 'restart' | 'delete' | 'description' | null>(null)
   const [formError, setFormError] = React.useState<string | null>(null)
   const [probe, setProbe] = React.useState<
     { phase: 'running' } | { phase: 'done'; result: McpProbeResult } | { phase: 'error'; message: string } | null
@@ -335,6 +351,8 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
   const [toolsError, setToolsError] = React.useState<string | null>(null)
   const [icons, setIcons] = React.useState<Record<string, string>>({})
   const [policyStatus, setPolicyStatus] = React.useState<PolicyStatusInfo | undefined>(undefined)
+  const [editingDescription, setEditingDescription] = React.useState(false)
+  const [descriptionValue, setDescriptionValue] = React.useState('')
 
   const viewNamesKey = Object.keys(views).sort().join('|')
 
@@ -368,6 +386,11 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
     // permanently dirty. The resolved entry can also change without
     // membership changing (a save from another window), hence revision.
   }, [selected, snapshot.revision, serversView])
+
+  React.useEffect(() => {
+    setEditingDescription(false)
+    setDescriptionValue('')
+  }, [selected])
 
   const refreshTools = React.useCallback(async (): Promise<void> => {
     try {
@@ -423,6 +446,26 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
     else next[server] = glyph
     const saved = await savePolicy({ ...document, icons: next })
     setIcons(saved.icons ?? {})
+  }
+
+  const saveDescription = async (server: string): Promise<void> => {
+    setBusy('description')
+    try {
+      const saved = await saveMcpDescription(server, descriptionValue.trim())
+      setDescriptions((previous) => {
+        const next = { ...previous }
+        if (saved === undefined) delete next[server]
+        else next[server] = saved
+        return next
+      })
+      setEditingDescription(false)
+      setDescriptionValue('')
+      toast.show(t('mcp.description.saved'), 'success')
+    } catch (caught) {
+      toast.show(caught instanceof HostError ? caught.message : String(caught), 'error')
+    } finally {
+      setBusy(null)
+    }
   }
 
   const configured = selected !== null && selected !== NEW && Object.hasOwn(servers, selected)
@@ -558,6 +601,55 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
 
   const selectedView = selected === null ? undefined : views[selected]
   const availableTools = selected === null ? [] : (tools[selected] ?? [])
+
+  const renderDescription = (name: string): React.JSX.Element => {
+    const saved = descriptions[name]
+    return (
+      <Section title={t('mcp.description.title')} hint={t('mcp.description.hint')}>
+        {editingDescription ? (
+          <DescriptionEditor
+            t={t}
+            kind="mcp"
+            id={name}
+            value={descriptionValue}
+            busy={busy === 'description'}
+            onChange={setDescriptionValue}
+            onSave={() => {
+              void saveDescription(name)
+            }}
+            onCancel={() => {
+              setEditingDescription(false)
+              setDescriptionValue('')
+            }}
+            onGenerated={(result) => {
+              setDescriptionValue(result.text)
+              if (result.truncated) toast.show(t('description.truncated'), 'info')
+            }}
+            onError={(message) => toast.show(message, 'error')}
+          />
+        ) : (
+          <div className="tm-descDisplay">
+            {saved === undefined ? (
+              <p className="tm-muted">{t('mcp.description.empty')}</p>
+            ) : (
+              <p className="tm-descText">{saved}</p>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy !== null}
+              onClick={() => {
+                setDescriptionValue(saved ?? '')
+                setEditingDescription(true)
+              }}
+            >
+              {t('mcp.description.edit')}
+            </Button>
+          </div>
+        )}
+      </Section>
+    )
+  }
 
   const renderProbe = (): React.ReactNode => {
     if (probe === null) return null
@@ -818,6 +910,7 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
               {OWN_SERVER_NAMES.includes(selected) ? <HintCard>{t('mcp.ownIssueHint')}</HintCard> : null}
               {renderProbe()}
               <AgentInjectionCard key={selected} target={selected} kind="mcp" t={t} />
+              {renderDescription(selected)}
               <ToolList tools={availableTools} error={toolsError} t={t} server={selected} />
             </div>
           ) : (
@@ -943,6 +1036,7 @@ export function McpTab({ t, configForms, remote, onCount }: McpTabProps): React.
                 </Callout>
               )}
               {selected === NEW ? null : <AgentInjectionCard key={selected} target={selected} kind="mcp" t={t} />}
+              {selected === NEW ? null : renderDescription(selected)}
 
               <Section title={t('mcp.section.connection')} hint={t('mcp.section.connectionHint')}>
                 {selected === NEW ? (

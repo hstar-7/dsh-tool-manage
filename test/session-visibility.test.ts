@@ -231,6 +231,7 @@ test('MCP servers are groups: hidden prompt, query, unlock, and clean state', as
   const root = await scratch()
   const groups = new ToolGroupStore(join(root, 'tool-groups.json'), () => protection)
   await groups.load()
+  await groups.saveMcpDescription('Context-7', '文档检索工具')
   const defs: ToolDef[] = [
     { name: 'alpha', description: 'alpha desc', parameters: { type: 'object' } },
     { name: 'mcp__Context-7__query-docs', description: 'query docs', parameters: { type: 'object' } },
@@ -284,12 +285,19 @@ test('MCP servers are groups: hidden prompt, query, unlock, and clean state', as
 
   assert.deepEqual(service.list('s1', agent), [
     { id: 'default', name: 'default', toolCount: 1, unlocked: false },
-    { id: 'mcp:Context-7', name: 'Context-7', toolCount: 2, unlocked: false },
+    {
+      id: 'mcp:Context-7',
+      name: 'Context-7',
+      description: '文档检索工具',
+      toolCount: 2,
+      unlocked: false,
+    },
     { id: 'mcp:Visible-MCP', name: 'Visible-MCP', toolCount: 1, unlocked: false },
   ])
   assert.deepEqual(service.groupTools('s1', 'default', agent).visible, [{ name: 'alpha' }])
   assert.deepEqual(service.groupTools('s1', 'default', agent).hidden, [])
   const group = service.groupTools('s1', 'mcp:Context-7', agent)
+  assert.equal(group.description, '文档检索工具')
   assert.deepEqual(
     group.hidden.map((tool) => tool.name),
     ['mcp__Context-7__query-docs', 'mcp__Context-7__resolve-library-id'],
@@ -298,6 +306,7 @@ test('MCP servers are groups: hidden prompt, query, unlock, and clean state', as
   const prompt = service.promptText(agent)
   assert.match(prompt, /当前有 1 个隐藏工具组/)
   assert.match(prompt, /Context-7/)
+  assert.match(prompt, /文档检索工具/)
   assert.match(prompt, /mcp:Context-7/)
   assert.match(prompt, /mcp__Context-7__query-docs/)
   assert.doesNotMatch(prompt, /Visible-MCP/)

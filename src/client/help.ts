@@ -1,5 +1,5 @@
 /**
- * In-panel help documents (Markdown, rendered by `MarkdownView`).
+ * Help documents shown inside settings (Markdown, rendered by `MarkdownView`).
  *
  * Kept next to the client instead of `docs/`: the panel ships only `lib/`,
  * and these explain user-facing behavior and boundaries (default injection,
@@ -17,6 +17,11 @@ export const helpMarkdown: { zh: string; en: string } = {
 - **破坏性操作**：删除 MCP 服务、Skill、变量都需要二次确认；AI 侧管理工具要求 \`confirm: true\`。
 - **有界输入**：HTTP 请求体上限 4 MB；单个 Skill 文件/资源上限 1 MB；路径限制在已注册的技能根目录内。
 - **运行时状态**：MCP 连接状态、Status 时间线只存在 Host 内存里，Host 重启后清空；面板不猜测状态。
+
+## 设置
+
+- 面板右上角的设置按钮打开全屏设置，左侧分为描述生成提示词（支持 \`{{name}}\` / \`{{tools}}\` / \`{{count}}\`，上限 20,000 字符）、一键处理提示词、技能扫描目录（最多 20 个）与帮助四个分组；右上角 X 或 Esc 关闭。
+- 描述生成使用当前默认模型，结果只回填草稿，保存前请自行检查；超过 500 字会截断并提示。改完模板对下一次生成立即生效。
 
 ## 默认注入
 
@@ -45,6 +50,7 @@ export const helpMarkdown: { zh: string; en: string } = {
 
 - 列出 \`mcp-manager\` 配置的服务和插件注册的服务，显示实时连接状态、工具数量与来源。
 - 表单编辑 stdio / streamable-http；支持测试连接、重启、启停、图标设置与按 Agent 预设注入。
+- 可在 MCP 详情编辑描述（插件自有、上限 500 字、空串清除）；编辑框内的“AI 一键生成”用当前默认模型生成概述回填草稿，不自动保存。
 - 连接卡住时点状态标签看状态时间线；stdio 服务可点“启动日志”重跑命令抓取终端输出，密钥值会自动遮盖。
 - 插件提供的 \`dsh-tool-manage\` 服务只读；要隐藏它的工具请改注入策略，不要删除服务。
 - 删除服务前会二次确认。
@@ -59,7 +65,7 @@ export const helpMarkdown: { zh: string; en: string } = {
 ## 其他工具与分组
 
 - 非 MCP 工具按分组管理，每个工具恰好属于一个分组；\`default\` 是内置兜底组，不写入文件，不可改名/删除，组级测试受保护。
-- 自定义分组可改名、删除、填写描述（描述会展示给 AI，帮助它理解被隐藏的组），并批量添加或移动工具。
+- 自定义分组可改名、删除、填写描述（也可用“AI 一键生成”回填草稿），描述会展示给 AI，帮助它理解被隐藏的组；并批量添加或移动工具。
 - 分组可以设置注入到哪些 Agent 预设，也可以整组开启测试模式；工具行可展开查看参数 schema 与所属分组。
 - \`run_code\` 固定在 \`default\` 且始终可见；受保护配置不可在面板中修改。
 - 异常列表区分“失效”（目标确实不存在）与“未知”（暂时读不到）；失效项可批量删除，未知项只读以避免误删。
@@ -73,7 +79,7 @@ export const helpMarkdown: { zh: string; en: string } = {
 ## 问题
 
 - AI 通过内置 MCP 的 \`issue_manage\` 上报 Skill、MCP 工具、系统工具或运行环境的问题；重复上报累加次数且级别只升不降，人工改过级别后不再被覆盖，已解决的会重开。
-- 人在问题页按状态、类型、级别筛选，展开详情、复制 Markdown、批量标记已解决或忽略；状态与级别只能由人修改。
+- 人在问题页按状态、类型、级别筛选；详情里可改类型、级别并用底部下拉切换状态，也可复制 Markdown 或发起 AI 一键处理；批量勾选后仍可批量标记已解决或忽略。
 - “AI 一键处理”把问题渲染成修复提示词（模板可在右上角设置里改），可修改工作区、Agent 预设并补充描述，然后打开新会话草稿。
 
 ## 文件与存储位置
@@ -102,6 +108,11 @@ This panel manages what the current DSH profile hands to the model: MCP servers,
 - **Bounded input**: HTTP bodies are capped at 4 MB; a single Skill file/resource is capped at 1 MB; paths must stay inside registered skill roots.
 - **Runtime state**: MCP connection state and the status timeline live in Host memory and reset when Host restarts; the panel never guesses at disk or connection state.
 
+## Settings
+
+- The gear button at the panel's top-right opens full-screen settings, grouped on the left into the description-generation prompt (supports \`{{name}}\` / \`{{tools}}\` / \`{{count}}\`, up to 20,000 characters), the issue-handling prompt, custom skill scan roots (up to 20), and Help. Close with the top-right X or Esc.
+- Description generation uses the current default model, fills only the draft, and should be reviewed before saving; output over 500 characters is truncated with a notice. Template changes apply to the next generation.
+
 ## Inject by default
 
 "Inject by default" decides whether an MCP server, Skill, or tool group is **visible to Agents by default**.
@@ -129,6 +140,7 @@ Test mode supports canary validation of a new tool or Skill: mark it first, then
 
 - Lists servers configured in \`mcp-manager\` plus plugin-registered servers, with live connection state, tool count, and source.
 - Form editing for stdio / streamable-http; supports test connection, restart, enable/disable, icon, and per-preset injection.
+- Edit the server description in its detail view (plugin-owned, up to 500 characters, empty clears it); "Generate with AI" uses the current default model to fill the draft and does not save automatically.
 - For stuck connections, click the status tag for the status timeline; stdio servers also offer a startup log that re-runs the command and redacts secrets.
 - The plugin's own \`dsh-tool-manage\` server is read-only; hide its tools through injection instead of deleting the server.
 - Deleting a server asks for confirmation.
@@ -143,7 +155,7 @@ Test mode supports canary validation of a new tool or Skill: mark it first, then
 ## Other tools and groups
 
 - Non-MCP tools are managed by group; every tool belongs to exactly one group. \`default\` is the built-in fallback group, is not stored in a file, cannot be renamed or deleted, and has protected group test mode.
-- Custom groups can be renamed, deleted, given a description (shown to the AI to explain hidden groups), and receive tools in bulk.
+- Custom groups can be renamed, deleted, given a description (or filled with AI), shown to the AI to explain hidden groups, and receive tools in bulk.
 - Groups can choose which Agent presets they inject into and enable group-wide test mode; tool rows expand to show the argument schema and group.
 - \`run_code\` is fixed in \`default\` and always visible; protected configuration cannot be changed in the panel.
 - The issues list distinguishes "invalid" (the target truly no longer exists) from "unknown" (temporarily unreadable); invalid entries can be batch-deleted, while unknown entries stay read-only to avoid deleting something that may come back.

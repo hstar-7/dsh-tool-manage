@@ -6,6 +6,8 @@
  * owns the file; this module owns validation and the wire shape.
  */
 
+import { MCP_SERVER_NAME } from './mcp.js'
+
 /** The built-in group every unassigned tool falls into. */
 export const DEFAULT_GROUP_ID = 'default'
 /** Stable, bounded group ids; `default` is reserved. */
@@ -14,6 +16,8 @@ export const TOOL_GROUP_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/
 export const MAX_GROUP_NAME = 80
 /** Group descriptions stay short; the hidden-group prompt also truncates them. */
 export const MAX_GROUP_DESCRIPTION = 500
+/** MCP server description entries; one per configured server. */
+export const MAX_MCP_DESCRIPTIONS = 200
 /** Group count bound. */
 export const MAX_GROUPS = 50
 /** Assignment count bound. */
@@ -34,6 +38,8 @@ export interface ToolGroupDocument {
   assignments: Record<string, string>
   /** Optional description for the virtual `default` group. */
   defaultDescription?: string
+  /** Optional descriptions for virtual MCP groups, keyed by MCP server name. */
+  mcpDescriptions?: Record<string, string>
 }
 
 /** A document with no custom groups and no assignments. */
@@ -124,6 +130,34 @@ export function normalizeToolGroupDocument(input: unknown): {
     }
   }
 
+  const rawMcpDescriptions = record['mcpDescriptions']
+  const mcpDescriptions: Record<string, string> = {}
+  if (rawMcpDescriptions !== undefined) {
+    if (typeof rawMcpDescriptions !== 'object' || rawMcpDescriptions === null || Array.isArray(rawMcpDescriptions)) {
+      warnings.push('MCP 分组描述无效，已忽略')
+    } else {
+      for (const [rawServer, rawDescription] of Object.entries(rawMcpDescriptions as Record<string, unknown>)) {
+        const server = rawServer.trim()
+        if (!MCP_SERVER_NAME.test(server)) {
+          warnings.push(`MCP 服务名 "${rawServer}" 无效，描述已忽略`)
+          continue
+        }
+        if (Object.keys(mcpDescriptions).length >= MAX_MCP_DESCRIPTIONS) {
+          warnings.push(`MCP 描述数量超过 ${String(MAX_MCP_DESCRIPTIONS)}，多余项已忽略`)
+          break
+        }
+        if (typeof rawDescription !== 'string') {
+          warnings.push(`MCP "${server}" 描述无效，已忽略`)
+          continue
+        }
+        const trimmed = rawDescription.trim()
+        if (trimmed === '') continue
+        if (trimmed.length <= MAX_GROUP_DESCRIPTION) mcpDescriptions[server] = trimmed
+        else warnings.push(`MCP "${server}" 描述过长，已忽略`)
+      }
+    }
+  }
+
   const rawAssignments = record['assignments']
   if (
     rawAssignments !== undefined &&
@@ -151,6 +185,7 @@ export function normalizeToolGroupDocument(input: unknown): {
       groups,
       assignments,
       ...(defaultDescription === undefined ? {} : { defaultDescription }),
+      ...(Object.keys(mcpDescriptions).length === 0 ? {} : { mcpDescriptions }),
     },
     warnings,
   }

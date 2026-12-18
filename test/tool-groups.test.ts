@@ -12,6 +12,7 @@ import {
   ToolGroupStore,
   buildToolGroups,
   emptyPolicy,
+  mcpDescriptionOf,
   normalizeToolGroupDocument,
   runCodeTool,
   toolGroupIssues,
@@ -157,4 +158,40 @@ test('group descriptions normalize, persist, update, clear, and reach the wire s
   assert.equal(store.current().defaultDescription, undefined)
   await assert.rejects(() => store.saveGroup('default', { name: 'Renamed' }), /默认分组不能改名/)
   await assert.rejects(() => store.saveGroup(created.id, { description: 'x'.repeat(501) }), /不能超过 500/)
+})
+
+test('MCP virtual group descriptions normalize, save, update, and clear', async () => {
+  const normalized = normalizeToolGroupDocument({
+    version: 1,
+    mcpDescriptions: {
+      'Context-7': '  文档检索工具  ',
+      'bad name': 'invalid key',
+      Empty: '   ',
+      Long: 'x'.repeat(501),
+    },
+    assignments: {},
+  })
+  assert.deepEqual(normalized.document.mcpDescriptions, { 'Context-7': '文档检索工具' })
+  assert.ok(normalized.warnings.length >= 2)
+  const clean = normalizeToolGroupDocument({ version: 1, mcpDescriptions: [], assignments: {} })
+  assert.equal(clean.document.mcpDescriptions, undefined)
+  assert.ok(clean.warnings.some((warning) => warning.includes('MCP 分组描述无效')))
+
+  const valueWarning = normalizeToolGroupDocument({ version: 1, mcpDescriptions: { Bad: 42 }, assignments: {} })
+  assert.equal(valueWarning.document.mcpDescriptions, undefined)
+  assert.ok(valueWarning.warnings.some((warning) => warning.includes('描述无效')))
+
+  const path = join(await scratch(), 'tool-groups.json')
+  const store = new ToolGroupStore(path, () => protection)
+  store.loadSync()
+  await store.saveMcpDescription('Context-7', '  文档检索工具  ')
+  assert.equal(mcpDescriptionOf(store.current(), 'Context-7'), '文档检索工具')
+  assert.equal(mcpDescriptionOf(store.current(), 'missing'), undefined)
+  await store.saveMcpDescription('Context-7', '')
+  assert.equal(mcpDescriptionOf(store.current(), 'Context-7'), undefined)
+  assert.equal(store.current().mcpDescriptions, undefined)
+  await assert.rejects(() => store.saveMcpDescription('bad name', 'x'), /MCP 服务名无效/)
+  await assert.rejects(() => store.saveMcpDescription('Context-7', 'x'.repeat(501)), /不能超过 500/)
+  const parsed = JSON.parse(await readFile(path, 'utf8')) as { mcpDescriptions?: unknown }
+  assert.equal(parsed.mcpDescriptions, undefined)
 })

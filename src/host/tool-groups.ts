@@ -12,6 +12,7 @@ import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 
 import type { InjectionPolicy, McpInjectionRule, OtherToolInfo, ToolGroupInfo } from '../shared/contracts.js'
+import { MCP_SERVER_NAME } from '../shared/mcp.js'
 import type { ProtectionConfig, ProtectionInjection, ProtectionLock } from '../shared/protection.js'
 import {
   DEFAULT_GROUP_ID,
@@ -302,6 +303,11 @@ export function groupDescriptionOf(document: ToolGroupDocument, id: string): str
   return document.groups[id]?.description
 }
 
+/** Resolve one MCP virtual group's description. */
+export function mcpDescriptionOf(document: ToolGroupDocument, server: string): string | undefined {
+  return document.mcpDescriptions?.[server]
+}
+
 /** One serialized mutation queue, local to the store. */
 export class ToolGroupStore {
   private document: ToolGroupDocument = emptyToolGroupDocument()
@@ -462,6 +468,27 @@ export class ToolGroupStore {
     const record = await this.saveGroup(id, { name: nameInput })
     if (record === undefined) throw new Error('分组不存在')
     return record
+  }
+
+  /** Save or clear one MCP virtual group's description. */
+  async saveMcpDescription(nameInput: unknown, descriptionInput: unknown): Promise<string | undefined> {
+    if (typeof nameInput !== 'string') throw new Error('MCP 服务名必须是字符串')
+    const name = nameInput.trim()
+    if (!MCP_SERVER_NAME.test(name)) throw new Error('MCP 服务名无效')
+    const nextDescription = normalizeGroupDescription(descriptionInput)
+    return await this.serialized(async () => {
+      const read = await readToolGroups(this.path)
+      this.assertWritable(read)
+      const document = read.document
+      const next = { ...(document.mcpDescriptions ?? {}) }
+      if (nextDescription === undefined) delete next[name]
+      else next[name] = nextDescription
+      if (Object.keys(next).length === 0) delete document.mcpDescriptions
+      else document.mcpDescriptions = next
+      await writeToolGroups(this.path, document)
+      this.applyRead({ document, warnings: read.warnings, writeBlocked: false, readable: true })
+      return nextDescription
+    })
   }
 
   /** Delete one custom group; its members fall back to default. */

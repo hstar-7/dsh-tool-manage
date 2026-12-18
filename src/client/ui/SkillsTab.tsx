@@ -30,21 +30,8 @@ import {
   fetchSkillResource,
   fetchSkills,
   saveSkill,
-  saveSkillRoots,
 } from '../api.js'
-import {
-  Button,
-  Callout,
-  EmptyState,
-  Field,
-  HintCard,
-  Modal,
-  Spinner,
-  Switch,
-  Tag,
-  ToastView,
-  useToast,
-} from './primitives.js'
+import { Button, Callout, EmptyState, Field, Modal, Spinner, Switch, Tag, ToastView, useToast } from './primitives.js'
 import {
   AlertIcon,
   BookIcon,
@@ -58,7 +45,6 @@ import {
   PanelIcon,
   PlusIcon,
   SearchIcon,
-  SlidersIcon,
   TrashIcon,
 } from './icons.js'
 
@@ -174,10 +160,12 @@ function buildResourceTree(resources: readonly SkillResourceInfo[]): ResourceNod
 export interface SkillsTabProps {
   t: Translator
   onCount?: (count: number) => void
+  /** Incremented after the panel-wide settings saved skill roots. */
+  settingsRevision?: number
 }
 
 /** Render the skills master/detail surface. */
-export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
+export function SkillsTab({ t, onCount, settingsRevision = 0 }: SkillsTabProps): React.JSX.Element {
   const devTargets = useDevTargets()
   const toast = useToast()
   const narrow = useMediaQuery('(max-width: 980px)')
@@ -202,7 +190,6 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
   const [saveError, setSaveError] = React.useState<string | null>(null)
   const [createOpen, setCreateOpen] = React.useState(false)
   const [deleteOpen, setDeleteOpen] = React.useState(false)
-  const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [issuesOpen, setIssuesOpen] = React.useState(false)
   const [fileFullscreen, setFileFullscreen] = React.useState(false)
   const [fileNav, setFileNav] = React.useState<boolean | null>(null)
@@ -235,9 +222,9 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
 
   React.useEffect(() => {
     const controller = new AbortController()
-    void load(controller.signal)
+    void load(controller.signal, settingsRevision > 0)
     return () => controller.abort()
-  }, [load])
+  }, [load, settingsRevision])
 
   // Keep the selection valid as files appear and disappear.
   React.useEffect(() => {
@@ -387,7 +374,6 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
     const path = skill.path ?? null
     setSelectedPath(path)
     setSelectedResource(null)
-    setSettingsOpen(false)
     setFileFullscreen(false)
     if (path !== null) setNarrowView('detail')
   }
@@ -871,18 +857,6 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
               >
                 {t('skills.new')}
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="tm-iconBtn"
-                icon={<SlidersIcon size={16} />}
-                aria-label={t('skills.settings.open')}
-                title={t('skills.settings.open')}
-                onClick={() => {
-                  setSettingsOpen(true)
-                  setFileFullscreen(false)
-                }}
-              />
             </div>
           </div>
         </aside>
@@ -895,17 +869,7 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
               </Button>
             </div>
           ) : null}
-          {settingsOpen ? (
-            <SkillSettingsPanel
-              t={t}
-              roots={list?.roots ?? []}
-              onClose={() => setSettingsOpen(false)}
-              onSaved={() => {
-                toast.show(t('skills.settings.saved'))
-                void load(undefined, true)
-              }}
-            />
-          ) : selectedPath === null ? (
+          {selectedPath === null ? (
             <EmptyState
               icon={<BookIcon size={22} />}
               title={t('skills.emptyTitle')}
@@ -1173,138 +1137,6 @@ export function SkillsTab({ t, onCount }: SkillsTabProps): React.JSX.Element {
         </Modal>
       ) : null}
       {toast.toast === null ? null : <ToastView toast={toast.toast} onClose={toast.clear} />}
-    </div>
-  )
-}
-
-/** Directory settings: built-ins are fixed, custom roots are editable. */
-function SkillSettingsPanel({
-  t,
-  roots,
-  onClose,
-  onSaved,
-}: {
-  t: Translator
-  roots: readonly SkillRootInfo[]
-  onClose: () => void
-  onSaved: () => void
-}): React.JSX.Element {
-  const initial = React.useMemo(() => roots.filter((root) => root.custom === true).map((root) => root.path), [roots])
-  const [directories, setDirectories] = React.useState<string[]>(initial)
-  const [busy, setBusy] = React.useState(false)
-  const [error, setError] = React.useState<string | null>(null)
-  const clean = directories.map((value) => value.trim()).filter((value) => value !== '')
-  const dirty = JSON.stringify(clean) !== JSON.stringify(initial)
-
-  const save = async (): Promise<void> => {
-    setBusy(true)
-    setError(null)
-    try {
-      await saveSkillRoots(clean)
-      onSaved()
-    } catch (cause) {
-      setError(
-        cause instanceof HostError
-          ? cause.message
-          : `${t('skills.settings.error')}${cause instanceof Error ? cause.message : String(cause)}`,
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="tm-detailScroll">
-      <div className="tm-detailHead">
-        <div className="tm-detailTitleRow">
-          <div className="tm-detailMark" data-transport="skill">
-            <SlidersIcon size={18} />
-          </div>
-          <div className="tm-detailTitleText">
-            <h2>{t('skills.settings.title')}</h2>
-          </div>
-        </div>
-        <div className="tm-saveCluster">
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            {t('skills.settings.close')}
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={!dirty || busy}
-            onClick={() => {
-              void save()
-            }}
-          >
-            {busy ? <Spinner size={14} /> : <CheckIcon size={14} />}
-            {busy ? t('common.saving') : t('skills.settings.save')}
-          </Button>
-        </div>
-      </div>
-
-      <HintCard>{t('skills.settings.hint')}</HintCard>
-      {error === null ? null : (
-        <Callout tone="error" onDismiss={() => setError(null)}>
-          {error}
-        </Callout>
-      )}
-
-      <div className="tm-settingsGroup">
-        <p className="tm-settingsLabel">{t('skills.settings.builtin')}</p>
-        {roots
-          .filter((root) => root.custom !== true)
-          .map((root) => (
-            <div className="tm-settingsRoot" key={root.key}>
-              <div className="tm-settingsRootText">
-                <span className="tm-settingsRootName">{root.label}</span>
-                <code className="tm-code tm-code--sm">{root.path}</code>
-              </div>
-            </div>
-          ))}
-      </div>
-
-      <div className="tm-settingsGroup">
-        <p className="tm-settingsLabel">{t('skills.settings.custom')}</p>
-        {directories.length === 0 ? <p className="tm-muted">{t('skills.settings.empty')}</p> : null}
-        {directories.map((directory, index) => {
-          const known = roots.find((root) => root.custom === true && root.path === directory.trim())
-          return (
-            <div className="tm-settingsDirectory" key={String(index)}>
-              <input
-                className="tm-input tm-input--mono"
-                value={directory}
-                placeholder={t('skills.settings.placeholder')}
-                aria-label={t('skills.settings.custom')}
-                onChange={(event) => {
-                  const next = [...directories]
-                  next[index] = event.target.value
-                  setDirectories(next)
-                }}
-              />
-              {directory.trim() !== '' && known !== undefined && !known.exists ? (
-                <span className="tm-fieldHint">{t('skills.settings.notExists')}</span>
-              ) : null}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="tm-iconBtn"
-                icon={<TrashIcon size={14} />}
-                aria-label={t('skills.settings.remove')}
-                title={t('skills.settings.remove')}
-                onClick={() => setDirectories(directories.filter((_, at) => at !== index))}
-              />
-            </div>
-          )
-        })}
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<PlusIcon size={14} />}
-          onClick={() => setDirectories([...directories, ''])}
-        >
-          {t('skills.settings.add')}
-        </Button>
-      </div>
     </div>
   )
 }

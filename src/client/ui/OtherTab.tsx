@@ -20,6 +20,7 @@ import {
 } from '../api.js'
 import { useDevMark } from '../dev-store.js'
 import { AgentInjectionCard } from './AgentInjectionCard.js'
+import { DescriptionEditor } from './DescriptionEditor.js'
 import { DevToggle } from './DevToggle.js'
 import { InvalidConfigTable } from './InvalidConfigTable.js'
 import {
@@ -586,25 +587,21 @@ export function OtherTab({ t, onCount }: OtherTabProps): React.JSX.Element {
               </div>
 
               {editingDescription ? (
-                <div className="tm-groupRename">
-                  <input
-                    className="tm-input"
-                    value={descriptionValue}
-                    autoFocus
-                    placeholder={t('other.group.descriptionPlaceholder')}
-                    onChange={(event) => setDescriptionValue(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') void saveDescription()
-                      if (event.key === 'Escape') setEditingDescription(false)
-                    }}
-                  />
-                  <Button variant="primary" size="sm" disabled={busy} onClick={() => void saveDescription()}>
-                    {t('common.saveChanges')}
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => setEditingDescription(false)}>
-                    {t('common.cancel')}
-                  </Button>
-                </div>
+                <DescriptionEditor
+                  t={t}
+                  kind="tool-group"
+                  id={group.id}
+                  value={descriptionValue}
+                  busy={busy}
+                  onChange={setDescriptionValue}
+                  onSave={() => void saveDescription()}
+                  onCancel={() => setEditingDescription(false)}
+                  onGenerated={(result) => {
+                    setDescriptionValue(result.text)
+                    if (result.truncated) show(t('description.truncated'), 'info')
+                  }}
+                  onError={(message) => show(message, 'error')}
+                />
               ) : group.description === undefined ? null : (
                 <p className="tm-muted">{group.description}</p>
               )}

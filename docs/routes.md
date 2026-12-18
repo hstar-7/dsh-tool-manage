@@ -6,9 +6,11 @@ answers:
   - Agent 能用哪些管理工具？
   - 测试模式怎么触发？
 owner: hcstar
-last_check: 2026-12-16
+last_check: 2026-12-18
 sources:
   - src/host/routes.ts
+  - src/host/description.ts
+  - src/host/description-settings.ts
   - src/host/agent-tools.ts
   - src/shared/contracts.ts
   - src/host/dev-mode.ts
@@ -22,46 +24,52 @@ sources:
 > **不答**：为什么这样分层 → [architecture](architecture.md)；分组与保护 → [tool-groups](tool-groups.md)。
 > **读我当**：查一个接口、一个 Agent 动作，或确认测试模式会提醒谁。
 > **别读我当**：只需要存储位置 → [reference](reference.md)。
-> **依据**：`src/host/routes.ts`、`src/host/agent-tools.ts`、`src/host/dev-mode.ts`（最后核对 2026-12-06）。
+> **依据**：`src/host/routes.ts`、`src/host/agent-tools.ts`、`src/host/dev-mode.ts`（最后核对 2026-12-18）。
 
 ## HTTP 路由
 
-所有路由的 `base` 是 `/dsh-tool-manage`，要求浏览器 token（`auth: 'required'`），返回 `application/json; charset=utf-8` 且 `cache-control: no-store`。请求体上限 4,000,000 字节；非 GET 路由只接受 `POST`（`policy` 例外，接受 `PUT`）。错误统一为 `{ "ok": false, "error": "..." }`，HTTP 400。
+所有路由的 `base` 是 `/dsh-tool-manage`，要求浏览器 token，返回 `application/json; charset=utf-8` 且 `cache-control: no-store`。请求体上限 4,000,000 字节；非 GET 仅接受 `POST`（`policy` 例外 `PUT`）。错误统一为 `{"ok": false, "error": "..."}`，HTTP 400。
 
-| 方法     | 路径                                   | 用途                                                                    |
-| -------- | -------------------------------------- | ----------------------------------------------------------------------- |
-| GET      | `/dsh-tool-manage/skills`              | 技能根目录、技能列表、非致命警告                                        |
-| GET/POST | `/dsh-tool-manage/skill/roots`         | 读/整体替换自定义根目录（`directories`）                                |
-| POST     | `/dsh-tool-manage/skill/resource`      | 读技能目录下的资源文件（`path`, `resource`）                            |
-| POST     | `/dsh-tool-manage/skill/read`          | 读完整技能文档（`path`）                                                |
-| POST     | `/dsh-tool-manage/skill/save`          | 表单或原文保存（`path` + `fields`/`body` 或 `content`）                 |
-| POST     | `/dsh-tool-manage/skill/create`        | 在可写根目录创建技能（`rootKey`, `name`, `description`）                |
-| POST     | `/dsh-tool-manage/skill/delete`        | 删除技能（`path`）                                                      |
-| GET      | `/dsh-tool-manage/variables`           | 变量元数据、掩码、权限（人视角）                                        |
-| POST     | `/dsh-tool-manage/variable/save`       | 新建/更新变量（`name`, `label`, `description`, `value`, `permissions`） |
-| POST     | `/dsh-tool-manage/variable/delete`     | 删除变量及凭据（`name`）                                                |
-| GET      | `/dsh-tool-manage/presets`             | Agent 预设列表与默认预设                                                |
-| GET/PUT  | `/dsh-tool-manage/policy`              | 读/写注入策略（PUT body `{"policy": ...}`）                             |
-| GET      | `/dsh-tool-manage/mcp/tools`           | 按服务分组的 MCP 工具元数据                                             |
-| GET      | `/dsh-tool-manage/mcp/servers`         | 配置、插件注册、保留的 MCP 服务与工具名                                 |
-| GET      | `/dsh-tool-manage/mcp/status-log`      | 本次 Host 启动以来的 MCP 状态变化时间线（按服务名分组，内存环形缓冲）   |
-| POST     | `/dsh-tool-manage/mcp/diagnose`        | 重跑一次配置的 stdio 命令并抓取终端输出（`name`, `windowMs?`）          |
-| GET      | `/dsh-tool-manage/tools`               | 非 MCP 工具、分组、保护状态、注入错误与失效配置                         |
-| GET      | `/dsh-tool-manage/tool-groups`         | 分组、归属、原始数据与读写状态                                          |
-| POST     | `/dsh-tool-manage/tool-group/save`     | 新建/改名分组，或更新/清空描述（`id?`, `name?`, `description?`）        |
-| POST     | `/dsh-tool-manage/tool-group/delete`   | 删除分组并回退成员（`id`）                                              |
-| POST     | `/dsh-tool-manage/tool-group/assign`   | 批量移动工具到分组（`tool` 或 `tools[]` + `group`；`default` 清除归属） |
-| POST     | `/dsh-tool-manage/config-issue/delete` | 删除失效配置或清除未知归属（`source`, `items`）                         |
-| GET      | `/dsh-tool-manage/issues`              | 问题列表、计数与警告                                                    |
-| POST     | `/dsh-tool-manage/issue/status`        | 人改问题状态（`id`, `status`）                                          |
-| POST     | `/dsh-tool-manage/issue/status/batch`  | 批量改状态（`ids`, `status`），一次读写                                 |
-| POST     | `/dsh-tool-manage/issue/severity`      | 人改问题级别（`id`, `severity`：suggestion/normal/severe/blocking）     |
-| GET      | `/dsh-tool-manage/issue/counts`        | 只读状态计数，供面板角标使用                                            |
-| GET/POST | `/dsh-tool-manage/issue/settings`      | 读/写提示词模板（`promptTemplate`，上限 20,000 字符）                   |
-| GET      | `/dsh-tool-manage/dev-targets`         | 全部测试模式标记与警告                                                  |
-| POST     | `/dsh-tool-manage/dev-target/set`      | 人改一条标记（`kind`/`name`/`enabled`；kind 含 `tool-group`）           |
+| 方法     | 路径（相对 base）       | 用途                                                                    |
+| -------- | ----------------------- | ----------------------------------------------------------------------- |
+| GET      | `/skills`               | 技能根目录、技能列表、非致命警告                                        |
+| GET/POST | `/skill/roots`          | 读/整体替换自定义根目录（`directories`）                                |
+| POST     | `/skill/resource`       | 读技能目录下的资源文件（`path`, `resource`）                            |
+| POST     | `/skill/read`           | 读完整技能文档（`path`）                                                |
+| POST     | `/skill/save`           | 表单或原文保存（`path` + `fields`/`body` 或 `content`）                 |
+| POST     | `/skill/create`         | 在可写根目录创建技能（`rootKey`, `name`, `description`）                |
+| POST     | `/skill/delete`         | 删除技能（`path`）                                                      |
+| GET      | `/variables`            | 变量元数据、掩码、权限（人视角）                                        |
+| POST     | `/variable/save`        | 新建/更新变量（`name`, `label`, `description`, `value`, `permissions`） |
+| POST     | `/variable/delete`      | 删除变量及凭据（`name`）                                                |
+| GET      | `/presets`              | Agent 预设列表与默认预设                                                |
+| GET/PUT  | `/policy`               | 读/写注入策略（PUT body `{"policy": ...}`）                             |
+| GET      | `/mcp/tools`            | 按服务分组的 MCP 工具元数据                                             |
+| GET      | `/mcp/servers`          | 配置、插件注册、保留的 MCP 服务与工具名                                 |
+| GET      | `/mcp/status-log`       | 本次 Host 启动以来的 MCP 状态变化时间线（按服务名分组，内存环形缓冲）   |
+| POST     | `/mcp/diagnose`         | 重跑一次配置的 stdio 命令并抓取终端输出（`name`, `windowMs?`）          |
+| POST     | `/mcp/description`      | 保存/清空 MCP 虚拟组描述（`name`, `description`；上限 500 字符）        |
+| GET/POST | `/description/settings` | 读/写描述生成提示词模板（`promptTemplate`，上限 20,000 字符）           |
+| POST     | `/description/generate` | 生成一条描述（`kind: tool-group\|mcp`, `id`；返回 `text`, `truncated`） |
+| GET      | `/tools`                | 非 MCP 工具、分组、保护状态、注入错误与失效配置                         |
+| GET      | `/tool-groups`          | 分组、归属、原始数据与读写状态                                          |
+| POST     | `/tool-group/save`      | 新建/改名分组，或更新/清空描述（`id?`, `name?`, `description?`）        |
+| POST     | `/tool-group/delete`    | 删除分组并回退成员（`id`）                                              |
+| POST     | `/tool-group/assign`    | 批量移动工具到分组（`tool` 或 `tools[]` + `group`；`default` 清除归属） |
+| POST     | `/config-issue/delete`  | 删除失效配置或清除未知归属（`source`, `items`）                         |
+| GET      | `/issues`               | 问题列表、计数与警告                                                    |
+| POST     | `/issue/status`         | 人改问题状态（`id`, `status`）                                          |
+| POST     | `/issue/status/batch`   | 批量改状态（`ids`, `status`），一次读写                                 |
+| POST     | `/issue/severity`       | 人改问题级别（`id`, `severity`：suggestion/normal/severe/blocking）     |
+| POST     | `/issue/kind`           | 人改问题类型（`id`, `kind`：mcp/skill/tool/unbound）                    |
+| GET      | `/issue/counts`         | 只读状态计数，供面板角标使用                                            |
+| GET/POST | `/issue/settings`       | 读/写问题处理提示词模板（`promptTemplate`，上限 20,000 字符）           |
+| GET      | `/dev-targets`          | 全部测试模式标记与警告                                                  |
+| POST     | `/dev-target/set`       | 人改一条标记（`kind`/`name`/`enabled`；kind 含 `tool-group`）           |
 
 路由实现：`src/host/routes.ts`；客户端调用：`src/client/api.ts`。
+
+描述生成用当前默认模型与模板；最多 200 个工具、单工具描述截 1000 code points，输出按 500 字符截断并标记 `truncated`。90 秒超时，连接关闭即取消；结果仅回填草稿。
 
 ### MCP 连接可观测性
 
@@ -81,7 +89,7 @@ MCP 的 stdio 传输把子进程 stderr `inherit` 给 Host 进程，面板拿不
 | `visibility_manage`         | `get` / `set_injection`（`kind: mcp\|skill`，`name`、`default`、`presets`）/ `remove_injection` / `tools`（列全部非 MCP 工具）/ `tool`（读一个工具的 schema）/ `presets`（预设与当前预设） |
 | `session_visibility_manage` | `list` / `group_tools` / `tools` / `unlock_group` / `unlock_tool`；可选 `format: text\|json`（默认 text）                                                                                  |
 | `variable_manage`           | `list` / `get` / `create` / `update` / `delete`                                                                                                                                            |
-| `issue_manage`              | `report`（四类 target + title/detail/evidence/severity；环境类可不填 name）/ `list`；状态和级别只能由人在面板改                                                                            |
+| `issue_manage`              | `report`（四类 target + title/detail/evidence/severity；环境类可不填 name）/ `list`；状态、级别和类型只能由人在面板改                                                                      |
 
 `delete` 类动作要求显式 `confirm: true`。变量值只有在调用方的读权限允许时才返回；写权限和删除权限按人/AI 分开记录。`issue_manage` 与 `session_visibility_manage` 由保护名单固定始终注入：注入规则（服务级默认与预设覆盖）藏不掉它们，只会隐藏 `dsh-tool-manage` 服务的其他工具。会话级解锁的动作语义、返回形状与存储见 [会话级工具解锁](session-visibility.md)。
 

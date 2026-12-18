@@ -5,6 +5,12 @@
  * registry; the browser renders these shapes without re-deriving them.
  */
 import type { ProtectionInjection, ProtectionLock, ProtectionStatusInfo } from './protection.js'
+export type {
+  DescriptionGenerateRequest,
+  DescriptionGenerateResult,
+  DescriptionSettingsResult,
+  DescriptionTargetKind,
+} from './description-prompt.js'
 
 /** One directory the skill manager scans. */
 export interface SkillRootInfo {
@@ -158,6 +164,8 @@ export interface McpToolsResult {
 /** One configured, registered, or retained MCP server. */
 export interface McpServerSummaryInfo {
   name: string
+  /** Plugin-owned description stored in `tool-groups.json`. */
+  description?: string
   configured: boolean
   registered: boolean
   enabled: boolean

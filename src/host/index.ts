@@ -124,6 +124,7 @@ export {
   sessionVisibilityPublicName as ownSessionVisibilityPublicName,
 } from './own-server.js'
 export { attachDevMode } from './dev-mode.js'
+export { attachToolManagerRoutes } from './routes.js'
 export {
   DevTargetStore,
   devNoticeText,
@@ -170,11 +171,28 @@ export {
   reportIssue,
   resolveIssueTarget,
   setIssueSeverity,
+  setIssueKind,
   setIssueStatus,
   setIssueStatuses,
 } from './issues.js'
 export { defaultIssueSettings, issueSettingsPath, readIssueSettings, saveIssueSettings } from './issue-settings.js'
 export { DEFAULT_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_PROMPT_TEMPLATE, renderIssuePrompt } from '../shared/issue-prompt.js'
+export {
+  DEFAULT_DESCRIPTION_PROMPT_TEMPLATE,
+  MAX_DESCRIPTION_PROMPT_TEMPLATE,
+  MAX_DESCRIPTION_TOOL_CHARS,
+  MAX_DESCRIPTION_TOOLS,
+  clampDescription,
+  renderDescriptionPrompt,
+  renderDescriptionTools,
+} from '../shared/description-prompt.js'
+export { DESCRIPTION_GENERATION_TIMEOUT_MS, collectDescriptionText, generateDescription } from './description.js'
+export {
+  defaultDescriptionSettings,
+  descriptionSettingsPath,
+  readDescriptionSettings,
+  saveDescriptionSettings,
+} from './description-settings.js'
 export { ToolError } from './tool-kit.js'
 export { isVariableName, toNativeToken, toSugarToken } from '../shared/variables.js'
 export {
@@ -203,6 +221,7 @@ export {
   groupDescriptionOf,
   groupNameOf,
   hasToolGroup,
+  mcpDescriptionOf,
   protectionOf,
   readToolGroups,
   readToolGroupsSync,

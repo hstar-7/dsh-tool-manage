@@ -9,16 +9,20 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 import { ROUTE_BASE } from '../shared/identity.js'
-import type { IssueSeverity, IssueStatus } from '../shared/issues.js'
+import type { IssueSeverity, IssueStatus, IssueTargetKind } from '../shared/issues.js'
 import type { DevTargetKind } from '../shared/dev.js'
 import type { OtherToolsResult } from '../shared/contracts.js'
 import type { ProtectionConfig, ProtectionStatusInfo } from '../shared/protection.js'
 import { DEFAULT_ISSUE_PROMPT_TEMPLATE } from '../shared/issue-prompt.js'
+import { DEFAULT_DESCRIPTION_PROMPT_TEMPLATE, renderDescriptionPrompt } from '../shared/description-prompt.js'
+import { MCP_SERVER_NAME } from '../shared/mcp.js'
 import type { HostContext } from './context.js'
 import type { McpPolicyController } from './policy.js'
-import { countIssues, listIssues, setIssueSeverity, setIssueStatus, setIssueStatuses } from './issues.js'
+import { countIssues, listIssues, setIssueKind, setIssueSeverity, setIssueStatus, setIssueStatuses } from './issues.js'
 import { readIssueSettings, saveIssueSettings } from './issue-settings.js'
-import { listMcpServers } from './mcp-config.js'
+import { listMcpServers, mcpServerTools } from './mcp-config.js'
+import { generateDescription } from './description.js'
+import { readDescriptionSettings, saveDescriptionSettings } from './description-settings.js'
 import { MAX_DIAGNOSE_WINDOW_MS, diagnoseMcpServer } from './mcp-diagnose.js'
 import type { McpStatusLog } from './mcp-status-log.js'
 import type { DevTargetStore } from './dev-targets.js'
@@ -33,7 +37,7 @@ import {
 } from './skills.js'
 import { groupMcpTools } from './mcp-tools.js'
 import { toolDefinitions } from './tool-registry.js'
-import { buildToolGroups, enrichTool, hasToolGroup, runCodeTool } from './tool-groups.js'
+import { buildToolGroups, enrichTool, groupNameOf, hasToolGroup, mcpDescriptionOf, runCodeTool } from './tool-groups.js'
 import type { ToolGroupStore } from './tool-groups.js'
 import { collectOtherTools } from './other-tools.js'
 import { mcpIssues, skillIssues, toolGroupIssues } from './config-health.js'
@@ -78,10 +82,18 @@ export const ISSUE_STATUS_PATH = `${BASE}/issue/status`
 export const ISSUE_STATUS_BATCH_PATH = `${BASE}/issue/status/batch`
 /** Change one issue's severity from the human panel. */
 export const ISSUE_SEVERITY_PATH = `${BASE}/issue/severity`
+/** Change one issue's target kind from the human panel. */
+export const ISSUE_KIND_PATH = `${BASE}/issue/kind`
 /** Status counts for the panel tab badge. */
 export const ISSUE_COUNTS_PATH = `${BASE}/issue/counts`
 /** Read or replace the prompt template. */
 export const ISSUE_SETTINGS_PATH = `${BASE}/issue/settings`
+/** Save or clear one MCP virtual group's description. */
+export const MCP_DESCRIPTION_PATH = `${BASE}/mcp/description`
+/** Read or replace the description-generation prompt template. */
+export const DESCRIPTION_SETTINGS_PATH = `${BASE}/description/settings`
+/** Generate one description with the current default model. */
+export const DESCRIPTION_GENERATE_PATH = `${BASE}/description/generate`
 /** List configured, registered, and retained MCP servers. */
 export const MCP_SERVERS_PATH = `${BASE}/mcp/servers`
 /** Capture one stdio server's startup output. */
@@ -479,6 +491,19 @@ export function attachToolManagerRoutes(
       sendJson(res, 200, { ok: true, issue })
     })
 
+    register(ISSUE_KIND_PATH, async (req, res) => {
+      if (!requirePost(req, res)) return
+      const body = await readJson(req)
+      const id = stringOf(body, 'id')
+      const kind = stringOf(body, 'kind')
+      if (id === undefined || kind === undefined) {
+        sendJson(res, 400, { ok: false, error: '缺少 id / kind' })
+        return
+      }
+      const issue = await setIssueKind(id, kind as IssueTargetKind)
+      sendJson(res, 200, { ok: true, issue })
+    })
+
     register(ISSUE_COUNTS_PATH, async (req, res) => {
       if (!requireGet(req, res)) return
       sendJson(res, 200, { ok: true, counts: await countIssues() })
@@ -487,12 +512,30 @@ export function attachToolManagerRoutes(
     register(MCP_SERVERS_PATH, async (req, res) => {
       if (!requireGet(req, res)) return
       const result = listMcpServers(ctx)
+      const document = deps.groups.current()
+      const servers = result.servers.map((server) => {
+        const description = mcpDescriptionOf(document, server.name)
+        return description === undefined ? server : { ...server, description }
+      })
       const issues = mcpIssues(
         policy.current(),
         result.servers.map((server) => server.name),
         result.complete,
       )
-      sendJson(res, 200, { ok: true, ...result, issues })
+      sendJson(res, 200, { ok: true, ...result, servers, issues })
+    })
+
+    register(MCP_DESCRIPTION_PATH, async (req, res) => {
+      if (!requirePost(req, res)) return
+      const body = await readJson(req)
+      const name = stringOf(body, 'name')
+      const description = stringOf(body, 'description')
+      if (name === undefined || description === undefined) {
+        sendJson(res, 400, { ok: false, error: '缺少 name / description' })
+        return
+      }
+      const saved = await deps.groups.saveMcpDescription(name, description)
+      sendJson(res, 200, { ok: true, ...(saved === undefined ? {} : { description: saved }) })
     })
 
     register(MCP_DIAGNOSE_PATH, async (req, res) => {
@@ -569,6 +612,62 @@ export function attachToolManagerRoutes(
       }
       const settings = await saveIssueSettings(promptTemplate)
       sendJson(res, 200, { ok: true, promptTemplate: settings.promptTemplate })
+    })
+
+    register(DESCRIPTION_SETTINGS_PATH, async (req, res) => {
+      if (req.method === 'GET') {
+        const read = await readDescriptionSettings()
+        sendJson(res, 200, {
+          ok: true,
+          promptTemplate: read.settings.promptTemplate,
+          defaultTemplate: DEFAULT_DESCRIPTION_PROMPT_TEMPLATE,
+          warnings: read.warnings,
+          ...(read.writeBlocked ? { writeBlocked: true } : {}),
+        })
+        return
+      }
+      if (!requirePost(req, res)) return
+      const body = await readJson(req)
+      const promptTemplate = stringOf(body, 'promptTemplate')
+      if (promptTemplate === undefined) {
+        sendJson(res, 400, { ok: false, error: '缺少 promptTemplate' })
+        return
+      }
+      const settings = await saveDescriptionSettings(promptTemplate)
+      sendJson(res, 200, { ok: true, promptTemplate: settings.promptTemplate })
+    })
+
+    register(DESCRIPTION_GENERATE_PATH, async (req, res) => {
+      if (!requirePost(req, res)) return
+      const body = await readJson(req)
+      const kind = stringOf(body, 'kind')
+      const id = stringOf(body, 'id')?.trim()
+      if ((kind !== 'tool-group' && kind !== 'mcp') || id === undefined || id === '') {
+        sendJson(res, 400, { ok: false, error: '缺少 kind / id' })
+        return
+      }
+      let targetName: string
+      let toolLines: { name: string; description: string }[]
+      if (kind === 'mcp') {
+        if (!MCP_SERVER_NAME.test(id)) throw new Error('MCP 服务名无效')
+        targetName = id
+        toolLines = mcpServerTools(ctx, id).map((tool) => ({ name: tool.name, description: tool.description }))
+      } else {
+        if (!hasToolGroup(deps.groups.current(), id)) throw new Error('分组不存在')
+        targetName = id === 'default' ? '默认分组' : (groupNameOf(deps.groups.current(), id) ?? '默认分组')
+        toolLines = otherToolsPayload(ctx, policy, deps)
+          .tools.filter((tool) => tool.group === id)
+          .map((tool) => ({ name: tool.name, description: tool.description }))
+      }
+      if (toolLines.length === 0) throw new Error('该目标下没有可用工具，无法生成描述')
+      const settings = await readDescriptionSettings()
+      const prompt = renderDescriptionPrompt(settings.settings.promptTemplate, { name: targetName, tools: toolLines })
+      const controller = new AbortController()
+      res.on('close', () => {
+        if (!res.writableEnded) controller.abort()
+      })
+      const result = await generateDescription(ctx, prompt, { signal: controller.signal })
+      sendJson(res, 200, { ok: true, text: result.text, truncated: result.truncated })
     })
 
     register(PRESETS_PATH, async (req, res) => {

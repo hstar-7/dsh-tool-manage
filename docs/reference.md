@@ -7,13 +7,17 @@ answers:
   - 数据写到哪里？
   - 支持哪些安装方式？
 owner: hcstar
-last_check: 2026-12-16
+last_check: 2026-12-18
 sources:
   - src/host/routes.ts
   - src/host/agent-tools.ts
   - src/host/variables.ts
   - src/host/issues.ts
   - src/shared/issues.ts
+  - src/host/description-settings.ts
+  - src/host/description.ts
+  - src/host/skill-roots.ts
+  - src/shared/description-prompt.ts
   - src/host/dev-targets.ts
   - src/host/dev-mode.ts
   - src/shared/dev.ts
@@ -31,7 +35,7 @@ sources:
 > **不答**：路由与 Agent 工具 → [routes](routes.md)；为什么这样分层 → [architecture](architecture.md)。
 > **读我当**：确认一个文件归谁管、策略长什么样、输入上限是多少。
 > **别读我当**：只需要安装步骤 → 根目录 `README.md` 的“安装”一节。
-> **依据**：`src/host/routes.ts`、`src/host/agent-tools.ts`、`src/host/variables.ts`、`src/host/state.ts`、`package.json`（最后核对 2026-12-15）。
+> **依据**：`src/host/routes.ts`、`src/host/agent-tools.ts`、`src/host/variables.ts`、`src/host/state.ts`、`package.json`（最后核对 2026-12-18）。
 
 ## 包与安装
 
@@ -45,7 +49,8 @@ npm 包 `@hcstar/dsh-tool-manage`；DSH `>=0.2.3-alpha.2 <0.4.0`，Node `>=24.9.
 | MCP 运行时状态 | `mcp-manager` 内存/服务状态                                   | `dsh-mcp-manager`；面板只读                   |
 | Skills         | `$DSH_HOME/skills`、`$DSH_AGENTS_HOME/skills`、自定义根目录   | 文件系统；插件按根目录读写                    |
 | 问题上报       | `$DSH_HOME/dsh-tool-manage/issues.json`                       | 本插件（0600）                                |
-| 提示词模板     | `$DSH_HOME/dsh-tool-manage/issue-settings.json`               | 本插件（0600；`{version:1,promptTemplate}`）  |
+| 问题处理模板   | `$DSH_HOME/dsh-tool-manage/issue-settings.json`               | 本插件（0600；`{version:1,promptTemplate}`）  |
+| 描述生成模板   | `$DSH_HOME/dsh-tool-manage/description-settings.json`         | 本插件（0600；`{version:1,promptTemplate}`）  |
 | DEV 标记       | `$DSH_HOME/dsh-tool-manage/dev-targets.json`                  | 本插件（0600；上限 1000）                     |
 | 变量元数据     | `$DSH_HOME/dsh-tool-manage/variables.json`                    | 本插件（0600；值由凭据库单独管理）            |
 | 变量值         | `$DSH_HOME/.credentials.yaml`                                 | Harness 凭据库（`ctx.credentials`）           |
@@ -53,7 +58,7 @@ npm 包 `@hcstar/dsh-tool-manage`；DSH `>=0.2.3-alpha.2 <0.4.0`，Node `>=24.9.
 | 会话级解锁状态 | `$DSH_HOME/dsh-tool-manage/sessions/<encoded-sessionId>.json` | 本插件（0600；单会话最多 200 组/200 工具）    |
 | 保护配置       | 包内 `protection.json`                                        | 本插件随包发布；用户不可改                    |
 | 注入策略       | `$DSH_HOME/dsh-tool-manage/policy.json`                       | 本插件（当前 v6，含 `toolGroups`）            |
-| 自定义技能根   | 上述 `variables.json` 同目录的状态文件                        | 本插件                                        |
+| 自定义技能根   | `$DSH_HOME/dsh-tool-manage/skill-roots.json`                  | 本插件（0600；最多 20 个绝对路径）            |
 
 插件首次读取状态时会把旧的 `$DSH_HOME/tool-manager/` 迁移到 `$DSH_HOME/dsh-tool-manage/`，保留策略、变量和扫描根。
 
@@ -83,7 +88,8 @@ npm 包 `@hcstar/dsh-tool-manage`；DSH `>=0.2.3-alpha.2 <0.4.0`，Node `>=24.9.
 - HTTP body 上限 4 MB；JSON 解析失败、缺字段、方法不对都会得到明确错误。
 - 问题上限：name/title ≤200、detail ≤4000、evidence ≤2000；超限拒绝，读侧逐条截断坏记录。
 - DEV 标记：name ≤300、最多 1000 条；原子写，损坏隔离。
-- 工具组描述：自定义组 `description`、默认组 `defaultDescription`，均上限 500 字符；空串清除。
+- 工具组描述：自定义组 `description`、默认组 `defaultDescription`，均上限 500 字符；空串清除。MCP 虚拟组描述存 `mcpDescriptions.<server>`，最多 200 条、每条上限 500 字符。
+- 描述生成提示词模板上限 20,000 字符，支持 `{{name}}`、`{{tools}}`、`{{count}}`；生成时最多带 200 个工具、单工具描述截 1000 code points，模型输出按 500 字符上限安全截断。
 - 资源文件按 UTF-8 读取；二进制内容标记 `binary: true` 且不返回文本。
 
 ## 相关文档

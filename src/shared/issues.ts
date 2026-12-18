@@ -34,6 +34,11 @@ export function isIssueSeverity(value: unknown): value is IssueSeverity {
   return value === 'suggestion' || value === 'normal' || value === 'severe' || value === 'blocking'
 }
 
+/** Whether a value is one of the four target kinds. */
+export function isIssueTargetKind(value: unknown): value is IssueTargetKind {
+  return value === 'mcp' || value === 'skill' || value === 'tool' || value === 'unbound'
+}
+
 /** One report target, normalized by the Host. */
 export interface IssueTarget {
   kind: IssueTargetKind
@@ -112,6 +117,12 @@ export interface IssueStatusBatchResult {
 export interface IssueSeverityRequest {
   id: string
   severity: IssueSeverity
+}
+
+/** `POST /dsh-tool-manage/issue/kind` request. */
+export interface IssueKindRequest {
+  id: string
+  kind: IssueTargetKind
 }
 
 /** One prompt template document. */

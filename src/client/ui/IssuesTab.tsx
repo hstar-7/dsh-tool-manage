@@ -2,7 +2,7 @@
  * Issues tab: what the Agent reported, and the human's triage surface.
  *
  * The Agent writes reports through the built-in MCP tool; this tab only reads
- * them and changes status/severity. Batch selection turns any issue into a
+ * them and changes status/severity/kind. Batch selection turns any issue into a
  * repair prompt rendered from the user-editable template, and the one-click
  * modal chooses a workspace and Agent preset before opening a session draft.
  */
@@ -17,12 +17,7 @@ import type {
   IssueTargetKind,
 } from '../../shared/issues.js'
 import { SEVERITY_RANK } from '../../shared/issues.js'
-import {
-  DEFAULT_ISSUE_PROMPT_TEMPLATE,
-  MAX_HANDLE_ISSUES,
-  MAX_ISSUE_PROMPT_TEMPLATE,
-  renderIssuePrompt,
-} from '../../shared/issue-prompt.js'
+import { DEFAULT_ISSUE_PROMPT_TEMPLATE, MAX_HANDLE_ISSUES, renderIssuePrompt } from '../../shared/issue-prompt.js'
 import type { IssuePromptLabels } from '../../shared/issue-prompt.js'
 import type { Translator, UiWorkspaceFace, WorkspaceSummary, WorkspacesFace } from '../context.js'
 import {
@@ -31,8 +26,8 @@ import {
   fetchIssueSettings,
   fetchIssues,
   fetchPresets,
-  saveIssueSettings,
   setIssueSeverity,
+  setIssueKind,
   setIssueStatus,
   setIssueStatuses,
 } from '../api.js'
@@ -44,7 +39,6 @@ import {
   PanelIcon,
   RefreshIcon,
   SearchIcon,
-  SettingsIcon,
   SparkIcon,
   TerminalIcon,
   WrenchIcon,
@@ -69,6 +63,12 @@ type SeverityFilter = 'all' | IssueSeverity
 
 /** Severity order used in the filter and labels. */
 const SEVERITIES: readonly IssueSeverity[] = ['suggestion', 'normal', 'severe', 'blocking']
+
+/** Kind values used in the filter and editor. */
+const KINDS: readonly IssueTargetKind[] = ['mcp', 'skill', 'tool', 'unbound']
+
+/** Status values used in the bottom editor. */
+const STATUSES: readonly IssueStatus[] = ['open', 'resolved', 'dismissed']
 
 /** Recompute counts after one local status change. */
 function recount(issues: readonly IssueRecord[]): IssueCounts {
@@ -186,14 +186,7 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
   const [bulkBusy, setBulkBusy] = React.useState(false)
   const [busyId, setBusyId] = React.useState<string | null>(null)
 
-  const [settingsOpen, setSettingsOpen] = React.useState(false)
-  const [templateDraft, setTemplateDraft] = React.useState(DEFAULT_ISSUE_PROMPT_TEMPLATE)
-  const [defaultTemplate, setDefaultTemplate] = React.useState(DEFAULT_ISSUE_PROMPT_TEMPLATE)
   const [templateUsed, setTemplateUsed] = React.useState(DEFAULT_ISSUE_PROMPT_TEMPLATE)
-  const [settingsWarnings, setSettingsWarnings] = React.useState<string[]>([])
-  const [settingsLoading, setSettingsLoading] = React.useState(false)
-  const [settingsError, setSettingsError] = React.useState<string | null>(null)
-  const [settingsSaving, setSettingsSaving] = React.useState(false)
 
   const [handleOpen, setHandleOpen] = React.useState(false)
   const [pendingIssues, setPendingIssues] = React.useState<IssueRecord[]>([])
@@ -353,39 +346,6 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
     show(ok ? t('issues.copiedSelected') : t('common.copyFailed'), ok ? 'success' : 'error')
   }
 
-  const openSettings = (): void => {
-    setSettingsOpen(true)
-    setSettingsLoading(true)
-    setSettingsError(null)
-    setSettingsWarnings([])
-    void fetchIssueSettings()
-      .then((result) => {
-        setTemplateDraft(result.promptTemplate)
-        setTemplateUsed(result.promptTemplate)
-        setDefaultTemplate(result.defaultTemplate)
-        setSettingsWarnings(result.warnings)
-      })
-      .catch((caught: unknown) => {
-        setSettingsError(caught instanceof HostError ? caught.message : t('issues.opFailed'))
-      })
-      .finally(() => setSettingsLoading(false))
-  }
-
-  const saveTemplate = async (): Promise<void> => {
-    if (settingsLoading || settingsError !== null) return
-    setSettingsSaving(true)
-    try {
-      const saved = await saveIssueSettings(templateDraft)
-      setTemplateUsed(saved)
-      setSettingsOpen(false)
-      show(t('issues.settings.saved'))
-    } catch (caught) {
-      show(caught instanceof HostError ? caught.message : t('issues.opFailed'), 'error')
-    } finally {
-      setSettingsSaving(false)
-    }
-  }
-
   const refreshWorkspaces = React.useCallback((): void => {
     try {
       const snapshot = getWorkspaces?.()?.list.getSnapshot()
@@ -447,7 +407,6 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
     void fetchIssueSettings()
       .then((result) => {
         setTemplateUsed(result.promptTemplate)
-        setDefaultTemplate(result.defaultTemplate)
       })
       .catch(() => {
         setTemplateUsed(DEFAULT_ISSUE_PROMPT_TEMPLATE)
@@ -516,6 +475,19 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
       .then((updated) => {
         updateLocal(updated)
         show(t('issues.severitySaved'))
+      })
+      .catch((caught: unknown) => {
+        show(caught instanceof HostError ? caught.message : t('issues.opFailed'), 'error')
+      })
+      .finally(() => setBusyId(null))
+  }
+
+  const changeKind = (issue: IssueRecord, kind: IssueTargetKind): void => {
+    setBusyId(issue.id)
+    void setIssueKind(issue.id, kind)
+      .then((updated) => {
+        updateLocal(updated)
+        show(t('issues.kindSaved'))
       })
       .catch((caught: unknown) => {
         show(caught instanceof HostError ? caught.message : t('issues.opFailed'), 'error')
@@ -625,13 +597,19 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
           <span className="tm-issueBatchCount">{t('issues.selected', { count: String(checkedIssues.length) })}</span>
           <span className="tm-batchHint">{t('issues.handleCount', { count: String(checkedIssues.length) })}</span>
           <span className="tm-toolbarGrow" />
-          <Button variant="secondary" size="sm" icon={<CopyIcon size={14} />} onClick={() => void copyChecked()}>
-            {t('issues.copySelected')}
-          </Button>
-          <Button variant="ghost" size="sm" disabled={bulkBusy} onClick={() => void bulkStatus('resolved')}>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="tm-iconButton"
+            icon={<CopyIcon size={14} />}
+            aria-label={t('issues.copySelected')}
+            title={t('issues.copySelected')}
+            onClick={() => void copyChecked()}
+          />
+          <Button variant="secondary" size="sm" disabled={bulkBusy} onClick={() => void bulkStatus('resolved')}>
             {t('issues.bulkResolve')}
           </Button>
-          <Button variant="ghost" size="sm" disabled={bulkBusy} onClick={() => void bulkStatus('dismissed')}>
+          <Button variant="secondary" size="sm" disabled={bulkBusy} onClick={() => void bulkStatus('dismissed')}>
             {t('issues.bulkDismiss')}
           </Button>
           <Button variant="primary" size="sm" disabled={bulkBusy} onClick={() => openHandle(checkedIssues)}>
@@ -649,16 +627,17 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
           <div className="tm-listHead tm-issueListHead">
             <span className="tm-listTitle">{t('issues.listTitle')}</span>
             <span className="tm-listCount">{loading && issues === null ? '…' : filtered.length}</span>
+            <label className="tm-checkLabel tm-issueSelectAllLabel">
+              <input
+                type="checkbox"
+                className="tm-check"
+                checked={allChecked}
+                disabled={filtered.length === 0}
+                onChange={toggleAll}
+              />
+              <span>{t('issues.selectAll')}</span>
+            </label>
             <span className="tm-toolbarGrow" />
-            <input
-              type="checkbox"
-              className="tm-check tm-issueSelectAll"
-              checked={allChecked}
-              disabled={filtered.length === 0}
-              aria-label={t('issues.selectAll')}
-              title={t('issues.selectAll')}
-              onChange={toggleAll}
-            />
             <Button
               variant="ghost"
               size="sm"
@@ -671,16 +650,6 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
               }}
             >
               <RefreshIcon size={14} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="tm-iconBtn"
-              aria-label={t('issues.settings.title')}
-              title={t('issues.settings.title')}
-              onClick={openSettings}
-            >
-              <SettingsIcon size={14} />
             </Button>
           </div>
           {loading && issues === null ? (
@@ -699,7 +668,7 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
                 hint={issues !== null && issues.length > 0 ? undefined : t('issues.emptyHint')}
                 action={
                   issues !== null && issues.length > 0 ? (
-                    <Button variant="ghost" size="sm" onClick={clearFilters}>
+                    <Button variant="secondary" size="sm" onClick={clearFilters}>
                       {t('issues.clearFilters')}
                     </Button>
                   ) : undefined
@@ -726,7 +695,12 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
         <section className="tm-card tm-detailCard tm-issueDetailCard">
           {narrow ? (
             <div className="tm-narrowBar">
-              <Button variant="ghost" size="sm" icon={<PanelIcon size={14} />} onClick={() => setNarrowView('list')}>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<PanelIcon size={14} />}
+                onClick={() => setNarrowView('list')}
+              >
                 {t('issues.backToList')}
               </Button>
             </div>
@@ -753,74 +727,11 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
               onHandle={() => openHandle([selected])}
               onStatus={(status) => changeStatus(selected, status)}
               onSeverity={(severity) => changeSeverity(selected, severity)}
+              onKind={(kind) => changeKind(selected, kind)}
             />
           )}
         </section>
       </div>
-
-      {settingsOpen ? (
-        <Modal
-          title={t('issues.settings.title')}
-          subtitle={t('issues.settings.subtitle')}
-          width={760}
-          onClose={() => setSettingsOpen(false)}
-          footer={
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={settingsLoading || settingsError !== null}
-                onClick={() => setTemplateDraft(defaultTemplate)}
-              >
-                {t('issues.settings.reset')}
-              </Button>
-              <span className="tm-toolbarGrow" />
-              <Button variant="ghost" size="sm" onClick={() => setSettingsOpen(false)}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={settingsSaving || settingsLoading || settingsError !== null}
-                onClick={() => void saveTemplate()}
-              >
-                {settingsSaving ? t('common.saving') : t('common.saveChanges')}
-              </Button>
-            </>
-          }
-        >
-          {settingsLoading ? (
-            <Callout tone="info" title={t('issues.settings.loading')}>
-              {t('issues.settings.loading')}
-            </Callout>
-          ) : null}
-          {settingsError !== null ? (
-            <Callout tone="error" title={t('issues.settings.loadFailed')}>
-              {settingsError}
-              <Button variant="ghost" size="sm" onClick={openSettings}>
-                {t('issues.settings.retry')}
-              </Button>
-            </Callout>
-          ) : null}
-          {settingsWarnings.length > 0 ? (
-            <Callout tone="warn" title={t('issues.settings.warnings')}>
-              {settingsWarnings.join('；')}
-            </Callout>
-          ) : null}
-          <p className="tm-fieldHint">{t('issues.settings.hint')}</p>
-          <textarea
-            className="tm-input tm-textarea tm-templateTextarea"
-            value={templateDraft}
-            disabled={settingsLoading || settingsError !== null}
-            onChange={(event) => setTemplateDraft(event.target.value)}
-            spellCheck={false}
-            aria-label={t('issues.settings.title')}
-          />
-          <p className="tm-fieldHint">
-            {t('issues.settings.placeholders')} · {templateDraft.length}/{MAX_ISSUE_PROMPT_TEMPLATE}
-          </p>
-        </Modal>
-      ) : null}
 
       {handleOpen ? (
         <Modal
@@ -992,6 +903,7 @@ interface IssueDetailProps {
   onHandle: () => void
   onStatus: (status: IssueStatus) => void
   onSeverity: (severity: IssueSeverity) => void
+  onKind: (kind: IssueTargetKind) => void
 }
 
 /** Full issue report with triage actions, metadata, and detail/evidence blocks. */
@@ -1006,6 +918,7 @@ function IssueDetail({
   onHandle,
   onStatus,
   onSeverity,
+  onKind,
 }: IssueDetailProps): React.JSX.Element {
   const locked = busy || writeBlocked
   return (
@@ -1014,79 +927,95 @@ function IssueDetail({
         <div className="tm-issueFilterNotice" role="status">
           <AlertIcon size={14} />
           <span>{t('issues.outsideFilter')}</span>
-          <Button variant="ghost" size="sm" onClick={onClearFilters}>
+          <Button variant="secondary" size="sm" onClick={onClearFilters}>
             {t('issues.clearFilters')}
           </Button>
         </div>
       )}
       <div className="tm-issueDetailHead">
-        <div className="tm-detailTitleRow">
+        <div className="tm-issueTitleRow">
           <div className="tm-detailMark tm-issueMark">
             <AlertIcon size={18} />
           </div>
-          <div className="tm-detailTitleText tm-issueTitleText">
-            <h2>{issue.title}</h2>
-            <p
-              className="tm-issueTarget"
-              title={`${kindLabel(issue.target.kind, t)} · ${targetLabel(issue.target, t)}`}
-            >
-              <TargetIcon kind={issue.target.kind} size={12} />
-              <span>{targetLabel(issue.target, t)}</span>
-            </p>
-            <div className="tm-detailTags">
-              <Tag tone={issue.status === 'open' ? 'warn' : issue.status === 'resolved' ? 'ok' : 'neutral'}>
-                {statusLabel(issue.status, t)}
-              </Tag>
-              <Tag tone={issue.severity === 'blocking' ? 'danger' : issue.severity === 'severe' ? 'warn' : 'quiet'}>
-                {severityLabel(issue.severity, t)}
-              </Tag>
-              <Tag tone="quiet">{kindLabel(issue.target.kind, t)}</Tag>
-              <Tag tone="quiet">{t('issues.hitCount', { count: String(issue.count) })}</Tag>
-            </div>
-          </div>
+          <h2 className="tm-issueDetailTitle">{issue.title}</h2>
         </div>
-        <div className="tm-issueActionRow">
-          <label className="tm-inlineField tm-issueSeverity">
-            <span>{t('issues.severityLabel')}</span>
-            <select
-              className="tm-input tm-issueFilter"
-              value={issue.severity}
-              disabled={locked}
-              aria-label={t('issues.severityLabel')}
-              onChange={(event) => onSeverity(event.target.value as IssueSeverity)}
-            >
-              {SEVERITIES.map((severity) => (
-                <option key={severity} value={severity}>
-                  {severityLabel(severity, t)}
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className="tm-issueSubBar">
+          <div className="tm-detailTags">
+            <Tag tone={issue.status === 'open' ? 'warn' : issue.status === 'resolved' ? 'ok' : 'neutral'}>
+              {statusLabel(issue.status, t)}
+            </Tag>
+            <Tag tone={issue.severity === 'blocking' ? 'danger' : issue.severity === 'severe' ? 'warn' : 'quiet'}>
+              {severityLabel(issue.severity, t)}
+            </Tag>
+            <Tag tone="quiet">{t('issues.hitCount', { count: String(issue.count) })}</Tag>
+          </div>
           <div className="tm-issueActions">
-            <Button variant="ghost" size="sm" icon={<CopyIcon size={14} />} onClick={onCopy}>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<CopyIcon size={14} />}
+              aria-label={t('issues.copy')}
+              title={t('issues.copy')}
+              onClick={onCopy}
+            >
               {t('issues.copy')}
             </Button>
-            {issue.status === 'open' ? (
-              <>
-                <Button variant="secondary" size="sm" disabled={locked} onClick={() => onStatus('resolved')}>
-                  {t('issues.markResolved')}
-                </Button>
-                <Button variant="ghost" size="sm" disabled={locked} onClick={() => onStatus('dismissed')}>
-                  {t('issues.markDismissed')}
-                </Button>
-                <Button variant="primary" size="sm" icon={<SparkIcon size={13} />} onClick={onHandle}>
-                  {t('issues.handleOne')}
-                </Button>
-              </>
-            ) : (
-              <Button variant="secondary" size="sm" disabled={locked} onClick={() => onStatus('open')}>
-                {t('issues.reopen')}
-              </Button>
-            )}
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<SparkIcon size={13} />}
+              disabled={locked || issue.status !== 'open'}
+              title={issue.status === 'open' ? undefined : t('issues.handle.noOpen')}
+              onClick={onHandle}
+            >
+              {t('issues.handleOne')}
+            </Button>
           </div>
         </div>
       </div>
       <div className="tm-issueMetaGrid">
+        <div className="tm-issueMetaCell">
+          <span className="tm-issueMetaLabel">{t('issues.col.kind')}</span>
+          <select
+            className="tm-input tm-issueFilter tm-issueMetaSelect"
+            value={issue.target.kind}
+            disabled={locked}
+            aria-label={t('issues.col.kind')}
+            onChange={(event) => onKind(event.target.value as IssueTargetKind)}
+          >
+            {KINDS.map((kind) => (
+              <option key={kind} value={kind}>
+                {kindLabel(kind, t)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="tm-issueMetaCell">
+          <span className="tm-issueMetaLabel">{t('issues.severityLabel')}</span>
+          <select
+            className="tm-input tm-issueFilter tm-issueMetaSelect"
+            value={issue.severity}
+            disabled={locked}
+            aria-label={t('issues.severityLabel')}
+            onChange={(event) => onSeverity(event.target.value as IssueSeverity)}
+          >
+            {SEVERITIES.map((severity) => (
+              <option key={severity} value={severity}>
+                {severityLabel(severity, t)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="tm-issueMetaCell tm-issueMetaCell--wide">
+          <span className="tm-issueMetaLabel">{t('issues.md.target')}</span>
+          <span
+            className="tm-issueTarget tm-issueTarget--content"
+            title={`${kindLabel(issue.target.kind, t)} · ${targetLabel(issue.target, t)}`}
+          >
+            <TargetIcon kind={issue.target.kind} size={12} />
+            <span>{targetLabel(issue.target, t)}</span>
+          </span>
+        </div>
         <div className="tm-issueMetaCell">
           <span className="tm-issueMetaLabel">{t('issues.firstSeen')}</span>
           <span>{new Date(issue.firstSeen).toLocaleString()}</span>
@@ -1097,15 +1026,15 @@ function IssueDetail({
         </div>
         <div className="tm-issueMetaCell tm-issueMetaCell--wide">
           <span className="tm-issueMetaLabel">ID</span>
-          <code>{issue.id}</code>
+          <code className="tm-issueMetaValue">{issue.id}</code>
         </div>
+        {issue.target.path !== undefined ? (
+          <div className="tm-issueMetaCell tm-issueMetaCell--wide">
+            <span className="tm-issueMetaLabel">{t('issues.path')}</span>
+            <code className="tm-issueMetaValue">{issue.target.path}</code>
+          </div>
+        ) : null}
       </div>
-      {issue.target.path !== undefined ? (
-        <section className="tm-issueSection">
-          <h3 className="tm-issueSectionTitle">{t('issues.path')}</h3>
-          <pre className="tm-pre tm-issuePath">{issue.target.path}</pre>
-        </section>
-      ) : null}
       <section className="tm-issueSection">
         <h3 className="tm-issueSectionTitle">{t('issues.detail')}</h3>
         <pre className="tm-pre tm-issueText tm-issueBlock">{issue.detail}</pre>
@@ -1119,6 +1048,24 @@ function IssueDetail({
       {issue.reopenedAt !== undefined ? (
         <p className="tm-fieldHint">{t('issues.reopenedAt', { time: new Date(issue.reopenedAt).toLocaleString() })}</p>
       ) : null}
+      <div className="tm-issueStatusBar">
+        <label className="tm-issueStatusField">
+          <span className="tm-issueMetaLabel">{t('issues.col.status')}</span>
+          <select
+            className="tm-input tm-issueFilter tm-issueMetaSelect"
+            value={issue.status}
+            disabled={locked}
+            aria-label={t('issues.col.status')}
+            onChange={(event) => onStatus(event.target.value as IssueStatus)}
+          >
+            {STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {statusLabel(status, t)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
     </div>
   )
 }

@@ -11,9 +11,13 @@ import type {
   IssueSettingsResult,
   IssueStatus,
   IssueStatusBatchResult,
+  IssueTargetKind,
 } from '../shared/issues.js'
 import type {
   ConfigIssueDeleteRequest,
+  DescriptionGenerateRequest,
+  DescriptionGenerateResult,
+  DescriptionSettingsResult,
   InjectionPolicy,
   McpDiagnoseResult,
   McpServersResult,
@@ -183,6 +187,12 @@ export async function saveSkillRoots(directories: string[]): Promise<SkillRootIn
   return payload.roots
 }
 
+/** Read the current skill scan roots. */
+export async function fetchSkillRoots(signal?: AbortSignal): Promise<SkillRootInfo[]> {
+  const payload = await get<{ roots: SkillRootInfo[] }>(`${ROUTE_BASE}/skill/roots`, signal)
+  return payload.roots
+}
+
 /** Read MCP tools grouped by server. */
 export async function fetchMcpTools(signal?: AbortSignal): Promise<McpToolsResult> {
   return await get<McpToolsResult>(`${ROUTE_BASE}/mcp/tools`, signal)
@@ -191,6 +201,31 @@ export async function fetchMcpTools(signal?: AbortSignal): Promise<McpToolsResul
 /** List configured, registered, and retained MCP servers. */
 export async function fetchMcpServers(signal?: AbortSignal): Promise<McpServersResult> {
   return await get<McpServersResult>(`${ROUTE_BASE}/mcp/servers`, signal)
+}
+
+/** Save or clear one MCP virtual group's own description. */
+export async function saveMcpDescription(name: string, description: string): Promise<string | undefined> {
+  const payload = await post<{ description?: string }>(`${ROUTE_BASE}/mcp/description`, { name, description })
+  return payload.description
+}
+
+/** Read the description-generation prompt settings. */
+export async function fetchDescriptionSettings(signal?: AbortSignal): Promise<DescriptionSettingsResult> {
+  return await get<DescriptionSettingsResult>(`${ROUTE_BASE}/description/settings`, signal)
+}
+
+/** Replace the description-generation prompt template. */
+export async function saveDescriptionSettings(promptTemplate: string): Promise<string> {
+  const payload = await post<{ promptTemplate: string }>(`${ROUTE_BASE}/description/settings`, { promptTemplate })
+  return payload.promptTemplate
+}
+
+/** Generate one description with the current default model. */
+export async function generateDescription(
+  request: DescriptionGenerateRequest,
+  signal?: AbortSignal,
+): Promise<DescriptionGenerateResult> {
+  return await post<DescriptionGenerateResult>(`${ROUTE_BASE}/description/generate`, request, signal)
 }
 
 /** Capture one configured stdio server's startup output with both channels collected. */
@@ -251,6 +286,12 @@ export async function setIssueStatuses(ids: string[], status: IssueStatus): Prom
 /** Change one issue's severity from the panel. */
 export async function setIssueSeverity(id: string, severity: IssueSeverity): Promise<IssueRecord> {
   const payload = await post<{ issue: IssueRecord }>(`${ROUTE_BASE}/issue/severity`, { id, severity })
+  return payload.issue
+}
+
+/** Change one issue's target kind from the panel. */
+export async function setIssueKind(id: string, kind: IssueTargetKind): Promise<IssueRecord> {
+  const payload = await post<{ issue: IssueRecord }>(`${ROUTE_BASE}/issue/kind`, { id, kind })
   return payload.issue
 }
 
