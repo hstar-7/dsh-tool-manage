@@ -1345,8 +1345,10 @@ interface DevTargetsResult {
  */
 /** What an issue is about. */
 type IssueTargetKind = 'mcp' | 'skill' | 'tool' | 'unbound';
-/** Lifecycle of one issue. */
-type IssueStatus = 'open' | 'resolved' | 'dismissed';
+/** Lifecycle of one issue. `archived` is human-only and only reachable from `resolved`. */
+type IssueStatus = 'open' | 'resolved' | 'dismissed' | 'archived';
+/** Who performed a state change. Archiving is reserved for `human`. */
+type IssueActor = 'agent' | 'human';
 /** How much the issue hurts. */
 type IssueSeverity = 'suggestion' | 'normal' | 'severe' | 'blocking';
 /** One report target, normalized by the Host. */
@@ -1377,20 +1379,29 @@ interface IssueRecord {
     status: IssueStatus;
     /** Impact; old records default to `normal` when read. */
     severity: IssueSeverity;
-    /** Set to `human` when a person changes severity; later reports must not raise it again. */
-    severitySource?: 'agent' | 'human';
+    /** `manual` after an explicit severity change by a person or the Agent; repeat reports must not override it. */
+    severitySource?: 'report' | 'manual';
     /** How many reports hit this target + normalized title. */
     count: number;
     firstSeen: string;
     lastSeen: string;
     /** Set when a resolved issue received a new report and reopened. */
     reopenedAt?: string;
+    /** Short fix note supplied when the issue was marked resolved. */
+    resolution?: string;
+    /** Set when the issue was marked resolved. */
+    resolvedAt?: string;
+    /** Who marked the issue resolved. */
+    resolvedBy?: IssueActor;
+    /** Set by a person when a resolved issue is archived. */
+    archivedAt?: string;
 }
 /** Aggregate counts shown on the tab and in the list header. */
 interface IssueCounts {
     open: number;
     resolved: number;
     dismissed: number;
+    archived: number;
     total: number;
 }
 /** `GET /dsh-tool-manage/issues` answer. */
@@ -1800,6 +1811,7 @@ declare const DOCUMENT_VERSION = 1;
 declare const MAX_ISSUE_TITLE = 200;
 declare const MAX_ISSUE_DETAIL = 4000;
 declare const MAX_ISSUE_EVIDENCE = 2000;
+declare const MAX_ISSUE_RESOLUTION = 2000;
 /** One stored document. */
 interface IssueDocument {
     version: typeof DOCUMENT_VERSION;
@@ -1838,9 +1850,28 @@ interface IssueReportResult {
 }
 /** Record one report, deduplicating against the same target and normalized title. */
 declare function reportIssue(ctx: HostContext, input: IssueReportInput): Promise<IssueReportResult>;
-/** Change one issue's severity; the panel is the only caller. */
+/** Fields one update may change. */
+interface IssueUpdatePatch {
+    status?: IssueStatus;
+    severity?: IssueSeverity;
+    kind?: IssueTargetKind;
+    /** Required when an Agent marks an issue resolved; optional for a person. */
+    resolution?: string;
+}
+/**
+ * Read one issue in full, including detail, evidence, and resolution.
+ * Used by the Agent `get` action; the panel reads the whole list.
+ */
+declare function getIssue(id: string): Promise<IssueRecord>;
+/**
+ * Update one issue atomically. Shared by the human panel (routes) and the
+ * Agent tool; `actor` decides who may archive. Defaults to `human` so the
+ * existing panel routes keep their authority.
+ */
+declare function updateIssue(id: string, patch: IssueUpdatePatch, actor?: IssueActor): Promise<IssueRecord>;
+/** Change one issue's severity; shared by panel and Agent. */
 declare function setIssueSeverity(id: string, severity: IssueSeverity): Promise<IssueRecord>;
-/** Change one issue's target kind; the panel is the only caller. */
+/** Change one issue's target kind; shared by panel and Agent. */
 declare function setIssueKind(id: string, kind: IssueTargetKind): Promise<IssueRecord>;
 /** Read only the status counts, for the panel tab badge. */
 declare function countIssues(): Promise<IssueCounts>;
@@ -1851,8 +1882,11 @@ interface IssueStatusBatchResult {
 }
 /** Change many statuses in one read/write transaction; ids are capped to keep one request bounded. */
 declare function setIssueStatuses(ids: readonly string[], status: IssueStatus): Promise<IssueStatusBatchResult>;
-/** Change one issue's status; the panel is the only caller. */
-declare function setIssueStatus(id: string, status: IssueStatus): Promise<IssueRecord>;
+/** Change one issue's status; shared by panel (human) and Agent. */
+declare function setIssueStatus(id: string, status: IssueStatus, options?: {
+    actor?: IssueActor;
+    resolution?: string;
+}): Promise<IssueRecord>;
 
 /** One read plus non-fatal problems. */
 interface IssueSettingsRead {
@@ -1879,7 +1913,7 @@ declare function saveIssueSettings(template: string, path?: string): Promise<Iss
  */
 
 /** Built-in template used until the user saves their own. */
-declare const DEFAULT_ISSUE_PROMPT_TEMPLATE = "\u8BF7\u5904\u7406\u4EE5\u4E0B {{count}} \u4E2A\u95EE\u9898\u3002\u5B83\u4EEC\u662F AI \u5728\u4F7F\u7528\u4E2D\u4E0A\u62A5\u3001\u7531\u4EBA\u7B5B\u9009\u786E\u8BA4\u7684\uFF1B\u5148\u786E\u8BA4\u95EE\u9898\u771F\u5B9E\u5B58\u5728\uFF0C\u518D\u52A8\u624B\u3002\n\n{{issues}}\n\n\u989D\u5916\u8981\u6C42\uFF1A\n{{extra}}\n\n\u8981\u6C42\uFF1A\n1. \u5148\u590D\u73B0\u6216\u786E\u8BA4\u95EE\u9898\uFF1B\u65E0\u6CD5\u590D\u73B0\u5C31\u8BF4\u660E\u539F\u56E0\u5E76\u505C\u4E0B\u3002\n2. \u6709\u672C\u5730\u53EF\u5199\u6587\u4EF6\u7684\uFF08Skill\uFF09\uFF0C\u5148\u8BFB\u5BF9\u5E94\u6587\u4EF6\uFF0C\u53EA\u6539\u4E0E\u8BE5\u95EE\u9898\u76F8\u5173\u7684\u90E8\u5206\uFF0C\u4FDD\u6301\u5176\u5B83\u5185\u5BB9\u4E0D\u53D8\u3002\n3. MCP \u5DE5\u5177\u3001\u53EA\u8BFB Skill \u548C\u7CFB\u7EDF\u5DE5\u5177\u53EA\u505A\u8BCA\u65AD/\u8BB0\u5F55\uFF0C\u4E0D\u8981\u4FEE\u6539\u4E0A\u6E38\u6E90\u7801\uFF1B\u7ED9\u51FA\u590D\u73B0\u6B65\u9AA4\u3001\u8BC1\u636E\u548C\u4FEE\u590D\u5EFA\u8BAE\u3002\n4. \u73AF\u5883\u7C7B\u95EE\u9898\u5148\u6536\u96C6\u7248\u672C\u3001\u65E5\u5FD7\u3001\u914D\u7F6E\u7B49\u8BC1\u636E\uFF0C\u518D\u7ED9\u7ED3\u8BBA\u3002\n5. \u5982\u679C\u5F53\u524D\u5DE5\u4F5C\u533A\u6216\u6C99\u7BB1\u6CA1\u6709\u5199\u6743\u9650\uFF0C\u5148\u505C\u4E0B\u5E76\u544A\u8BC9\u6211\u3002\n6. \u5904\u7406\u5B8C\u8BF4\u660E\u6539\u4E86\u4EC0\u4E48\u3001\u4E3A\u4EC0\u4E48\uFF0C\u5E76\u63D0\u9192\u6211\u56DE\u201C\u5DE5\u5177\u7BA1\u7406 \u2192 \u95EE\u9898\u201D\u66F4\u65B0\u5BF9\u5E94\u8BB0\u5F55\u7684\u72B6\u6001\u3002";
+declare const DEFAULT_ISSUE_PROMPT_TEMPLATE = "\u8BF7\u5904\u7406\u4EE5\u4E0B {{count}} \u4E2A\u95EE\u9898\u3002\u5B83\u4EEC\u662F AI \u5728\u4F7F\u7528\u4E2D\u4E0A\u62A5\u3001\u7531\u4EBA\u7B5B\u9009\u786E\u8BA4\u7684\uFF1B\u5148\u786E\u8BA4\u95EE\u9898\u771F\u5B9E\u5B58\u5728\uFF0C\u518D\u52A8\u624B\u3002\n\n{{issues}}\n\n\u989D\u5916\u8981\u6C42\uFF1A\n{{extra}}\n\n\u8981\u6C42\uFF1A\n1. \u5148\u590D\u73B0\u6216\u786E\u8BA4\u95EE\u9898\uFF1B\u65E0\u6CD5\u590D\u73B0\u5C31\u8BF4\u660E\u539F\u56E0\u5E76\u505C\u4E0B\u3002\n2. \u6709\u672C\u5730\u53EF\u5199\u6587\u4EF6\u7684\uFF08Skill\uFF09\uFF0C\u5148\u8BFB\u5BF9\u5E94\u6587\u4EF6\uFF0C\u53EA\u6539\u4E0E\u8BE5\u95EE\u9898\u76F8\u5173\u7684\u90E8\u5206\uFF0C\u4FDD\u6301\u5176\u5B83\u5185\u5BB9\u4E0D\u53D8\u3002\n3. MCP \u5DE5\u5177\u3001\u53EA\u8BFB Skill \u548C\u7CFB\u7EDF\u5DE5\u5177\u53EA\u505A\u8BCA\u65AD/\u8BB0\u5F55\uFF0C\u4E0D\u8981\u4FEE\u6539\u4E0A\u6E38\u6E90\u7801\uFF1B\u7ED9\u51FA\u590D\u73B0\u6B65\u9AA4\u3001\u8BC1\u636E\u548C\u4FEE\u590D\u5EFA\u8BAE\u3002\n4. \u73AF\u5883\u7C7B\u95EE\u9898\u5148\u6536\u96C6\u7248\u672C\u3001\u65E5\u5FD7\u3001\u914D\u7F6E\u7B49\u8BC1\u636E\uFF0C\u518D\u7ED9\u7ED3\u8BBA\u3002\n5. \u5982\u679C\u5F53\u524D\u5DE5\u4F5C\u533A\u6216\u6C99\u7BB1\u6CA1\u6709\u5199\u6743\u9650\uFF0C\u5148\u505C\u4E0B\u5E76\u544A\u8BC9\u6211\u3002\n6. \u5904\u7406\u5B8C\u8BF4\u660E\u6539\u4E86\u4EC0\u4E48\u3001\u4E3A\u4EC0\u4E48\uFF1B\u786E\u8BA4\u4FEE\u590D\u540E\u8C03\u7528 issue_manage \u7684 resolve \u52A8\u4F5C\uFF08id + \u4E00\u53E5\u4FEE\u590D\u8BF4\u660E\uFF09\uFF0C\u628A\u4EBA\u4F5C\u4E3A\u6700\u540E\u4E00\u9053\u5BA1\u6838\u3001\u7531\u4EBA\u5728\u9762\u677F\u5F52\u6863\u3002\u65E0\u6CD5\u590D\u73B0\u6216\u6CA1\u6709\u4FEE\u590D\u5C31\u4E0D\u8981\u6807\u8BB0\u5DF2\u89E3\u51B3\u3002";
 /** Hard cap, matching the Host-side validation. */
 declare const MAX_ISSUE_PROMPT_TEMPLATE = 20000;
 /** Labels the client injects so the shared module stays language-neutral. */
@@ -2008,5 +2042,5 @@ declare function skillIssues(policy: InjectionPolicy, skills: readonly string[],
 /** Register the management routes; headless compositions without a web server simply get none. */
 declare function apply(ctx: HostContext): void;
 
-export { DEFAULT_DESCRIPTION_PROMPT_TEMPLATE, DEFAULT_ISSUE_PROMPT_TEMPLATE, DESCRIPTION_GENERATION_TIMEOUT_MS, DevTargetStore, MAX_COMPACT_DESCRIPTION, MAX_DESCRIPTION_PROMPT_TEMPLATE, MAX_DESCRIPTION_TOOLS, MAX_DESCRIPTION_TOOL_CHARS, MAX_ISSUE_DETAIL, MAX_ISSUE_EVIDENCE, MAX_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_TITLE, MAX_PROMPT_GROUP_TOOLS, MAX_PROMPT_TEXT, MAX_SESSION_TOOL_ENTRIES, MAX_TOOL_LOOKUP, MCP_GROUP_PREFIX, McpPolicyController, McpStatusLog, POLICY_VERSION, SESSION_VISIBILITY_VERSION, SessionCallContext, SessionVisibilityService, SessionVisibilityStore, ToolError, ToolGroupStore, ToolManagerMcpServer, apply, applySkillFields, assignedGroupOf, attachDevMode, attachMcpServer, attachSessionCallContext, attachSessionVisibilityPrompt, attachToolManagerRoutes, buildToolGroups, clampDescription, coerceMcpEntry, collectDescriptionText, collectOtherTools, compileSkillHides, compileToolDeny, countIssues, createSkillContent, createSkillDocument, createToolManagerTools, defaultDescriptionSettings, defaultIssueSettings, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteSkillDocument, deleteVariable, descriptionSettingsPath, devNoticeText, devTargetsPath, diagnoseMcpServer, dshHome, effectiveGroupOf, emptyPolicy, emptySessionVisibilityState, enrichTool, entryToNative, entryToSugar, findMcpEntry, generateDescription, getVariable, groupDescriptionOf, groupMcpTools, groupNameOf, hasToolGroup, hasVisibleTool, isInside, isMcpGroupId, isSessionGroupId, isVariableName, issueManagePublicName, issueSettingsPath, issuesPath, listIssues, listLocalSkills, listMcpServers, listSkills, listVariables, loadProtection, loadProtectionSync, matchDevTarget, mcpDescriptionOf, mcpGroupId, mcpIssues, mcpToolName, mergeMcpEntry, normalizeDevTarget, normalizeGroupDescription, normalizeGroupName, normalizeMcpEntry, normalizePolicy, normalizeProtection, normalizeSessionVisibilityState, normalizeToolGroupDocument, issueManagePublicName as ownIssueManagePublicName, sessionVisibilityPublicName as ownSessionVisibilityPublicName, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, protectionOf, protectionPath, readDescriptionSettings, readDevTargets, readIssueDocument, readIssueSettings, readMcpConfig, readSkillDocument, readToolGroups, readToolGroupsSync, redactDiagnostic, registeredMcpServerName, removeMcpServer, renderDescriptionPrompt, renderDescriptionTools, renderIssuePrompt, reportIssue, resolveIssueTarget, resolveMcpServer, resolveServerProtection, restartMcpServer, restrictableToolNames, runCodeTool, saveDescriptionSettings, saveIssueSettings, saveSkillDocument, saveVariable, sessionStatePath, sessionVisibilityPublicName, sessionsDir, setIssueKind, setIssueSeverity, setIssueStatus, setIssueStatuses, setRegisteredMcpServerName, skillIssues, sortIssues, splitDocument, splitMcpToolName, stateDir, statePath, statusEventOf, summarizeSkillFile, toNativeToken, toSugarToken, toolDefinitions, toolGroupIssues, toolGroupLabel, toolGroupsPath, truncateDescription, upsertMcpServer, variableNames, variablesPath, writeToolGroups };
-export type { ProtectionConfig, ProtectionInjection, ProtectionLock, ProtectionStatusInfo, SessionGroupSummary, SessionGroupToolsResult, SessionToolDetail, SessionToolsResult, SessionVisibilityState, ToolDefinitionLike, ToolRegistryFace };
+export { DEFAULT_DESCRIPTION_PROMPT_TEMPLATE, DEFAULT_ISSUE_PROMPT_TEMPLATE, DESCRIPTION_GENERATION_TIMEOUT_MS, DevTargetStore, MAX_COMPACT_DESCRIPTION, MAX_DESCRIPTION_PROMPT_TEMPLATE, MAX_DESCRIPTION_TOOLS, MAX_DESCRIPTION_TOOL_CHARS, MAX_ISSUE_DETAIL, MAX_ISSUE_EVIDENCE, MAX_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_RESOLUTION, MAX_ISSUE_TITLE, MAX_PROMPT_GROUP_TOOLS, MAX_PROMPT_TEXT, MAX_SESSION_TOOL_ENTRIES, MAX_TOOL_LOOKUP, MCP_GROUP_PREFIX, McpPolicyController, McpStatusLog, POLICY_VERSION, SESSION_VISIBILITY_VERSION, SessionCallContext, SessionVisibilityService, SessionVisibilityStore, ToolError, ToolGroupStore, ToolManagerMcpServer, apply, applySkillFields, assignedGroupOf, attachDevMode, attachMcpServer, attachSessionCallContext, attachSessionVisibilityPrompt, attachToolManagerRoutes, buildToolGroups, clampDescription, coerceMcpEntry, collectDescriptionText, collectOtherTools, compileSkillHides, compileToolDeny, countIssues, createSkillContent, createSkillDocument, createToolManagerTools, defaultDescriptionSettings, defaultIssueSettings, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteSkillDocument, deleteVariable, descriptionSettingsPath, devNoticeText, devTargetsPath, diagnoseMcpServer, dshHome, effectiveGroupOf, emptyPolicy, emptySessionVisibilityState, enrichTool, entryToNative, entryToSugar, findMcpEntry, generateDescription, getIssue, getVariable, groupDescriptionOf, groupMcpTools, groupNameOf, hasToolGroup, hasVisibleTool, isInside, isMcpGroupId, isSessionGroupId, isVariableName, issueManagePublicName, issueSettingsPath, issuesPath, listIssues, listLocalSkills, listMcpServers, listSkills, listVariables, loadProtection, loadProtectionSync, matchDevTarget, mcpDescriptionOf, mcpGroupId, mcpIssues, mcpToolName, mergeMcpEntry, normalizeDevTarget, normalizeGroupDescription, normalizeGroupName, normalizeMcpEntry, normalizePolicy, normalizeProtection, normalizeSessionVisibilityState, normalizeToolGroupDocument, issueManagePublicName as ownIssueManagePublicName, sessionVisibilityPublicName as ownSessionVisibilityPublicName, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, protectionOf, protectionPath, readDescriptionSettings, readDevTargets, readIssueDocument, readIssueSettings, readMcpConfig, readSkillDocument, readToolGroups, readToolGroupsSync, redactDiagnostic, registeredMcpServerName, removeMcpServer, renderDescriptionPrompt, renderDescriptionTools, renderIssuePrompt, reportIssue, resolveIssueTarget, resolveMcpServer, resolveServerProtection, restartMcpServer, restrictableToolNames, runCodeTool, saveDescriptionSettings, saveIssueSettings, saveSkillDocument, saveVariable, sessionStatePath, sessionVisibilityPublicName, sessionsDir, setIssueKind, setIssueSeverity, setIssueStatus, setIssueStatuses, setRegisteredMcpServerName, skillIssues, sortIssues, splitDocument, splitMcpToolName, stateDir, statePath, statusEventOf, summarizeSkillFile, toNativeToken, toSugarToken, toolDefinitions, toolGroupIssues, toolGroupLabel, toolGroupsPath, truncateDescription, updateIssue, upsertMcpServer, variableNames, variablesPath, writeToolGroups };
+export type { IssueUpdatePatch, ProtectionConfig, ProtectionInjection, ProtectionLock, ProtectionStatusInfo, SessionGroupSummary, SessionGroupToolsResult, SessionToolDetail, SessionToolsResult, SessionVisibilityState, ToolDefinitionLike, ToolRegistryFace };
