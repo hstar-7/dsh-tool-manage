@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { createToolManagerTools, defaultMcpEntry, emptyPolicy, mergeMcpEntry } from '../lib/index.js'
+import { createToolManagerTools, defaultMcpEntry, emptyPolicy, mergeMcpEntry, setIssueStatus } from '../lib/index.js'
 
 /** The policy document shape, inferred from the exported default. */
 type PolicyDocument = ReturnType<typeof emptyPolicy>
@@ -581,4 +581,77 @@ test('visibility_manage patches one policy slice at a time', async () => {
     }),
     /boolean/,
   )
+})
+
+test('issue_manage gives the Agent parity with a person except archiving', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-issue-tool-'))
+  const previousHome = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const tools = toolsFor(bareHost(), {
+      current: emptyPolicy,
+      save: async (input: unknown) => input as PolicyDocument,
+      status: () => ({}),
+    })
+    const reported = (await run(tools, 'issue_manage', {
+      action: 'report',
+      target: { kind: 'unbound', name: 'mystery tool' },
+      title: 'fails on empty input',
+      detail: 'It exits 1.',
+    })) as { issue: { id: string } }
+    const id = reported.issue.id
+
+    const listed = (await run(tools, 'issue_manage', { action: 'list', status: 'open' })) as {
+      issues: { id: string; status: string }[]
+    }
+    assert.equal(listed.issues[0]?.id, id)
+
+    const resolved = (await run(tools, 'issue_manage', {
+      action: 'resolve',
+      id,
+      resolution: 'fixed the empty-input guard',
+    })) as { issue: { status: string; resolution?: string; resolvedBy?: string; resolvedAt?: string } }
+    assert.equal(resolved.issue.status, 'resolved')
+    assert.equal(resolved.issue.resolution, 'fixed the empty-input guard')
+    assert.equal(resolved.issue.resolvedBy, 'agent')
+    assert.ok(resolved.issue.resolvedAt !== undefined)
+
+    const full = (await run(tools, 'issue_manage', { action: 'get', id })) as {
+      issue: { detail: string; resolution?: string }
+    }
+    assert.equal(full.issue.detail, 'It exits 1.')
+    assert.equal(full.issue.resolution, 'fixed the empty-input guard')
+
+    const updated = (await run(tools, 'issue_manage', {
+      action: 'update',
+      id,
+      status: 'open',
+      severity: 'severe',
+      kind: 'tool',
+    })) as { issue: { status: string; severity: string; target: { kind: string } } }
+    assert.equal(updated.issue.status, 'open')
+    assert.equal(updated.issue.severity, 'severe')
+    assert.equal(updated.issue.target.kind, 'tool')
+
+    await assert.rejects(
+      run(tools, 'issue_manage', { action: 'update', id, status: 'archived' }),
+      /"status" must be one of/,
+    )
+    await assert.rejects(run(tools, 'issue_manage', { action: 'resolve', id }), /"resolution" is required/)
+
+    await run(tools, 'issue_manage', { action: 'resolve', id, resolution: 're-fixed' })
+    await setIssueStatus(id, 'archived')
+    const archived = (await run(tools, 'issue_manage', { action: 'list', status: 'archived' })) as {
+      issues: { id: string; status: string }[]
+      counts: { archived: number; open: number }
+    }
+    assert.equal(archived.issues.length, 1)
+    assert.equal(archived.issues[0]?.status, 'archived')
+    assert.equal(archived.counts.archived, 1)
+    assert.equal(archived.counts.open, 0)
+  } finally {
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+    await rm(home, { recursive: true, force: true })
+  }
 })

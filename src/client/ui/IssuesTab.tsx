@@ -68,15 +68,16 @@ const SEVERITIES: readonly IssueSeverity[] = ['suggestion', 'normal', 'severe', 
 const KINDS: readonly IssueTargetKind[] = ['mcp', 'skill', 'tool', 'unbound']
 
 /** Status values used in the bottom editor. */
-const STATUSES: readonly IssueStatus[] = ['open', 'resolved', 'dismissed']
+const STATUSES: readonly IssueStatus[] = ['open', 'resolved', 'dismissed', 'archived']
 
 /** Recompute counts after one local status change. */
 function recount(issues: readonly IssueRecord[]): IssueCounts {
-  const counts: IssueCounts = { open: 0, resolved: 0, dismissed: 0, total: issues.length }
+  const counts: IssueCounts = { open: 0, resolved: 0, dismissed: 0, archived: 0, total: issues.length }
   for (const issue of issues) {
     if (issue.status === 'open') counts.open += 1
     else if (issue.status === 'resolved') counts.resolved += 1
-    else counts.dismissed += 1
+    else if (issue.status === 'dismissed') counts.dismissed += 1
+    else counts.archived += 1
   }
   return counts
 }
@@ -98,7 +99,8 @@ function severityLabel(severity: IssueSeverity, t: Translator): string {
 function statusLabel(status: IssueStatus, t: Translator): string {
   if (status === 'open') return t('issues.status.open')
   if (status === 'resolved') return t('issues.status.resolved')
-  return t('issues.status.dismissed')
+  if (status === 'dismissed') return t('issues.status.dismissed')
+  return t('issues.status.archived')
 }
 
 /** Kind label. */
@@ -151,6 +153,9 @@ function markdownOf(issue: IssueRecord, t: Translator): string {
     indent(issue.detail, '  '),
   ]
   if (issue.evidence !== undefined) lines.push(`- ${t('issues.md.evidence')}:`, indent(issue.evidence, '  '))
+  if (issue.resolution !== undefined) {
+    lines.push(`- ${t('issues.md.resolution')}:`, indent(issue.resolution, '  '))
+  }
   if (issue.target.path !== undefined) lines.push(`- ${t('issues.md.path')}: ${issue.target.path}`)
   lines.push(`- ${t('issues.md.handling')}: ${handlingLabel(issue, t)}`)
   return lines.join('\n')
@@ -170,7 +175,13 @@ async function copyText(text: string): Promise<boolean> {
 export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }: IssuesTabProps): React.JSX.Element {
   const { toast, show, clear } = useToast()
   const [issues, setIssues] = React.useState<IssueRecord[] | null>(null)
-  const [counts, setCounts] = React.useState<IssueCounts>({ open: 0, resolved: 0, dismissed: 0, total: 0 })
+  const [counts, setCounts] = React.useState<IssueCounts>({
+    open: 0,
+    resolved: 0,
+    dismissed: 0,
+    archived: 0,
+    total: 0,
+  })
   const [warnings, setWarnings] = React.useState<string[]>([])
   const [writeBlocked, setWriteBlocked] = React.useState(false)
   const [loading, setLoading] = React.useState(false)
@@ -268,7 +279,8 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
   }, [narrow, narrowView, selectedId])
 
   const needle = query.trim().toLowerCase()
-  const statusRank = (status: IssueStatus): number => (status === 'open' ? 0 : status === 'resolved' ? 1 : 2)
+  const statusRank = (status: IssueStatus): number =>
+    status === 'open' ? 0 : status === 'resolved' ? 1 : status === 'dismissed' ? 2 : 3
   const filtered = React.useMemo(
     () =>
       (issues ?? [])
@@ -563,6 +575,7 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
             <option value="open">{t('issues.status.open')}</option>
             <option value="resolved">{t('issues.status.resolved')}</option>
             <option value="dismissed">{t('issues.status.dismissed')}</option>
+            <option value="archived">{t('issues.status.archived')}</option>
           </select>
           <select
             className="tm-input tm-issueFilter"
@@ -1045,6 +1058,29 @@ function IssueDetail({
           <pre className="tm-pre tm-issueText tm-issueBlock">{issue.evidence}</pre>
         </section>
       ) : null}
+      {issue.resolution !== undefined ? (
+        <section className="tm-issueSection">
+          <h3 className="tm-issueSectionTitle">{t('issues.resolution')}</h3>
+          <pre className="tm-pre tm-issueText tm-issueBlock">{issue.resolution}</pre>
+          {issue.resolvedAt !== undefined ? (
+            <p className="tm-fieldHint">
+              {t(issue.resolvedBy === 'agent' ? 'issues.resolvedBy.agent' : 'issues.resolvedBy.human', {
+                time: new Date(issue.resolvedAt).toLocaleString(),
+              })}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+      {issue.resolvedAt !== undefined && issue.resolution === undefined ? (
+        <p className="tm-fieldHint">
+          {t(issue.resolvedBy === 'agent' ? 'issues.resolvedBy.agent' : 'issues.resolvedBy.human', {
+            time: new Date(issue.resolvedAt).toLocaleString(),
+          })}
+        </p>
+      ) : null}
+      {issue.archivedAt !== undefined ? (
+        <p className="tm-fieldHint">{t('issues.archivedAt', { time: new Date(issue.archivedAt).toLocaleString() })}</p>
+      ) : null}
       {issue.reopenedAt !== undefined ? (
         <p className="tm-fieldHint">{t('issues.reopenedAt', { time: new Date(issue.reopenedAt).toLocaleString() })}</p>
       ) : null}
@@ -1059,7 +1095,16 @@ function IssueDetail({
             onChange={(event) => onStatus(event.target.value as IssueStatus)}
           >
             {STATUSES.map((status) => (
-              <option key={status} value={status}>
+              <option
+                key={status}
+                value={status}
+                disabled={status === 'archived' && issue.status !== 'resolved' && issue.status !== 'archived'}
+                title={
+                  status === 'archived' && issue.status !== 'resolved' && issue.status !== 'archived'
+                    ? t('issues.archiveOnlyResolved')
+                    : undefined
+                }
+              >
                 {statusLabel(status, t)}
               </option>
             ))}

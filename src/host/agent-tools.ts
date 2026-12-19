@@ -21,7 +21,7 @@ import type { IssueRecord, IssueTarget } from '../shared/issues.js'
 import { SESSION_VISIBILITY_TOOL } from '../shared/identity.js'
 import { toSugarToken } from '../shared/variables.js'
 import type { HostContext } from './context.js'
-import { listIssues, reportIssue } from './issues.js'
+import { getIssue, listIssues, reportIssue, updateIssue } from './issues.js'
 import {
   findMcpEntry,
   listMcpServers,
@@ -94,7 +94,7 @@ const MCP_ACTIONS = [
 const VISIBILITY_ACTIONS = ['get', 'set_injection', 'remove_injection', 'tools', 'tool', 'presets'] as const
 const CATALOG_ACTIONS = ['tools', 'tool', 'presets'] as const
 const VARIABLE_ACTIONS = ['list', 'get', 'create', 'update', 'delete'] as const
-const ISSUE_ACTIONS = ['report', 'list'] as const
+const ISSUE_ACTIONS = ['report', 'list', 'get', 'resolve', 'update'] as const
 const SESSION_ACTIONS = ['list', 'group_tools', 'tools', 'unlock_group', 'unlock_tool'] as const
 const SESSION_FORMATS = ['text', 'json'] as const
 type SessionFormat = (typeof SESSION_FORMATS)[number]
@@ -540,11 +540,15 @@ function issueRow(issue: IssueRecord): Record<string, unknown> {
   }
 }
 
-/** Run one `issue_manage` action. Status changes stay in the human panel. */
+/**
+ * Run one `issue_manage` action. The Agent can do everything a person can on
+ * an issue except archive it; archiving a resolved issue is the human review
+ * step.
+ */
 async function runIssueAction(ctx: HostContext, args: Record<string, unknown>): Promise<unknown> {
   const action = requireEnum(args, 'action', ISSUE_ACTIONS)
   if (action === 'list') {
-    const status = readEnum(args, 'status', ['open', 'resolved', 'dismissed'] as const)
+    const status = readEnum(args, 'status', ['open', 'resolved', 'dismissed', 'archived'] as const)
     const kind = readEnum(args, 'kind', ['mcp', 'skill', 'tool', 'unbound'] as const)
     const severity = readEnum(args, 'severity', ['suggestion', 'normal', 'severe', 'blocking'] as const)
     const limit = Math.min(Math.max(Math.floor(readNumber(args, 'limit') ?? 20), 1), 100)
@@ -558,6 +562,34 @@ async function runIssueAction(ctx: HostContext, args: Record<string, unknown>): 
       counts: result.counts,
       warnings: result.warnings,
       ...(result.writeBlocked === true ? { writeBlocked: true } : {}),
+    }
+  }
+  if (action === 'get') {
+    return { issue: await getIssue(requireString(args, 'id')) }
+  }
+  if (action === 'resolve') {
+    const id = requireString(args, 'id')
+    const resolution = requireString(args, 'resolution')
+    return { issue: await updateIssue(id, { status: 'resolved', resolution }, 'agent') }
+  }
+  if (action === 'update') {
+    const id = requireString(args, 'id')
+    const status = readEnum(args, 'status', ['open', 'dismissed'] as const)
+    const severity = readEnum(args, 'severity', ['suggestion', 'normal', 'severe', 'blocking'] as const)
+    const kind = readEnum(args, 'kind', ['mcp', 'skill', 'tool', 'unbound'] as const)
+    if (status === undefined && severity === undefined && kind === undefined) {
+      throw new ToolError('invalid_argument', 'update requires status, severity, or kind')
+    }
+    return {
+      issue: await updateIssue(
+        id,
+        {
+          ...(status === undefined ? {} : { status }),
+          ...(severity === undefined ? {} : { severity }),
+          ...(kind === undefined ? {} : { kind }),
+        },
+        'agent',
+      ),
     }
   }
   const target = readObject(args, 'target')
@@ -1120,10 +1152,11 @@ export function createToolManagerTools(
     {
       name: 'issue_manage',
       description:
-        'Report and list defects in the Tool manager panel; never edits tools or skills. ' +
+        'Report, read, and update defects in the Tool manager panel; never edits tools or skills. ' +
         'Reports resolve against the live registry; use kind=unbound for general/environment issues. ' +
         'Same target and normalized title increments count; resolved reports reopen on repeat. ' +
-        'Severity may rise on repeat, never fall; status/severity changes are human-only.',
+        'The Agent has the same issue actions as a person except archive: it can list/get, report, ' +
+        'resolve with a fix note, reopen, dismiss, and change severity/kind; only a person archives a resolved issue.',
       parameters: actionSchema([
         {
           action: 'report',
@@ -1146,13 +1179,42 @@ export function createToolManagerTools(
         },
         {
           action: 'list',
-          description: 'List reports, newest open first.',
+          description: 'List reports, newest open first; archived issues are queryable too.',
           properties: {
-            status: { type: 'string', enum: ['open', 'resolved', 'dismissed'] },
+            status: { type: 'string', enum: ['open', 'resolved', 'dismissed', 'archived'] },
             kind: { type: 'string', enum: ['mcp', 'skill', 'tool', 'unbound'] },
             severity: { type: 'string', enum: ['suggestion', 'normal', 'severe', 'blocking'] },
             limit: { type: 'number', description: '1–100; default 20.' },
           },
+        },
+        {
+          action: 'get',
+          description: 'Read one issue in full, including detail, evidence, and resolution.',
+          properties: { id: { type: 'string' } },
+          required: ['id'],
+        },
+        {
+          action: 'resolve',
+          description: 'Mark an issue resolved with a short fix note; a person later reviews and archives it.',
+          properties: {
+            id: { type: 'string' },
+            resolution: {
+              type: 'string',
+              description: 'What was fixed or why it no longer reproduces; max 2000 chars.',
+            },
+          },
+          required: ['id', 'resolution'],
+        },
+        {
+          action: 'update',
+          description: 'Reopen or dismiss an issue, or change its severity/kind; archived is human-only.',
+          properties: {
+            id: { type: 'string' },
+            status: { type: 'string', enum: ['open', 'dismissed'] },
+            severity: { type: 'string', enum: ['suggestion', 'normal', 'severe', 'blocking'] },
+            kind: { type: 'string', enum: ['mcp', 'skill', 'tool', 'unbound'] },
+          },
+          required: ['id'],
         },
       ]),
       output: { schema: {}, render: renderResult },

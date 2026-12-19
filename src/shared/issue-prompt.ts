@@ -21,7 +21,7 @@ export const DEFAULT_ISSUE_PROMPT_TEMPLATE = `请处理以下 {{count}} 个问�
 3. MCP 工具、只读 Skill 和系统工具只做诊断/记录，不要修改上游源码；给出复现步骤、证据和修复建议。
 4. 环境类问题先收集版本、日志、配置等证据，再给结论。
 5. 如果当前工作区或沙箱没有写权限，先停下并告诉我。
-6. 处理完说明改了什么、为什么，并提醒我回“工具管理 → 问题”更新对应记录的状态。`
+6. 处理完说明改了什么、为什么；确认修复后调用 issue_manage 的 resolve 动作（id + 一句修复说明），把人作为最后一道审核、由人在面板归档。无法复现或没有修复就不要标记已解决。`
 
 /** Hard cap, matching the Host-side validation. */
 export const MAX_ISSUE_PROMPT_TEMPLATE = 20_000

@@ -12,6 +12,7 @@ import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 
 import type {
+  IssueActor,
   IssueCounts,
   IssueListResult,
   IssueRecord,
@@ -46,9 +47,10 @@ const MAX_NAME = 200
 export const MAX_ISSUE_TITLE = 200
 export const MAX_ISSUE_DETAIL = 4000
 export const MAX_ISSUE_EVIDENCE = 2000
+export const MAX_ISSUE_RESOLUTION = 2000
 
 const TARGET_KINDS: readonly IssueTargetKind[] = ['mcp', 'skill', 'tool', 'unbound']
-const STATUSES: readonly IssueStatus[] = ['open', 'resolved', 'dismissed']
+const STATUSES: readonly IssueStatus[] = ['open', 'resolved', 'dismissed', 'archived']
 
 /** One stored document. */
 export interface IssueDocument {
@@ -161,7 +163,9 @@ function normalizeStoredIssue(raw: unknown, index: number, warnings: string[]): 
   const severityValue = Reflect.get(raw, 'severity')
   const severity = isIssueSeverity(severityValue) ? severityValue : 'normal'
   const sourceValue = Reflect.get(raw, 'severitySource')
-  const severitySource = sourceValue === 'human' ? 'human' : 'agent'
+  // Old records use `human`/`agent`; both `manual` and `human` mean an explicit
+  // decision that later reports must not override.
+  const severitySource = sourceValue === 'human' || sourceValue === 'manual' ? 'manual' : 'report'
   const statusValue = Reflect.get(raw, 'status')
   const status =
     typeof statusValue === 'string' && (STATUSES as readonly string[]).includes(statusValue)
@@ -170,6 +174,10 @@ function normalizeStoredIssue(raw: unknown, index: number, warnings: string[]): 
   if (status !== statusValue) warnings.push(`问题 ${id} 的状态无效，已按 open 处理`)
   const evidence = Reflect.get(raw, 'evidence')
   const reopenedAt = Reflect.get(raw, 'reopenedAt')
+  const resolution = Reflect.get(raw, 'resolution')
+  const resolvedAt = Reflect.get(raw, 'resolvedAt')
+  const resolvedBy = Reflect.get(raw, 'resolvedBy')
+  const archivedAt = Reflect.get(raw, 'archivedAt')
   const record: IssueRecord = {
     id,
     target,
@@ -184,6 +192,12 @@ function normalizeStoredIssue(raw: unknown, index: number, warnings: string[]): 
   }
   if (typeof evidence === 'string' && evidence !== '') record.evidence = clampText(evidence, MAX_ISSUE_EVIDENCE)
   if (typeof reopenedAt === 'string') record.reopenedAt = normalizeDate(reopenedAt)
+  if (typeof resolution === 'string' && resolution.trim() !== '') {
+    record.resolution = clampText(resolution, MAX_ISSUE_RESOLUTION)
+  }
+  if (typeof resolvedAt === 'string') record.resolvedAt = normalizeDate(resolvedAt)
+  if (resolvedBy === 'agent' || resolvedBy === 'human') record.resolvedBy = resolvedBy
+  if (typeof archivedAt === 'string') record.archivedAt = normalizeDate(archivedAt)
   return record
 }
 
@@ -277,17 +291,22 @@ function countOf(issues: readonly IssueRecord[]): IssueCounts {
   let open = 0
   let resolved = 0
   let dismissed = 0
+  let archived = 0
   for (const issue of issues) {
     if (issue.status === 'open') open += 1
     else if (issue.status === 'resolved') resolved += 1
-    else dismissed += 1
+    else if (issue.status === 'dismissed') dismissed += 1
+    else archived += 1
   }
-  return { open, resolved, dismissed, total: issues.length }
+  return { open, resolved, dismissed, archived, total: issues.length }
 }
 
 /** Sort open first, then most recently seen. */
 function rank(status: IssueStatus): number {
-  return status === 'open' ? 0 : status === 'resolved' ? 1 : 2
+  if (status === 'open') return 0
+  if (status === 'resolved') return 1
+  if (status === 'dismissed') return 2
+  return 3
 }
 
 /** Read and filter every issue. */
@@ -485,14 +504,20 @@ export async function reportIssue(ctx: HostContext, input: IssueReportInput): Pr
       existing.count += 1
       existing.lastSeen = now
       // A person's decision is sticky: a later report may not raise it again.
-      if (existing.severitySource !== 'human') {
+      if (existing.severitySource !== 'manual') {
         existing.severity = maxSeverity(existing.severity, severity)
-        existing.severitySource = 'agent'
+        existing.severitySource = 'report'
       }
-      const reopened = existing.status === 'resolved'
+      // A regression after a fix (resolved or human-confirmed archived) must
+      // resurface; a dismissed issue stays dismissed.
+      const reopened = existing.status === 'resolved' || existing.status === 'archived'
       if (reopened) {
         existing.status = 'open'
         existing.reopenedAt = now
+        delete existing.resolution
+        delete existing.resolvedAt
+        delete existing.resolvedBy
+        delete existing.archivedAt
       }
       if (existing.evidence === undefined && evidence !== undefined) existing.evidence = evidence
       await writeIssueDocument({ version: DOCUMENT_VERSION, issues })
@@ -519,7 +544,7 @@ export async function reportIssue(ctx: HostContext, input: IssueReportInput): Pr
       detail,
       status: 'open',
       severity,
-      severitySource: 'agent',
+      severitySource: 'report',
       count: 1,
       firstSeen: now,
       lastSeen: now,
@@ -531,10 +556,95 @@ export async function reportIssue(ctx: HostContext, input: IssueReportInput): Pr
   })
 }
 
-/** Change one issue's severity; the panel is the only caller. */
-export async function setIssueSeverity(id: string, severity: IssueSeverity): Promise<IssueRecord> {
-  if (!isIssueSeverity(severity)) {
+/** Fields one update may change. */
+export interface IssueUpdatePatch {
+  status?: IssueStatus
+  severity?: IssueSeverity
+  kind?: IssueTargetKind
+  /** Required when an Agent marks an issue resolved; optional for a person. */
+  resolution?: string
+}
+
+/** Validate and normalize one resolution note. */
+function readResolution(value: unknown): string {
+  return requireText('resolution', value, MAX_ISSUE_RESOLUTION)
+}
+
+/** Apply one status transition and its resolved/archived metadata. */
+function applyStatusChange(
+  issue: IssueRecord,
+  status: IssueStatus,
+  actor: IssueActor,
+  now: string,
+  resolution?: string,
+): void {
+  if (status === 'archived') {
+    if (actor !== 'human') {
+      throw new ToolError('invalid_argument', 'archived is human-only; the Agent can mark an issue resolved instead')
+    }
+    if (issue.status !== 'resolved') {
+      throw new ToolError('invalid_argument', 'only a resolved issue can be archived; mark it resolved first')
+    }
+    issue.status = 'archived'
+    issue.archivedAt = now
+    return
+  }
+  if (issue.status === 'archived') delete issue.archivedAt
+  issue.status = status
+  if (status === 'resolved') {
+    issue.resolvedAt = now
+    issue.resolvedBy = actor
+    if (resolution !== undefined) issue.resolution = resolution
+    return
+  }
+  delete issue.resolution
+  delete issue.resolvedAt
+  delete issue.resolvedBy
+}
+
+/**
+ * Read one issue in full, including detail, evidence, and resolution.
+ * Used by the Agent `get` action; the panel reads the whole list.
+ */
+export async function getIssue(id: string): Promise<IssueRecord> {
+  const read = await readIssueDocument()
+  const issue = read.document.issues.find((candidate) => candidate.id === id)
+  if (issue === undefined) throw new ToolError('not_found', `unknown issue "${id}"`)
+  return issue
+}
+
+/**
+ * Update one issue atomically. Shared by the human panel (routes) and the
+ * Agent tool; `actor` decides who may archive. Defaults to `human` so the
+ * existing panel routes keep their authority.
+ */
+export async function updateIssue(
+  id: string,
+  patch: IssueUpdatePatch,
+  actor: IssueActor = 'human',
+): Promise<IssueRecord> {
+  const { status, severity, kind } = patch
+  const resolution = patch.resolution === undefined ? undefined : readResolution(patch.resolution)
+  if (status === undefined && severity === undefined && kind === undefined && resolution === undefined) {
+    throw new ToolError('invalid_argument', 'nothing to update; pass status, severity, kind, or resolution')
+  }
+  if (status !== undefined && !(STATUSES as readonly string[]).includes(status)) {
+    throw new ToolError('invalid_argument', `"status" must be one of ${STATUSES.join(', ')}`)
+  }
+  if (severity !== undefined && !isIssueSeverity(severity)) {
     throw new ToolError('invalid_argument', '"severity" must be suggestion, normal, severe, or blocking')
+  }
+  if (kind !== undefined && !isIssueTargetKind(kind)) {
+    throw new ToolError('invalid_argument', '"kind" must be mcp, skill, tool, or unbound')
+  }
+  if (resolution !== undefined && status !== 'resolved') {
+    throw new ToolError('invalid_argument', '"resolution" requires status="resolved"')
+  }
+  if (actor === 'agent' && status === 'archived') {
+    throw new ToolError('invalid_argument', 'archived is human-only; the Agent can mark an issue resolved instead')
+  }
+  if (actor === 'agent' && status === 'resolved' && resolution === undefined) {
+    throw new ToolError('invalid_argument', 'marking an issue resolved requires "resolution" (a short fix note)')
   }
   return await serialized(async () => {
     const read = await readIssueDocument()
@@ -543,29 +653,27 @@ export async function setIssueSeverity(id: string, severity: IssueSeverity): Pro
     }
     const issue = read.document.issues.find((candidate) => candidate.id === id)
     if (issue === undefined) throw new ToolError('not_found', `unknown issue "${id}"`)
-    issue.severity = severity
-    issue.severitySource = 'human'
+    const now = new Date().toISOString()
+    // Validate the transition before mutating anything else in the same patch.
+    if (status !== undefined) applyStatusChange(issue, status, actor, now, resolution)
+    if (severity !== undefined) {
+      issue.severity = severity
+      issue.severitySource = 'manual'
+    }
+    if (kind !== undefined) issue.target.kind = kind
     await writeIssueDocument({ version: DOCUMENT_VERSION, issues: read.document.issues })
     return issue
   })
 }
 
-/** Change one issue's target kind; the panel is the only caller. */
+/** Change one issue's severity; shared by panel and Agent. */
+export async function setIssueSeverity(id: string, severity: IssueSeverity): Promise<IssueRecord> {
+  return await updateIssue(id, { severity }, 'human')
+}
+
+/** Change one issue's target kind; shared by panel and Agent. */
 export async function setIssueKind(id: string, kind: IssueTargetKind): Promise<IssueRecord> {
-  if (!isIssueTargetKind(kind)) {
-    throw new ToolError('invalid_argument', '"kind" must be mcp, skill, tool, or unbound')
-  }
-  return await serialized(async () => {
-    const read = await readIssueDocument()
-    if (read.writeBlocked) {
-      throw new ToolError('read_only', read.warnings.join('；') || 'issues.json 当前不可写')
-    }
-    const issue = read.document.issues.find((candidate) => candidate.id === id)
-    if (issue === undefined) throw new ToolError('not_found', `unknown issue "${id}"`)
-    issue.target.kind = kind
-    await writeIssueDocument({ version: DOCUMENT_VERSION, issues: read.document.issues })
-    return issue
-  })
+  return await updateIssue(id, { kind }, 'human')
 }
 
 /** Read only the status counts, for the panel tab badge. */
@@ -599,13 +707,21 @@ export async function setIssueStatuses(ids: readonly string[], status: IssueStat
     const wanted = new Set(ids)
     const changed: IssueRecord[] = []
     const missing: string[] = []
+    const found: IssueRecord[] = []
     for (const id of wanted) {
       const issue = read.document.issues.find((candidate) => candidate.id === id)
       if (issue === undefined) {
         missing.push(id)
         continue
       }
-      issue.status = status
+      if (status === 'archived' && issue.status !== 'resolved') {
+        throw new ToolError('invalid_argument', `issue "${id}" is not resolved; only resolved issues can be archived`)
+      }
+      found.push(issue)
+    }
+    const now = new Date().toISOString()
+    for (const issue of found) {
+      applyStatusChange(issue, status, 'human', now)
       changed.push(issue)
     }
     if (changed.length > 0) {
@@ -615,20 +731,15 @@ export async function setIssueStatuses(ids: readonly string[], status: IssueStat
   })
 }
 
-/** Change one issue's status; the panel is the only caller. */
-export async function setIssueStatus(id: string, status: IssueStatus): Promise<IssueRecord> {
-  if (!(STATUSES as readonly string[]).includes(status)) {
-    throw new ToolError('invalid_argument', `"status" must be one of ${STATUSES.join(', ')}`)
-  }
-  return await serialized(async () => {
-    const read = await readIssueDocument()
-    if (read.writeBlocked) {
-      throw new ToolError('read_only', read.warnings.join('；') || 'issues.json 当前不可写')
-    }
-    const issue = read.document.issues.find((candidate) => candidate.id === id)
-    if (issue === undefined) throw new ToolError('not_found', `unknown issue "${id}"`)
-    issue.status = status
-    await writeIssueDocument({ version: DOCUMENT_VERSION, issues: read.document.issues })
-    return issue
-  })
+/** Change one issue's status; shared by panel (human) and Agent. */
+export async function setIssueStatus(
+  id: string,
+  status: IssueStatus,
+  options: { actor?: IssueActor; resolution?: string } = {},
+): Promise<IssueRecord> {
+  return await updateIssue(
+    id,
+    { status, ...(options.resolution === undefined ? {} : { resolution: options.resolution }) },
+    options.actor ?? 'human',
+  )
 }

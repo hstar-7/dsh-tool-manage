@@ -162,10 +162,12 @@ export {
 } from './variables.js'
 export {
   countIssues,
+  getIssue,
   issuesPath,
   listIssues,
   MAX_ISSUE_DETAIL,
   MAX_ISSUE_EVIDENCE,
+  MAX_ISSUE_RESOLUTION,
   MAX_ISSUE_TITLE,
   readIssueDocument,
   reportIssue,
@@ -174,7 +176,9 @@ export {
   setIssueKind,
   setIssueStatus,
   setIssueStatuses,
+  updateIssue,
 } from './issues.js'
+export type { IssueUpdatePatch } from './issues.js'
 export { defaultIssueSettings, issueSettingsPath, readIssueSettings, saveIssueSettings } from './issue-settings.js'
 export { DEFAULT_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_PROMPT_TEMPLATE, renderIssuePrompt } from '../shared/issue-prompt.js'
 export {

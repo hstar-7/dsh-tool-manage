@@ -6,7 +6,7 @@ answers:
   - Host 和浏览器各自负责什么？
   - 面板改动的数据写到哪里？
 owner: hcstar
-last_check: 2026-12-16
+last_check: 2026-12-19
 sources:
   - src/host/index.ts
   - src/host/routes.ts
@@ -49,7 +49,7 @@ sources:
 
 **读状态**：面板打开时并行拉 `skills`、`mcp/tools`、`variables`、`presets`、`policy`、`tools`；MCP 连接状态由 `mcp-manager` 提供，面板只展示，不另建状态库。问题页切到该标签页时才拉 `issues` 全量记录；面板挂载时只拉一次 `issue/counts`，让标签角标在打开前就是真实值。
 
-**AI 上报问题**：Agent → 内置 MCP 的 `issue_manage` → Host 用全局工具注册表 + 每个 live Agent scope 校验目标 → 写 `issues.json`。问题带 suggestion/normal/severe/blocking 四级，重复上报只升不降；环境类问题用 `unbound` 且不要求名字。人只在面板改状态、级别和类型。勾选任意类型后「一键处理」把问题渲染成一份提示词（模板可在右上角设置里改），选定工作区与 Agent 预设、可加额外描述，先复制提示词再经 `uiWorkspace.startSession` 打开新会话草稿；只读目标和 MCP/系统工具在提示词里只要求诊断记录，不要求改上游。
+**AI 问题闭环**：Agent → 内置 MCP 的 `issue_manage` → Host 用全局工具注册表 + 每个 live Agent scope 校验目标 → 写 `issues.json`。AI 与人在问题上的操作对等：可 `report` / `list` / `get`、`update` 重开/忽略/改级别/改类型、`resolve` 标记已解决并写修复说明（记录 `resolution` / `resolvedBy` / `resolvedAt`）；唯一保留给人的操作是归档（`archived`），且只能把 `resolved` 归档（记录 `archivedAt`）作为最后审核。状态有 open/resolved/dismissed/archived，`resolved` 与 `archived` 分开且仍可筛选；重复上报会让 `resolved`/`archived` 重开，`dismissed` 保持忽略。问题带 suggestion/normal/severe/blocking 四级，重复上报只升不降；显式改过级别（人或 AI）后不再被覆盖；环境类问题用 `unbound` 且不要求名字。勾选任意类型后「一键处理」把问题渲染成一份提示词（模板可在右上角设置里改），选定工作区与 Agent 预设、可加额外描述，先复制提示词再经 `uiWorkspace.startSession` 打开新会话草稿；只读目标和 MCP/系统工具在提示词里只要求诊断记录，不要求改上游；默认模板要求 AI 修复后自行调用 `issue_manage` 的 `resolve`。
 
 ## 测试模式
 

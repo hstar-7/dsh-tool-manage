@@ -54,6 +54,8 @@ sources:
 
 | D-015 | 2026-12-18 | 问题反馈页 UI 重设计（只改问题页）：统一三级按钮——每区唯一深色主按钮（AI 一键处理）、状态操作统一描边次按钮（标记已解决/忽略/重新打开）、刷新/设置/复制统一图标按钮带 tooltip，去掉内容区 ghost 文字按钮；布局重排为顶部工具栏（搜索+筛选同高同行）、批量栏（选中出现）、列表/详情双栏；列表头左「问题 N」+全选，右刷新/设置图标；详情拆标题标签、操作栏、元信息、正文；级别下拉移入元信息，首次/最近/ID/路径改为无边框可复制文本，去掉卡片嵌套 | 现问题页四套按钮混杂、布局层级失序 | 只改问题页，共用 Button 与其他 tab 不动，跨页仍可能不完全一致 | decided |
 
+| D-016 | 2026-12-19 | 问题自闭环：`issue_manage` 增加 `get` / `resolve`（必填修复说明） / `update`（open/dismissed、级别、类型）；AI 与人对问题操作对等，唯一例外是归档（`archived` 仅人可做，且只能从 `resolved` 进入）；`resolved` 与 `archived` 分开存储/筛选/展示；记录 `resolution` / `resolvedBy` / `resolvedAt` / `archivedAt`；复报让 `resolved`/`archived` 重开、`dismissed` 保持忽略；显式改级别（人或 AI）记为 `severitySource=manual`，不再被复报覆盖 | AI 是一等公民，修完可自行闭环并留下复核说明；归档留给人作为最后审核，避免误关回归 | 旧客户端若只认 open/resolved/dismissed 会漏掉 archived（归档可筛、可恢复）；AI resolve 必须带说明，调用多一个参数；`dismissed` 仍保留为“忽略/不处理” | decided |
+
 ## 变更规则
 
 - 新增决策：加一行，写日期、选择、理由、代价/风险。

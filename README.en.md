@@ -50,7 +50,7 @@ This plugin is a management surface, not a marketplace. There is no catalog, no 
 
 ### Issues
 
-- The Agent reports through the built-in `issue_manage` tool (always injected; the injection policy cannot hide it): a Skill, an MCP tool, a core tool, or the current runtime, with severity suggestion / normal / severe / blocking. Repeats increment the count and raise severity only until a person sets it; a resolved issue reopens.
+- The Agent reports through the built-in `issue_manage` tool (always injected; the injection policy cannot hide it): a Skill, an MCP tool, a core tool, or the current runtime, with severity suggestion / normal / severe / blocking. The Agent has the same issue actions as a person — list/get, reopen, dismiss, change severity/kind, and mark an issue resolved with `resolve` plus a fix note; only a person archives a resolved issue as the final review. Repeats increment the count and raise severity only until severity is explicitly set (by a person or the Agent); resolved or archived issues reopen on a repeat report, while dismissed issues stay dismissed.
 - Filter by status, kind, and severity; copy one or many reports as Markdown; bulk mark resolved or dismissed. In the detail pane, edit kind and severity directly and switch status from the bottom dropdown.
 - Select any report and choose Handle: pick a workspace and Agent preset, add extra instructions, render the repair prompt, and request a new session draft. The prompt template is editable in the top-right Settings panel. MCP and core-tool reports are diagnosed and recorded, not edited upstream.
 

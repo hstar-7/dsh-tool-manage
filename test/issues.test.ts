@@ -12,6 +12,7 @@ import { after, test } from 'node:test'
 import {
   countIssues,
   DEFAULT_ISSUE_PROMPT_TEMPLATE,
+  getIssue,
   issueSettingsPath,
   issuesPath,
   listIssues,
@@ -26,6 +27,7 @@ import {
   setIssueStatus,
   setIssueStatuses,
   ToolError,
+  updateIssue,
 } from '../lib/index.js'
 
 /** A Host stand-in: unbound and skill targets do not consult it. */
@@ -95,7 +97,7 @@ test('reports a resolved issue again as a reopen', async () => {
     title: 'broken',
     detail: 'x',
   })
-  await setIssueStatus(first.issue.id, 'resolved')
+  await updateIssue(first.issue.id, { status: 'resolved', resolution: 'patched the parser' }, 'agent')
 
   const again = await reportIssue(ctx, {
     target: { kind: 'unbound', name: 'tool' },
@@ -106,6 +108,31 @@ test('reports a resolved issue again as a reopen', async () => {
   assert.equal(again.reopened, true)
   assert.equal(again.issue.status, 'open')
   assert.ok(again.issue.reopenedAt !== undefined)
+  assert.equal(again.issue.resolution, undefined, 'a reopened issue clears its old resolution note')
+  assert.equal(again.issue.resolvedAt, undefined)
+  assert.equal(again.issue.resolvedBy, undefined)
+})
+
+test('reports an archived issue again as a reopen', async () => {
+  await tempHome()
+  const first = await reportIssue(ctx, {
+    target: { kind: 'unbound', name: 'tool' },
+    title: 'broken',
+    detail: 'x',
+  })
+  await updateIssue(first.issue.id, { status: 'resolved', resolution: 'fix' }, 'agent')
+  const archived = await setIssueStatus(first.issue.id, 'archived')
+  assert.equal(archived.status, 'archived')
+  assert.ok(archived.archivedAt !== undefined)
+
+  const again = await reportIssue(ctx, {
+    target: { kind: 'unbound', name: 'tool' },
+    title: 'broken',
+    detail: 'x',
+  })
+  assert.equal(again.reopened, true)
+  assert.equal(again.issue.status, 'open')
+  assert.equal(again.issue.archivedAt, undefined)
 })
 
 test('keeps a dismissed issue dismissed when it is reported again', async () => {
@@ -308,7 +335,7 @@ test('severity defaults to normal, escalates on repeat, and can be lowered by a 
 
   const lowered = await setIssueSeverity(suggestion.issue.id, 'suggestion')
   assert.equal(lowered.severity, 'suggestion')
-  assert.equal(lowered.severitySource, 'human')
+  assert.equal(lowered.severitySource, 'manual')
 
   const afterHuman = await reportIssue(ctx, {
     target: { kind: 'unbound', name: 'x' },
@@ -316,7 +343,7 @@ test('severity defaults to normal, escalates on repeat, and can be lowered by a 
     detail: 'takes 30s',
     severity: 'blocking',
   })
-  assert.equal(afterHuman.issue.severity, 'suggestion', 'a human decision must survive a later report')
+  assert.equal(afterHuman.issue.severity, 'suggestion', 'an explicit decision must survive a later report')
   assert.equal((await listIssues({ severity: 'suggestion' })).issues.length, 1)
   await assert.rejects(
     () => setIssueSeverity(suggestion.issue.id, 'urgent' as never),
@@ -461,4 +488,132 @@ test('changes an issue target kind and persists it', async () => {
     () => setIssueKind('iss_missing', 'tool'),
     (error: unknown) => error instanceof ToolError && error.code === 'not_found',
   )
+})
+
+test('Agent resolve records a fix note, and explicit updates are sticky', async () => {
+  await tempHome()
+  const reported = await reportIssue(ctx, {
+    target: { kind: 'unbound', name: 'tool' },
+    title: 'broken',
+    detail: 'x',
+  })
+  await assert.rejects(
+    () => updateIssue(reported.issue.id, { status: 'resolved' }, 'agent'),
+    (error: unknown) => error instanceof ToolError && error.code === 'invalid_argument',
+  )
+  const resolved = await updateIssue(reported.issue.id, { status: 'resolved', resolution: 'fixed the parser' }, 'agent')
+  assert.equal(resolved.status, 'resolved')
+  assert.equal(resolved.resolution, 'fixed the parser')
+  assert.equal(resolved.resolvedBy, 'agent')
+  assert.ok(resolved.resolvedAt !== undefined)
+
+  const updated = await updateIssue(reported.issue.id, { status: 'open', severity: 'severe' }, 'agent')
+  assert.equal(updated.status, 'open')
+  assert.equal(updated.severity, 'severe')
+  assert.equal(updated.severitySource, 'manual')
+  assert.equal(updated.resolution, undefined)
+
+  const repeat = await reportIssue(ctx, {
+    target: { kind: 'unbound', name: 'tool' },
+    title: 'broken',
+    detail: 'x',
+    severity: 'blocking',
+  })
+  assert.equal(repeat.issue.severity, 'severe', 'an explicit Agent update is not raised by repeat reports')
+
+  const changedKind = await updateIssue(reported.issue.id, { kind: 'mcp' }, 'agent')
+  assert.equal(changedKind.target.kind, 'mcp')
+
+  const full = await getIssue(reported.issue.id)
+  assert.equal(full.id, reported.issue.id)
+  await assert.rejects(
+    () => getIssue('iss_missing'),
+    (error: unknown) => error instanceof ToolError && error.code === 'not_found',
+  )
+})
+
+test('archiving is human-only and only allowed from resolved', async () => {
+  await tempHome()
+  const reported = await reportIssue(ctx, {
+    target: { kind: 'unbound', name: 'tool' },
+    title: 'broken',
+    detail: 'x',
+  })
+  await assert.rejects(
+    () => updateIssue(reported.issue.id, { status: 'archived' }, 'agent'),
+    (error: unknown) => error instanceof ToolError && error.code === 'invalid_argument',
+  )
+  await assert.rejects(
+    () => setIssueStatus(reported.issue.id, 'archived'),
+    (error: unknown) => error instanceof ToolError && error.code === 'invalid_argument',
+  )
+  await updateIssue(reported.issue.id, { status: 'resolved', resolution: 'fixed' }, 'agent')
+  const archived = await setIssueStatus(reported.issue.id, 'archived')
+  assert.equal(archived.status, 'archived')
+  assert.equal(archived.resolution, 'fixed')
+  assert.ok(archived.archivedAt !== undefined)
+
+  const listed = await listIssues({ status: 'archived' })
+  assert.equal(listed.issues.length, 1)
+  const counts = await countIssues()
+  assert.equal(counts.archived, 1)
+  assert.equal(counts.resolved, 0)
+  assert.equal(counts.open, 0)
+})
+
+test('batch archive rejects unresolved ids without partial writes', async () => {
+  await tempHome()
+  const first = await reportIssue(ctx, {
+    target: { kind: 'unbound', name: 'a' },
+    title: 'a',
+    detail: 'a',
+  })
+  const second = await reportIssue(ctx, {
+    target: { kind: 'unbound', name: 'b' },
+    title: 'b',
+    detail: 'b',
+  })
+  await setIssueStatus(first.issue.id, 'resolved')
+  await assert.rejects(
+    () => setIssueStatuses([first.issue.id, second.issue.id], 'archived'),
+    (error: unknown) => error instanceof ToolError && error.code === 'invalid_argument',
+  )
+  assert.equal((await listIssues({ status: 'resolved' })).issues.length, 1)
+  const result = await setIssueStatuses([first.issue.id], 'archived')
+  assert.equal(result.issues.length, 1)
+  assert.equal(result.issues[0]?.status, 'archived')
+})
+
+test('old severitySource values normalize to report/manual', async () => {
+  const home = await tempHome()
+  const now = new Date().toISOString()
+  const base = {
+    target: { kind: 'unbound', name: 'x' },
+    title: 't',
+    detail: 'd',
+    status: 'open',
+    severity: 'normal',
+    count: 1,
+    firstSeen: now,
+    lastSeen: now,
+  }
+  await mkdir(join(home, 'dsh-tool-manage'), { recursive: true })
+  await writeFile(
+    issuesPath(),
+    JSON.stringify({
+      version: 1,
+      issues: [
+        { ...base, id: 'iss_a', severitySource: 'human' },
+        { ...base, id: 'iss_b', severitySource: 'agent' },
+        { ...base, id: 'iss_c', status: 'archived', archivedAt: now, resolvedBy: 'human' },
+      ],
+    }),
+    'utf8',
+  )
+  const read = await readIssueDocument()
+  assert.equal(read.document.issues.find((issue) => issue.id === 'iss_a')?.severitySource, 'manual')
+  assert.equal(read.document.issues.find((issue) => issue.id === 'iss_b')?.severitySource, 'report')
+  const archived = read.document.issues.find((issue) => issue.id === 'iss_c')
+  assert.equal(archived?.status, 'archived')
+  assert.equal(archived?.resolvedBy, 'human')
 })

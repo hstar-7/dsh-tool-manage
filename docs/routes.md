@@ -6,7 +6,7 @@ answers:
   - Agent 能用哪些管理工具？
   - 测试模式怎么触发？
 owner: hcstar
-last_check: 2026-12-18
+last_check: 2026-12-19
 sources:
   - src/host/routes.ts
   - src/host/description.ts
@@ -58,7 +58,7 @@ sources:
 | POST     | `/tool-group/assign`    | 批量移动工具到分组（`tool` 或 `tools[]` + `group`；`default` 清除归属） |
 | POST     | `/config-issue/delete`  | 删除失效配置或清除未知归属（`source`, `items`）                         |
 | GET      | `/issues`               | 问题列表、计数与警告                                                    |
-| POST     | `/issue/status`         | 人改问题状态（`id`, `status`）                                          |
+| POST     | `/issue/status`         | 人改问题状态（`id`, `status`；archived 仅人从 resolved 进入）           |
 | POST     | `/issue/status/batch`   | 批量改状态（`ids`, `status`），一次读写                                 |
 | POST     | `/issue/severity`       | 人改问题级别（`id`, `severity`：suggestion/normal/severe/blocking）     |
 | POST     | `/issue/kind`           | 人改问题类型（`id`, `kind`：mcp/skill/tool/unbound）                    |
@@ -89,7 +89,7 @@ MCP 的 stdio 传输把子进程 stderr `inherit` 给 Host 进程，面板拿不
 | `visibility_manage`         | `get` / `set_injection`（`kind: mcp\|skill`，`name`、`default`、`presets`）/ `remove_injection` / `tools`（列全部非 MCP 工具）/ `tool`（读一个工具的 schema）/ `presets`（预设与当前预设） |
 | `session_visibility_manage` | `list` / `group_tools` / `tools` / `unlock_group` / `unlock_tool`；可选 `format: text\|json`（默认 text）                                                                                  |
 | `variable_manage`           | `list` / `get` / `create` / `update` / `delete`                                                                                                                                            |
-| `issue_manage`              | `report`（四类 target + title/detail/evidence/severity；环境类可不填 name）/ `list`；状态、级别和类型只能由人在面板改                                                                      |
+| `issue_manage`              | `report` / `list`（可筛 archived）/ `get` / `resolve`（`id` + `resolution`）/ `update`（`status`: open\|dismissed、`severity`、`kind`）；归档仅人且仅从 resolved                           |
 
 `delete` 类动作要求显式 `confirm: true`。变量值只有在调用方的读权限允许时才返回；写权限和删除权限按人/AI 分开记录。`issue_manage` 与 `session_visibility_manage` 由保护名单固定始终注入：注入规则（服务级默认与预设覆盖）藏不掉它们，只会隐藏 `dsh-tool-manage` 服务的其他工具。会话级解锁的动作语义、返回形状与存储见 [会话级工具解锁](session-visibility.md)。
 

@@ -10,8 +10,11 @@
 /** What an issue is about. */
 export type IssueTargetKind = 'mcp' | 'skill' | 'tool' | 'unbound'
 
-/** Lifecycle of one issue. */
-export type IssueStatus = 'open' | 'resolved' | 'dismissed'
+/** Lifecycle of one issue. `archived` is human-only and only reachable from `resolved`. */
+export type IssueStatus = 'open' | 'resolved' | 'dismissed' | 'archived'
+
+/** Who performed a state change. Archiving is reserved for `human`. */
+export type IssueActor = 'agent' | 'human'
 
 /** How much the issue hurts. */
 export type IssueSeverity = 'suggestion' | 'normal' | 'severe' | 'blocking'
@@ -68,14 +71,22 @@ export interface IssueRecord {
   status: IssueStatus
   /** Impact; old records default to `normal` when read. */
   severity: IssueSeverity
-  /** Set to `human` when a person changes severity; later reports must not raise it again. */
-  severitySource?: 'agent' | 'human'
+  /** `manual` after an explicit severity change by a person or the Agent; repeat reports must not override it. */
+  severitySource?: 'report' | 'manual'
   /** How many reports hit this target + normalized title. */
   count: number
   firstSeen: string
   lastSeen: string
   /** Set when a resolved issue received a new report and reopened. */
   reopenedAt?: string
+  /** Short fix note supplied when the issue was marked resolved. */
+  resolution?: string
+  /** Set when the issue was marked resolved. */
+  resolvedAt?: string
+  /** Who marked the issue resolved. */
+  resolvedBy?: IssueActor
+  /** Set by a person when a resolved issue is archived. */
+  archivedAt?: string
 }
 
 /** Aggregate counts shown on the tab and in the list header. */
@@ -83,6 +94,7 @@ export interface IssueCounts {
   open: number
   resolved: number
   dismissed: number
+  archived: number
   total: number
 }
 
