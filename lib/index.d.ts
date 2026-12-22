@@ -890,6 +890,10 @@ interface SkillRegistryFace {
         cwd?: string;
         signal?: AbortSignal;
     }): Promise<readonly RuntimeSkillSummary[]>;
+    get?(name: string, options?: {
+        cwd?: string;
+        signal?: AbortSignal;
+    }): Promise<RuntimeSkillDefinition | undefined>;
 }
 /** One runtime skill summary, matching `@deepseek-ai/dsh-skill`'s public shape. */
 interface RuntimeSkillSummary {
@@ -903,6 +907,10 @@ interface RuntimeSkillSummary {
         modelInvocable: boolean;
         userInvocable: boolean;
     };
+}
+/** One runtime skill with its loaded instruction body, matching the registry's `get()`. */
+interface RuntimeSkillDefinition extends RuntimeSkillSummary {
+    content: string;
 }
 /** Where the manager looks for skills, in display order. */
 declare function defaultSkillRoots(environment?: NodeJS.ProcessEnv, home?: string): SkillRootInfo[];
@@ -923,6 +931,8 @@ declare function listLocalSkills(roots?: SkillRootInfo[]): Promise<SkillListResu
 declare function listSkills(registry: SkillRegistryFace | undefined, roots?: SkillRootInfo[]): Promise<SkillListResult>;
 /** Read one skill file, including its complete content. */
 declare function readSkillDocument(registry: SkillRegistryFace | undefined, path: string, roots?: SkillRootInfo[]): Promise<SkillDocumentInfo>;
+/** Read one runtime skill (including path-less virtual skills) by its registry name. */
+declare function readRuntimeSkillDocument(registry: SkillRegistryFace | undefined, name: string): Promise<SkillDocumentInfo>;
 /**
  * Save one skill file in form mode or raw mode.
  * @param registry - runtime registry for read-back.
@@ -1416,6 +1426,8 @@ interface IssueListResult {
 interface IssueSettings {
     version: 1;
     promptTemplate: string;
+    /** Whether the MCP issue tool may delete issues. Defaults to false. */
+    allowMcpDelete: boolean;
 }
 /** Fields one report writes. */
 interface IssueReportInput {
@@ -1863,6 +1875,8 @@ interface IssueUpdatePatch {
  * Used by the Agent `get` action; the panel reads the whole list.
  */
 declare function getIssue(id: string): Promise<IssueRecord>;
+/** Delete one issue atomically. The Agent tool gates this behind the delete setting. */
+declare function deleteIssue(id: string): Promise<string>;
 /**
  * Update one issue atomically. Shared by the human panel (routes) and the
  * Agent tool; `actor` decides who may archive. Defaults to `human` so the
@@ -1903,6 +1917,11 @@ declare function defaultIssueSettings(): IssueSettings;
 declare function readIssueSettings(path?: string): Promise<IssueSettingsRead>;
 /** Persist the template. */
 declare function saveIssueSettings(template: string, path?: string): Promise<IssueSettings>;
+/** Patch one or both settings fields without dropping the other. */
+declare function updateIssueSettings(patch: {
+    promptTemplate?: string;
+    allowMcpDelete?: boolean;
+}, path?: string): Promise<IssueSettings>;
 
 /**
  * Prompt assembly for the issue "one-click handle" flow.
@@ -2042,5 +2061,5 @@ declare function skillIssues(policy: InjectionPolicy, skills: readonly string[],
 /** Register the management routes; headless compositions without a web server simply get none. */
 declare function apply(ctx: HostContext): void;
 
-export { DEFAULT_DESCRIPTION_PROMPT_TEMPLATE, DEFAULT_ISSUE_PROMPT_TEMPLATE, DESCRIPTION_GENERATION_TIMEOUT_MS, DevTargetStore, MAX_COMPACT_DESCRIPTION, MAX_DESCRIPTION_PROMPT_TEMPLATE, MAX_DESCRIPTION_TOOLS, MAX_DESCRIPTION_TOOL_CHARS, MAX_ISSUE_DETAIL, MAX_ISSUE_EVIDENCE, MAX_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_RESOLUTION, MAX_ISSUE_TITLE, MAX_PROMPT_GROUP_TOOLS, MAX_PROMPT_TEXT, MAX_SESSION_TOOL_ENTRIES, MAX_TOOL_LOOKUP, MCP_GROUP_PREFIX, McpPolicyController, McpStatusLog, POLICY_VERSION, SESSION_VISIBILITY_VERSION, SessionCallContext, SessionVisibilityService, SessionVisibilityStore, ToolError, ToolGroupStore, ToolManagerMcpServer, apply, applySkillFields, assignedGroupOf, attachDevMode, attachMcpServer, attachSessionCallContext, attachSessionVisibilityPrompt, attachToolManagerRoutes, buildToolGroups, clampDescription, coerceMcpEntry, collectDescriptionText, collectOtherTools, compileSkillHides, compileToolDeny, countIssues, createSkillContent, createSkillDocument, createToolManagerTools, defaultDescriptionSettings, defaultIssueSettings, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteSkillDocument, deleteVariable, descriptionSettingsPath, devNoticeText, devTargetsPath, diagnoseMcpServer, dshHome, effectiveGroupOf, emptyPolicy, emptySessionVisibilityState, enrichTool, entryToNative, entryToSugar, findMcpEntry, generateDescription, getIssue, getVariable, groupDescriptionOf, groupMcpTools, groupNameOf, hasToolGroup, hasVisibleTool, isInside, isMcpGroupId, isSessionGroupId, isVariableName, issueManagePublicName, issueSettingsPath, issuesPath, listIssues, listLocalSkills, listMcpServers, listSkills, listVariables, loadProtection, loadProtectionSync, matchDevTarget, mcpDescriptionOf, mcpGroupId, mcpIssues, mcpToolName, mergeMcpEntry, normalizeDevTarget, normalizeGroupDescription, normalizeGroupName, normalizeMcpEntry, normalizePolicy, normalizeProtection, normalizeSessionVisibilityState, normalizeToolGroupDocument, issueManagePublicName as ownIssueManagePublicName, sessionVisibilityPublicName as ownSessionVisibilityPublicName, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, protectionOf, protectionPath, readDescriptionSettings, readDevTargets, readIssueDocument, readIssueSettings, readMcpConfig, readSkillDocument, readToolGroups, readToolGroupsSync, redactDiagnostic, registeredMcpServerName, removeMcpServer, renderDescriptionPrompt, renderDescriptionTools, renderIssuePrompt, reportIssue, resolveIssueTarget, resolveMcpServer, resolveServerProtection, restartMcpServer, restrictableToolNames, runCodeTool, saveDescriptionSettings, saveIssueSettings, saveSkillDocument, saveVariable, sessionStatePath, sessionVisibilityPublicName, sessionsDir, setIssueKind, setIssueSeverity, setIssueStatus, setIssueStatuses, setRegisteredMcpServerName, skillIssues, sortIssues, splitDocument, splitMcpToolName, stateDir, statePath, statusEventOf, summarizeSkillFile, toNativeToken, toSugarToken, toolDefinitions, toolGroupIssues, toolGroupLabel, toolGroupsPath, truncateDescription, updateIssue, upsertMcpServer, variableNames, variablesPath, writeToolGroups };
+export { DEFAULT_DESCRIPTION_PROMPT_TEMPLATE, DEFAULT_ISSUE_PROMPT_TEMPLATE, DESCRIPTION_GENERATION_TIMEOUT_MS, DevTargetStore, MAX_COMPACT_DESCRIPTION, MAX_DESCRIPTION_PROMPT_TEMPLATE, MAX_DESCRIPTION_TOOLS, MAX_DESCRIPTION_TOOL_CHARS, MAX_ISSUE_DETAIL, MAX_ISSUE_EVIDENCE, MAX_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_RESOLUTION, MAX_ISSUE_TITLE, MAX_PROMPT_GROUP_TOOLS, MAX_PROMPT_TEXT, MAX_SESSION_TOOL_ENTRIES, MAX_TOOL_LOOKUP, MCP_GROUP_PREFIX, McpPolicyController, McpStatusLog, POLICY_VERSION, SESSION_VISIBILITY_VERSION, SessionCallContext, SessionVisibilityService, SessionVisibilityStore, ToolError, ToolGroupStore, ToolManagerMcpServer, apply, applySkillFields, assignedGroupOf, attachDevMode, attachMcpServer, attachSessionCallContext, attachSessionVisibilityPrompt, attachToolManagerRoutes, buildToolGroups, clampDescription, coerceMcpEntry, collectDescriptionText, collectOtherTools, compileSkillHides, compileToolDeny, countIssues, createSkillContent, createSkillDocument, createToolManagerTools, defaultDescriptionSettings, defaultIssueSettings, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteIssue, deleteSkillDocument, deleteVariable, descriptionSettingsPath, devNoticeText, devTargetsPath, diagnoseMcpServer, dshHome, effectiveGroupOf, emptyPolicy, emptySessionVisibilityState, enrichTool, entryToNative, entryToSugar, findMcpEntry, generateDescription, getIssue, getVariable, groupDescriptionOf, groupMcpTools, groupNameOf, hasToolGroup, hasVisibleTool, isInside, isMcpGroupId, isSessionGroupId, isVariableName, issueManagePublicName, issueSettingsPath, issuesPath, listIssues, listLocalSkills, listMcpServers, listSkills, listVariables, loadProtection, loadProtectionSync, matchDevTarget, mcpDescriptionOf, mcpGroupId, mcpIssues, mcpToolName, mergeMcpEntry, normalizeDevTarget, normalizeGroupDescription, normalizeGroupName, normalizeMcpEntry, normalizePolicy, normalizeProtection, normalizeSessionVisibilityState, normalizeToolGroupDocument, issueManagePublicName as ownIssueManagePublicName, sessionVisibilityPublicName as ownSessionVisibilityPublicName, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, protectionOf, protectionPath, readDescriptionSettings, readDevTargets, readIssueDocument, readIssueSettings, readMcpConfig, readRuntimeSkillDocument, readSkillDocument, readToolGroups, readToolGroupsSync, redactDiagnostic, registeredMcpServerName, removeMcpServer, renderDescriptionPrompt, renderDescriptionTools, renderIssuePrompt, reportIssue, resolveIssueTarget, resolveMcpServer, resolveServerProtection, restartMcpServer, restrictableToolNames, runCodeTool, saveDescriptionSettings, saveIssueSettings, saveSkillDocument, saveVariable, sessionStatePath, sessionVisibilityPublicName, sessionsDir, setIssueKind, setIssueSeverity, setIssueStatus, setIssueStatuses, setRegisteredMcpServerName, skillIssues, sortIssues, splitDocument, splitMcpToolName, stateDir, statePath, statusEventOf, summarizeSkillFile, toNativeToken, toSugarToken, toolDefinitions, toolGroupIssues, toolGroupLabel, toolGroupsPath, truncateDescription, updateIssue, updateIssueSettings, upsertMcpServer, variableNames, variablesPath, writeToolGroups };
 export type { IssueUpdatePatch, ProtectionConfig, ProtectionInjection, ProtectionLock, ProtectionStatusInfo, SessionGroupSummary, SessionGroupToolsResult, SessionToolDetail, SessionToolsResult, SessionVisibilityState, ToolDefinitionLike, ToolRegistryFace };
