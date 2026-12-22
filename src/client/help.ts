@@ -20,7 +20,7 @@ export const helpMarkdown: { zh: string; en: string } = {
 
 ## 设置
 
-- 面板右上角的设置按钮打开全屏设置，左侧分为描述生成提示词（支持 \`{{name}}\` / \`{{tools}}\` / \`{{count}}\`，上限 20,000 字符）、一键处理提示词、技能扫描目录（最多 20 个）与帮助四个分组；右上角 X 或 Esc 关闭。
+- 面板右上角的设置按钮打开全屏设置，左侧分为描述生成提示词（支持 \`{{name}}\` / \`{{tools}}\` / \`{{count}}\`，上限 20,000 字符）、问题设置（一键处理提示词与「允许 MCP 工具删除问题」开关，默认关闭）、技能扫描目录（最多 20 个）与帮助四个分组；右上角 X 或 Esc 关闭。
 - 描述生成使用当前默认模型，结果只回填草稿，保存前请自行检查；超过 500 字会截断并提示。改完模板对下一次生成立即生效。
 
 ## 默认注入
@@ -43,7 +43,7 @@ export const helpMarkdown: { zh: string; en: string } = {
 - **标记对象**：MCP 服务、单个 MCP 工具、工具分组、Skill、系统工具。服务级标记覆盖该服务当前和以后新增的全部工具；分组标记覆盖该组当前和以后新增的成员，工具行会显示“随服务 / 随分组”。
 - **优先级**：服务级和分组级标记会遮蔽成员自己的工具标记，同一个工具不会收到两次提醒。
 - **不参与**：\`issue_manage\` 等受保护的流程上报工具不参与测试模式。
-- **触发提醒**：AI 实际调用被标记目标后，会收到一条【测试模式】提醒，要求发现真实问题就用 \`issue_manage\` 上报；没有真实问题不打扰。每个 live Agent 对每个生效标记只提醒一次；PTC 嵌套调用同样生效；被拒绝或取消的调用不提醒。
+- **触发提醒**：AI 实际调用被标记目标后，会收到一条【测试模式】提醒；提醒只携带 target，通用上报规则见 \`issue_manage\` 的 description。没有真实问题不打扰。每个 live Agent 对每个生效标记只提醒一次；PTC 嵌套调用同样生效；被拒绝或取消的调用不提醒。
 - **生命周期**：会话恢复或插件重载后会重新提醒一次。列表里的 DEV 徽标表示该目标处于测试模式。
 
 ## MCP 服务
@@ -78,7 +78,8 @@ export const helpMarkdown: { zh: string; en: string } = {
 
 ## 问题
 
-- AI 通过内置 MCP 的 \`issue_manage\` 上报 Skill、MCP 工具、系统工具或运行环境的问题；重复上报累加次数且级别只升不降，人工改过级别后不再被覆盖，已解决的会重开。
+- AI 通过内置 MCP 的 \`issue_manage\` 上报 Skill、MCP 工具、系统工具或运行环境的问题；使用 Skill / 工具 / MCP 时遇到问题并确认问题存在即可上报。重复上报累加次数且级别只升不降，人工改过级别后不再被覆盖，已解决的会重开。
+- \`issue_manage\` 的 \`delete\` 默认不可用，需要在「设置 → 问题设置」开启「允许 MCP 工具删除问题」；即使开启也优先 \`resolve\` 或 \`dismiss\`，不建议直接删除。
 - 人在问题页按状态、类型、级别筛选；详情里可改类型、级别并用底部下拉切换状态，也可复制 Markdown 或发起 AI 一键处理；批量勾选后仍可批量标记已解决或忽略。
 - “AI 一键处理”把问题渲染成修复提示词（模板可在右上角设置里改），可修改工作区、Agent 预设并补充描述，然后打开新会话草稿。
 
@@ -110,7 +111,7 @@ This panel manages what the current DSH profile hands to the model: MCP servers,
 
 ## Settings
 
-- The gear button at the panel's top-right opens full-screen settings, grouped on the left into the description-generation prompt (supports \`{{name}}\` / \`{{tools}}\` / \`{{count}}\`, up to 20,000 characters), the issue-handling prompt, custom skill scan roots (up to 20), and Help. Close with the top-right X or Esc.
+- The gear button at the panel's top-right opens full-screen settings, grouped on the left into the description-generation prompt (supports \`{{name}}\` / \`{{tools}}\` / \`{{count}}\`, up to 20,000 characters), Issue settings (the handling prompt and the off-by-default "Allow MCP tools to delete issues" switch), custom skill scan roots (up to 20), and Help. Close with the top-right X or Esc.
 - Description generation uses the current default model, fills only the draft, and should be reviewed before saving; output over 500 characters is truncated with a notice. Template changes apply to the next generation.
 
 ## Inject by default
@@ -133,7 +134,7 @@ Test mode supports canary validation of a new tool or Skill: mark it first, then
 - **Targets**: MCP servers, individual MCP tools, tool groups, Skills, and system tools. A server-level mark covers all current and future tools in that server; a group-level mark covers all current and future members, and rows show "Via server / Via group".
 - **Precedence**: server and group marks shadow member tool marks, so one call never produces two reminders.
 - **Not included**: protected reporting tools such as \`issue_manage\` do not participate in test mode.
-- **Reminder**: after the AI actually calls a marked target, it gets one 【Test mode】 notice asking it to report real problems through \`issue_manage\`; it is not nagged when nothing is wrong. Each live Agent gets one reminder per active mark; nested PTC calls count too; rejected or cancelled calls do not trigger it.
+- **Reminder**: after the AI actually calls a marked target, it gets one 【Test mode】 notice carrying only the target; the general reporting rules live in the \`issue_manage\` description. It is not nagged when nothing is wrong. Each live Agent gets one reminder per active mark; nested PTC calls count too; rejected or cancelled calls do not trigger it.
 - **Lifetime**: session resume or plugin reload re-arms one reminder. A DEV badge in a list means that target is in test mode.
 
 ## MCP servers
@@ -168,7 +169,8 @@ Test mode supports canary validation of a new tool or Skill: mark it first, then
 
 ## Issues
 
-- The AI reports Skill, MCP tool, system tool, or runtime issues through the built-in \`issue_manage\` tool; repeats increment the count and can raise severity, but a human-set severity is no longer overwritten, and resolved issues reopen on repeat.
+- The AI reports Skill, MCP tool, system tool, or runtime issues through the built-in \`issue_manage\` tool; when using a skill, tool, or MCP tool, a confirmed problem can be reported. Repeats increment the count and can raise severity, but a human-set severity is no longer overwritten, and resolved issues reopen on repeat.
+- The \`issue_manage\` \`delete\` action is disabled by default and must be enabled under Settings → Issue settings; even when enabled, prefer \`resolve\` or \`dismiss\` and avoid deleting directly.
 - The Issues page filters by status, kind, and severity, expands details, copies Markdown, and batch-resolves or dismisses; only humans change status and severity.
 - "Handle with AI" renders a fix prompt (editable in the page's settings), lets you pick a workspace and preset and add context, then opens a new session draft.
 

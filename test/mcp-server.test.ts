@@ -4,7 +4,7 @@
  * over HTTP exactly as the manager's client does, without importing the MCP SDK.
  */
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -86,9 +86,14 @@ test('MCP server negotiates, lists the six tools, and calls them', async () => {
       params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } },
     })
     assert.equal(initialized.status, 200)
-    const initResult = initialized.body['result'] as { protocolVersion?: string; serverInfo?: { name?: string } }
+    const initResult = initialized.body['result'] as {
+      protocolVersion?: string
+      serverInfo?: { name?: string; version?: string }
+    }
+    const pkg = JSON.parse(await readFile(join(process.cwd(), 'package.json'), 'utf8')) as { version: string }
     assert.equal(initResult.protocolVersion, '2025-06-18')
     assert.equal(initResult.serverInfo?.name, 'dsh-tool-manage')
+    assert.equal(initResult.serverInfo?.version, pkg.version)
     assert.ok(initialized.session !== null)
 
     const noted = await rpc(url, { jsonrpc: '2.0', method: 'notifications/initialized' })

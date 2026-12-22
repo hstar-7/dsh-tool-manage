@@ -6,7 +6,7 @@ answers:
   - Agent 能用哪些管理工具？
   - 测试模式怎么触发？
 owner: hcstar
-last_check: 2026-12-19
+last_check: 2026-12-22
 sources:
   - src/host/routes.ts
   - src/host/description.ts
@@ -24,7 +24,7 @@ sources:
 > **不答**：为什么这样分层 → [architecture](architecture.md)；分组与保护 → [tool-groups](tool-groups.md)。
 > **读我当**：查一个接口、一个 Agent 动作，或确认测试模式会提醒谁。
 > **别读我当**：只需要存储位置 → [reference](reference.md)。
-> **依据**：`src/host/routes.ts`、`src/host/agent-tools.ts`、`src/host/dev-mode.ts`（最后核对 2026-12-18）。
+> **依据**：`src/host/routes.ts`、`src/host/agent-tools.ts`、`src/host/dev-mode.ts`（最后核对 2026-12-22）。
 
 ## HTTP 路由
 
@@ -35,7 +35,7 @@ sources:
 | GET      | `/skills`               | 技能根目录、技能列表、非致命警告                                        |
 | GET/POST | `/skill/roots`          | 读/整体替换自定义根目录（`directories`）                                |
 | POST     | `/skill/resource`       | 读技能目录下的资源文件（`path`, `resource`）                            |
-| POST     | `/skill/read`           | 读完整技能文档（`path`）                                                |
+| POST     | `/skill/read`           | 读完整技能文档（`path`；无路径的虚拟技能用 `name`）                     |
 | POST     | `/skill/save`           | 表单或原文保存（`path` + `fields`/`body` 或 `content`）                 |
 | POST     | `/skill/create`         | 在可写根目录创建技能（`rootKey`, `name`, `description`）                |
 | POST     | `/skill/delete`         | 删除技能（`path`）                                                      |
@@ -46,7 +46,7 @@ sources:
 | GET/PUT  | `/policy`               | 读/写注入策略（PUT body `{"policy": ...}`）                             |
 | GET      | `/mcp/tools`            | 按服务分组的 MCP 工具元数据                                             |
 | GET      | `/mcp/servers`          | 配置、插件注册、保留的 MCP 服务与工具名                                 |
-| GET      | `/mcp/status-log`       | 本次 Host 启动以来的 MCP 状态变化时间线（按服务名分组，内存环形缓冲）   |
+| GET      | `/mcp/status-log`       | 本次 Host 的 MCP 状态时间线（按服务分组）                               |
 | POST     | `/mcp/diagnose`         | 重跑一次配置的 stdio 命令并抓取终端输出（`name`, `windowMs?`）          |
 | POST     | `/mcp/description`      | 保存/清空 MCP 虚拟组描述（`name`, `description`；上限 500 字符）        |
 | GET/POST | `/description/settings` | 读/写描述生成提示词模板（`promptTemplate`，上限 20,000 字符）           |
@@ -63,7 +63,7 @@ sources:
 | POST     | `/issue/severity`       | 人改问题级别（`id`, `severity`：suggestion/normal/severe/blocking）     |
 | POST     | `/issue/kind`           | 人改问题类型（`id`, `kind`：mcp/skill/tool/unbound）                    |
 | GET      | `/issue/counts`         | 只读状态计数，供面板角标使用                                            |
-| GET/POST | `/issue/settings`       | 读/写问题处理提示词模板（`promptTemplate`，上限 20,000 字符）           |
+| GET/POST | `/issue/settings`       | 读/写问题设置（`promptTemplate`、`allowMcpDelete`）                     |
 | GET      | `/dev-targets`          | 全部测试模式标记与警告                                                  |
 | POST     | `/dev-target/set`       | 人改一条标记（`kind`/`name`/`enabled`；kind 含 `tool-group`）           |
 
@@ -89,9 +89,9 @@ MCP 的 stdio 传输把子进程 stderr `inherit` 给 Host 进程，面板拿不
 | `visibility_manage`         | `get` / `set_injection`（`kind: mcp\|skill`，`name`、`default`、`presets`）/ `remove_injection` / `tools`（列全部非 MCP 工具）/ `tool`（读一个工具的 schema）/ `presets`（预设与当前预设） |
 | `session_visibility_manage` | `list` / `group_tools` / `tools` / `unlock_group` / `unlock_tool`；可选 `format: text\|json`（默认 text）                                                                                  |
 | `variable_manage`           | `list` / `get` / `create` / `update` / `delete`                                                                                                                                            |
-| `issue_manage`              | `report` / `list`（可筛 archived）/ `get` / `resolve`（`id` + `resolution`）/ `update`（`status`: open\|dismissed、`severity`、`kind`）；归档仅人且仅从 resolved                           |
+| `issue_manage`              | `report` / `list`（可筛 archived）/ `get` / `resolve`（`id` + `resolution`）/ `update`（`status`: open\|dismissed、`severity`、`kind`）/ `delete`；归档仅人且仅从 resolved                 |
 
-`delete` 类动作要求显式 `confirm: true`。变量值只有在调用方的读权限允许时才返回；写权限和删除权限按人/AI 分开记录。`issue_manage` 与 `session_visibility_manage` 由保护名单固定始终注入：注入规则（服务级默认与预设覆盖）藏不掉它们，只会隐藏 `dsh-tool-manage` 服务的其他工具。会话级解锁的动作语义、返回形状与存储见 [会话级工具解锁](session-visibility.md)。
+`mcp_manage` / `skill_manage` 的 `delete` 需 `confirm: true`；`issue_manage` 的 `delete` 由 `allowMcpDelete` 控制（默认关闭）。变量值只有在调用方的读权限允许时才返回；写权限和删除权限按人/AI 分开记录。`issue_manage` 与 `session_visibility_manage` 由保护名单固定始终注入：注入规则（服务级默认与预设覆盖）藏不掉它们，只会隐藏 `dsh-tool-manage` 服务的其他工具。会话级解锁的动作语义、返回形状与存储见 [会话级工具解锁](session-visibility.md)。
 
 ### 测试模式（DEV）
 

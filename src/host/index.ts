@@ -107,6 +107,7 @@ export {
   listLocalSkills,
   listSkills,
   readSkillDocument,
+  readRuntimeSkillDocument,
   saveSkillDocument,
   summarizeSkillFile,
 } from './skills.js'
@@ -162,6 +163,7 @@ export {
 } from './variables.js'
 export {
   countIssues,
+  deleteIssue,
   getIssue,
   issuesPath,
   listIssues,
@@ -179,7 +181,13 @@ export {
   updateIssue,
 } from './issues.js'
 export type { IssueUpdatePatch } from './issues.js'
-export { defaultIssueSettings, issueSettingsPath, readIssueSettings, saveIssueSettings } from './issue-settings.js'
+export {
+  defaultIssueSettings,
+  issueSettingsPath,
+  readIssueSettings,
+  saveIssueSettings,
+  updateIssueSettings,
+} from './issue-settings.js'
 export { DEFAULT_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_PROMPT_TEMPLATE, renderIssuePrompt } from '../shared/issue-prompt.js'
 export {
   DEFAULT_DESCRIPTION_PROMPT_TEMPLATE,

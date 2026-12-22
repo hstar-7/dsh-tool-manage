@@ -18,6 +18,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 
 import { OWN_SERVER_NAMES, SERVER_NAME } from '../shared/identity.js'
+import { VERSION } from '../shared/version.js'
 import type { HostContext } from './context.js'
 import type { McpPolicyController } from './policy.js'
 import { createToolManagerTools, type ToolManagerToolDeps } from './agent-tools.js'
@@ -29,7 +30,7 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set(['2024-11-05', '2025-03-26', '2025-0
 /** Fallback version when the client offers something we do not know. */
 const DEFAULT_PROTOCOL_VERSION = '2025-06-18'
 /** The advertised MCP server identity. */
-const SERVER_INFO = { name: SERVER_NAME, version: '0.1.1' } as const
+const SERVER_INFO = { name: SERVER_NAME, version: VERSION } as const
 /** Requests are small tool calls; a body larger than this is a client mistake. */
 const MAX_BODY_BYTES = 4_000_000
 /** How often an idle SSE channel emits a comment to keep intermediaries awake. */

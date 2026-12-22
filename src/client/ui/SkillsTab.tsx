@@ -51,6 +51,19 @@ import {
 /** The provider's skill-name rule. */
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
+/** Selection key prefix for runtime skills that have no instruction file path. */
+const RUNTIME_SKILL_KEY_PREFIX = 'runtime:'
+
+/** Stable list-selection key for one skill: its path, or its name for path-less runtime skills. */
+function skillKey(skill: SkillSummaryInfo): string {
+  return skill.path ?? `${RUNTIME_SKILL_KEY_PREFIX}${skill.name}`
+}
+
+/** The runtime skill name encoded in a path-less selection key. */
+function runtimeSkillName(key: string): string | undefined {
+  return key.startsWith(RUNTIME_SKILL_KEY_PREFIX) ? key.slice(RUNTIME_SKILL_KEY_PREFIX.length) : undefined
+}
+
 /** Markdown files open in the rendered viewer by default. */
 function isMarkdownPath(path: string): boolean {
   return /\.(md|markdown)$/i.test(path)
@@ -173,7 +186,7 @@ export function SkillsTab({ t, onCount, settingsRevision = 0 }: SkillsTabProps):
   const [listLoading, setListLoading] = React.useState(true)
   const [listError, setListError] = React.useState<string | null>(null)
   const [query, setQuery] = React.useState('')
-  const [selectedPath, setSelectedPath] = React.useState<string | null>(null)
+  const [selectedKey, setSelectedKey] = React.useState<string | null>(null)
   const [doc, setDoc] = React.useState<SkillDocumentInfo | null>(null)
   const [docLoading, setDocLoading] = React.useState(false)
   const [docError, setDocError] = React.useState<string | null>(null)
@@ -229,21 +242,22 @@ export function SkillsTab({ t, onCount, settingsRevision = 0 }: SkillsTabProps):
   // Keep the selection valid as files appear and disappear.
   React.useEffect(() => {
     if (list === null) return
-    const paths = new Set(list.skills.map((skill) => skill.path).filter((path): path is string => path !== undefined))
-    if (selectedPath !== null && paths.has(selectedPath)) return
-    const first = list.skills.find((skill) => skill.path !== undefined)?.path ?? null
-    setSelectedPath(first)
-  }, [list, selectedPath])
+    const keys = new Set(list.skills.map(skillKey))
+    if (selectedKey !== null && keys.has(selectedKey)) return
+    const first = list.skills[0]
+    setSelectedKey(first === undefined ? null : skillKey(first))
+  }, [list, selectedKey])
 
   React.useEffect(() => {
-    if (selectedPath === null) {
+    if (selectedKey === null) {
       setDoc(null)
       return
     }
     const controller = new AbortController()
     setDocLoading(true)
     setDocError(null)
-    fetchSkill(selectedPath, controller.signal)
+    const runtimeName = runtimeSkillName(selectedKey)
+    fetchSkill(runtimeName === undefined ? selectedKey : { name: runtimeName }, controller.signal)
       .then((next) => {
         if (controller.signal.aborted) return
         setDoc(next)
@@ -270,7 +284,7 @@ export function SkillsTab({ t, onCount, settingsRevision = 0 }: SkillsTabProps):
         if (!controller.signal.aborted) setDocLoading(false)
       })
     return () => controller.abort()
-  }, [selectedPath])
+  }, [selectedKey])
 
   // A resource selection belongs to one skill; reset it when the skill changes.
   React.useEffect(() => {
@@ -278,11 +292,11 @@ export function SkillsTab({ t, onCount, settingsRevision = 0 }: SkillsTabProps):
     setResource(null)
     setResourceError(null)
     setResourcePreview(true)
-  }, [selectedPath])
+  }, [selectedKey])
 
   React.useEffect(() => {
-    if (narrow && selectedPath === null) setNarrowView('list')
-  }, [narrow, selectedPath])
+    if (narrow && selectedKey === null) setNarrowView('list')
+  }, [narrow, selectedKey])
 
   React.useEffect(() => {
     if (!narrow) setNarrowView('list')
@@ -298,14 +312,14 @@ export function SkillsTab({ t, onCount, settingsRevision = 0 }: SkillsTabProps):
   }, [fileFullscreen])
 
   React.useEffect(() => {
-    if (selectedPath === null || selectedResource === null) {
+    if (selectedKey === null || selectedResource === null || runtimeSkillName(selectedKey) !== undefined) {
       setResource(null)
       return
     }
     const controller = new AbortController()
     setResourceLoading(true)
     setResourceError(null)
-    fetchSkillResource(selectedPath, selectedResource, controller.signal)
+    fetchSkillResource(selectedKey, selectedResource, controller.signal)
       .then((next) => {
         if (!controller.signal.aborted) setResource(next)
       })
@@ -319,7 +333,7 @@ export function SkillsTab({ t, onCount, settingsRevision = 0 }: SkillsTabProps):
         if (!controller.signal.aborted) setResourceLoading(false)
       })
     return () => controller.abort()
-  }, [selectedPath, selectedResource])
+  }, [selectedKey, selectedResource])
 
   const filtered = (list?.skills ?? []).filter((skill) => {
     if (query.trim() === '') return true
@@ -371,11 +385,10 @@ export function SkillsTab({ t, onCount, settingsRevision = 0 }: SkillsTabProps):
   }
 
   const selectSkill = (skill: SkillSummaryInfo): void => {
-    const path = skill.path ?? null
-    setSelectedPath(path)
+    setSelectedKey(skillKey(skill))
     setSelectedResource(null)
     setFileFullscreen(false)
-    if (path !== null) setNarrowView('detail')
+    setNarrowView('detail')
   }
 
   const save = async (): Promise<void> => {
@@ -440,7 +453,7 @@ export function SkillsTab({ t, onCount, settingsRevision = 0 }: SkillsTabProps):
     try {
       await removeSkill(doc.path)
       setDeleteOpen(false)
-      setSelectedPath(null)
+      setSelectedKey(null)
       setDoc(null)
       toast.show(t('skills.toast.deleted'))
       void load(undefined, true)
@@ -470,10 +483,10 @@ export function SkillsTab({ t, onCount, settingsRevision = 0 }: SkillsTabProps):
         {open ? (
           <div className="tm-groupBody">
             {group.skills.map((skill) => {
-              const selected = skill.path !== undefined && skill.path === selectedPath
+              const selected = skillKey(skill) === selectedKey
               return (
                 <div
-                  key={skill.path ?? skill.name}
+                  key={skillKey(skill)}
                   role="button"
                   tabIndex={0}
                   className="tm-skillRow"
@@ -869,7 +882,7 @@ export function SkillsTab({ t, onCount, settingsRevision = 0 }: SkillsTabProps):
               </Button>
             </div>
           ) : null}
-          {selectedPath === null ? (
+          {selectedKey === null ? (
             <EmptyState
               icon={<BookIcon size={22} />}
               title={t('skills.emptyTitle')}
@@ -1087,7 +1100,7 @@ export function SkillsTab({ t, onCount, settingsRevision = 0 }: SkillsTabProps):
           onCreated={(created) => {
             setCreateOpen(false)
             toast.show(t('skills.toast.created'))
-            setSelectedPath(created.path ?? null)
+            setSelectedKey(created.path ?? null)
             setNarrowView('detail')
             void load(undefined, true)
           }}

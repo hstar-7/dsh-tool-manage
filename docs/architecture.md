@@ -6,12 +6,13 @@ answers:
   - Host 和浏览器各自负责什么？
   - 面板改动的数据写到哪里？
 owner: hcstar
-last_check: 2026-12-19
+last_check: 2026-12-22
 sources:
   - src/host/index.ts
   - src/host/routes.ts
   - src/host/mcp-server.ts
   - src/client/index.tsx
+  - src/client/issue-count-store.ts
   - src/shared/contracts.ts
   - src/shared/issues.ts
   - src/host/issues.ts
@@ -29,7 +30,7 @@ sources:
 > **不答**：具体路由、MCP 工具和存储路径 → [reference](reference.md)；安装与构建 → [development](development.md)。
 > **读我当**：要改 Host/Client 边界、排查“界面显示了但保存没生效”，或新增一个标签页/工具。
 > **别读我当**：只想安装和使用 → 根目录 `README.md`。
-> **依据**：`src/host/index.ts`、`src/host/routes.ts`、`src/client/index.tsx`、`src/shared/contracts.ts`（最后核对 2026-12-02）。
+> **依据**：`src/host/index.ts`、`src/host/routes.ts`、`src/client/index.tsx`、`src/shared/contracts.ts`（最后核对 2026-12-22）。
 
 ## 两半一共享
 
@@ -47,15 +48,15 @@ sources:
 
 **Agent 改配置**：Agent 调用插件注册的 MCP 工具（`mcp_manage`、`skill_manage` 等）→ 同一个 Host 进程里的工具实现 → 同一批服务。两条路径不各存一份配置。
 
-**读状态**：面板打开时并行拉 `skills`、`mcp/tools`、`variables`、`presets`、`policy`、`tools`；MCP 连接状态由 `mcp-manager` 提供，面板只展示，不另建状态库。问题页切到该标签页时才拉 `issues` 全量记录；面板挂载时只拉一次 `issue/counts`，让标签角标在打开前就是真实值。
+**读状态**：面板打开时并行拉 `skills`、`mcp/tools`、`variables`、`presets`、`policy`、`tools`；MCP 连接状态由 `mcp-manager` 提供，面板只展示，不另建状态库。问题页切到该标签页时才拉 `issues` 全量记录；未解决计数由 `issue-count-store` 共享：侧边栏入口徽标与问题标签同源，首次订阅、窗口聚焦/可见及每 30 秒刷新 `issue/counts`，问题页列表/状态更新写回并丢弃过期轮询。
 
-**AI 问题闭环**：Agent → 内置 MCP 的 `issue_manage` → Host 用全局工具注册表 + 每个 live Agent scope 校验目标 → 写 `issues.json`。AI 与人在问题上的操作对等：可 `report` / `list` / `get`、`update` 重开/忽略/改级别/改类型、`resolve` 标记已解决并写修复说明（记录 `resolution` / `resolvedBy` / `resolvedAt`）；唯一保留给人的操作是归档（`archived`），且只能把 `resolved` 归档（记录 `archivedAt`）作为最后审核。状态有 open/resolved/dismissed/archived，`resolved` 与 `archived` 分开且仍可筛选；重复上报会让 `resolved`/`archived` 重开，`dismissed` 保持忽略。问题带 suggestion/normal/severe/blocking 四级，重复上报只升不降；显式改过级别（人或 AI）后不再被覆盖；环境类问题用 `unbound` 且不要求名字。勾选任意类型后「一键处理」把问题渲染成一份提示词（模板可在右上角设置里改），选定工作区与 Agent 预设、可加额外描述，先复制提示词再经 `uiWorkspace.startSession` 打开新会话草稿；只读目标和 MCP/系统工具在提示词里只要求诊断记录，不要求改上游；默认模板要求 AI 修复后自行调用 `issue_manage` 的 `resolve`。
+**AI 问题闭环**：Agent → 内置 MCP 的 `issue_manage` → Host 用全局工具注册表 + 每个 live Agent scope 校验目标 → 写 `issues.json`。AI 与人在问题上的操作对等：可 `report` / `list` / `get`、`update`、`resolve`（写修复说明并记录 `resolution` / `resolvedBy` / `resolvedAt`）、`delete`（`allowMcpDelete` 默认关闭）；唯一保留给人的操作是归档（`archived`），且只能把 `resolved` 归档（记录 `archivedAt`）作为最后审核。状态有 open/resolved/dismissed/archived，`resolved` 与 `archived` 分开且仍可筛选；重复上报会让 `resolved`/`archived` 重开，`dismissed` 保持忽略。问题带 suggestion/normal/severe/blocking 四级，重复上报只升不降；显式改过级别（人或 AI）后不再被覆盖；环境类用 `unbound`，不要求名字。勾选任意问题后「一键处理」渲染成提示词（模板可在右上角设置里改），选定工作区与 Agent 预设、可加额外描述，先复制提示词再经 `uiWorkspace.startSession` 打开新会话草稿；只读目标和 MCP/系统工具在提示词里只要求诊断记录，不要求改上游；默认模板要求 AI 修复后自行调用 `issue_manage` 的 `resolve`。
 
 ## 测试模式
 
 人是唯一写方：面板在 MCP 服务、Skill、工具详情页直接写 `dev-targets.json`，MCP 工具没有写标记动作。标记分 `mcp-server` / `mcp-tool` / `skill` / `tool` / `tool-group` 五类；server 和 group 标记覆盖当前和以后新增的成员，并遮蔽其下 tool 标记。
 
-提醒走 `tools/post-execute`：监听器委托 `next()` 后，从**实际执行的工具名和参数**推导上报 target，插入一条 `source.kind='dsh-tool-manage-dev'`、`form:'notice'` 的 `additionalContexts` 用户消息，不修改工具结果。`WeakMap<Agent, Set<markKey>>` 保证每个 live Agent 对每个生效标记只提醒一次；PTC 嵌套调用同样生效（不加 `parent` 过滤），被拒绝/取消的调用不提醒。`issue_manage` 的公共名由注册成功时的 server 名解析，找不到或对当前 Agent 不可见时跳过，不硬编码。
+提醒走 `tools/post-execute`：监听器委托 `next()` 后，从**实际执行的工具名和参数**推导上报 target，插入一条 `source.kind='dsh-tool-manage-dev'`、`form:'notice'` 的 `additionalContexts` 用户消息，不修改工具结果。提醒只带 target；通用规则见 `issue_manage` 描述。`WeakMap<Agent, Set<markKey>>` 保证每个 live Agent 对每个生效标记只提醒一次；PTC 嵌套调用同样生效（不加 `parent` 过滤），被拒绝/取消的调用不提醒。`issue_manage` 的公共名由注册成功时的 server 名解析，找不到或对当前 Agent 不可见时跳过，不硬编码。
 
 ## 内置 MCP 服务
 

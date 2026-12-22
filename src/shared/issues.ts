@@ -141,14 +141,23 @@ export interface IssueKindRequest {
 export interface IssueSettings {
   version: 1
   promptTemplate: string
+  /** Whether the MCP issue tool may delete issues. Defaults to false. */
+  allowMcpDelete: boolean
 }
 
 /** `GET /dsh-tool-manage/issue/settings` answer. */
 export interface IssueSettingsResult {
   promptTemplate: string
   defaultTemplate: string
+  allowMcpDelete: boolean
   warnings: string[]
   writeBlocked?: boolean
+}
+
+/** `POST /dsh-tool-manage/issue/settings` request; pass one or both fields. */
+export interface IssueSettingsUpdate {
+  promptTemplate?: string
+  allowMcpDelete?: boolean
 }
 
 /** Fields one report writes. */

@@ -9,6 +9,7 @@ import type {
   IssueRecord,
   IssueSeverity,
   IssueSettingsResult,
+  IssueSettingsUpdate,
   IssueStatus,
   IssueStatusBatchResult,
   IssueTargetKind,
@@ -144,9 +145,10 @@ export async function fetchSkills(signal?: AbortSignal): Promise<SkillListResult
   return await get<SkillListResult>(`${ROUTE_BASE}/skills`, signal)
 }
 
-/** Read one complete skill file. */
-export async function fetchSkill(path: string, signal?: AbortSignal): Promise<SkillDocumentInfo> {
-  const payload = await post<{ skill: SkillDocumentInfo }>(`${ROUTE_BASE}/skill/read`, { path }, signal)
+/** Read one complete skill file by path, or a path-less runtime skill by name. */
+export async function fetchSkill(target: string | { name: string }, signal?: AbortSignal): Promise<SkillDocumentInfo> {
+  const body = typeof target === 'string' ? { path: target } : target
+  const payload = await post<{ skill: SkillDocumentInfo }>(`${ROUTE_BASE}/skill/read`, body, signal)
   return payload.skill
 }
 
@@ -306,10 +308,12 @@ export async function fetchIssueSettings(signal?: AbortSignal): Promise<IssueSet
   return await get<IssueSettingsResult>(`${ROUTE_BASE}/issue/settings`, signal)
 }
 
-/** Persist one prompt template. */
-export async function saveIssueSettings(promptTemplate: string): Promise<string> {
-  const payload = await post<{ promptTemplate: string }>(`${ROUTE_BASE}/issue/settings`, { promptTemplate })
-  return payload.promptTemplate
+/** Persist the issue prompt template and/or the MCP delete permission. */
+export async function saveIssueSettings(
+  input: IssueSettingsUpdate,
+): Promise<{ promptTemplate: string; allowMcpDelete: boolean }> {
+  const payload = await post<{ promptTemplate: string; allowMcpDelete: boolean }>(`${ROUTE_BASE}/issue/settings`, input)
+  return { promptTemplate: payload.promptTemplate, allowMcpDelete: payload.allowMcpDelete }
 }
 
 /** Read every DEV mark. */

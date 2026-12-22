@@ -12,6 +12,7 @@ import { after, test } from 'node:test'
 import {
   countIssues,
   DEFAULT_ISSUE_PROMPT_TEMPLATE,
+  deleteIssue,
   getIssue,
   issueSettingsPath,
   issuesPath,
@@ -27,7 +28,9 @@ import {
   setIssueStatus,
   setIssueStatuses,
   ToolError,
+  updateIssueSettings,
   updateIssue,
+  attachToolManagerRoutes,
 } from '../lib/index.js'
 
 /** A Host stand-in: unbound and skill targets do not consult it. */
@@ -410,6 +413,133 @@ test('prompt template settings default, save, and quarantine a damaged file', as
   assert.equal(damaged.settings.promptTemplate, DEFAULT_ISSUE_PROMPT_TEMPLATE)
   assert.equal(damaged.warnings.length > 0, true)
   assert.match(damaged.warnings[0] ?? '', /issue-settings\.json/)
+})
+
+test('issue settings keep the MCP delete permission with a default-off and backward-compatible field', async () => {
+  await tempHome()
+  const initial = await readIssueSettings()
+  assert.equal(initial.settings.allowMcpDelete, false)
+
+  await saveIssueSettings('custom {{issues}}')
+  const templateOnly = await readIssueSettings()
+  assert.equal(templateOnly.settings.allowMcpDelete, false)
+  assert.equal(templateOnly.settings.promptTemplate, 'custom {{issues}}')
+
+  await updateIssueSettings({ allowMcpDelete: true })
+  const enabled = await readIssueSettings()
+  assert.equal(enabled.settings.allowMcpDelete, true)
+  assert.equal(enabled.settings.promptTemplate, 'custom {{issues}}')
+
+  await saveIssueSettings('custom2 {{issues}}')
+  const templateAgain = await readIssueSettings()
+  assert.equal(templateAgain.settings.allowMcpDelete, true)
+  assert.equal(templateAgain.settings.promptTemplate, 'custom2 {{issues}}')
+
+  await assert.rejects(
+    () => updateIssueSettings({}),
+    (error: unknown) => error instanceof ToolError && error.code === 'invalid_argument',
+  )
+  await assert.rejects(
+    () => updateIssueSettings({ allowMcpDelete: 'yes' as never }),
+    (error: unknown) => error instanceof ToolError && error.code === 'invalid_argument',
+  )
+
+  await writeFile(
+    issueSettingsPath(),
+    JSON.stringify({ version: 1, promptTemplate: 'x {{issues}}', allowMcpDelete: 'invalid' }),
+    'utf8',
+  )
+  const invalid = await readIssueSettings()
+  assert.equal(invalid.settings.allowMcpDelete, false)
+  assert.match(invalid.warnings.join(' '), /allowMcpDelete/)
+})
+
+test('deletes one issue and rejects an unknown id', async () => {
+  await tempHome()
+  const reported = await reportIssue(ctx, {
+    target: { kind: 'unbound', name: 'cleanup' },
+    title: 'temporary issue',
+    detail: 'remove me',
+  })
+  assert.equal(await deleteIssue(reported.issue.id), reported.issue.id)
+  assert.equal((await listIssues()).issues.length, 0)
+  await assert.rejects(
+    () => deleteIssue('iss_missing'),
+    (error: unknown) => error instanceof ToolError && error.code === 'not_found',
+  )
+})
+
+test('issue settings route persists prompt and delete permission together', async () => {
+  await tempHome()
+  const routes = new Map<string, (req: unknown, res: unknown) => Promise<void>>()
+  const ctx = {
+    inject(_names: unknown, callback: (child: unknown) => void): void {
+      callback({
+        effect(run: () => unknown): void {
+          run()
+        },
+        webServer: {
+          register(route: { path: string; handler: (req: unknown, res: unknown) => Promise<void> }): () => void {
+            routes.set(route.path, route.handler)
+            return () => {}
+          },
+        },
+      })
+    },
+    get(): undefined {
+      return undefined
+    },
+    on(): () => void {
+      return () => {}
+    },
+  }
+  attachToolManagerRoutes(ctx as never, {} as never, {} as never, {} as never)
+  const invoke = async (
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<{ status: number; body: Record<string, unknown> }> => {
+    const handler = routes.get(path)
+    assert.ok(handler, path)
+    const req = {
+      method,
+      async *[Symbol.asyncIterator]() {
+        if (body !== undefined) yield Buffer.from(JSON.stringify(body))
+      },
+    }
+    const res = {
+      statusCode: 200,
+      writableEnded: false,
+      body: '',
+      setHeader(): void {},
+      on(): void {},
+      end(text = ''): void {
+        this.body = text
+        this.writableEnded = true
+      },
+    }
+    await handler(req, res)
+    return { status: res.statusCode, body: JSON.parse(res.body) as Record<string, unknown> }
+  }
+
+  const initial = await invoke('GET', '/dsh-tool-manage/issue/settings')
+  assert.equal(initial.status, 200)
+  assert.equal(initial.body.allowMcpDelete, false)
+  assert.equal(initial.body.promptTemplate, DEFAULT_ISSUE_PROMPT_TEMPLATE)
+
+  const enabled = await invoke('POST', '/dsh-tool-manage/issue/settings', { allowMcpDelete: true })
+  assert.equal(enabled.status, 200)
+  assert.equal(enabled.body.allowMcpDelete, true)
+  assert.equal(enabled.body.promptTemplate, DEFAULT_ISSUE_PROMPT_TEMPLATE)
+
+  const template = await invoke('POST', '/dsh-tool-manage/issue/settings', { promptTemplate: 'custom {{issues}}' })
+  assert.equal(template.status, 200)
+  assert.equal(template.body.allowMcpDelete, true)
+  assert.equal(template.body.promptTemplate, 'custom {{issues}}')
+
+  const invalid = await invoke('POST', '/dsh-tool-manage/issue/settings', { allowMcpDelete: 'yes' })
+  assert.equal(invalid.status, 400)
+  assert.match(String(invalid.body.error), /allowMcpDelete/)
 })
 
 test('renders issue blocks, extra instructions, and falls back when the template has no placeholder', () => {

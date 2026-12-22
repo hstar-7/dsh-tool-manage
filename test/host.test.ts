@@ -27,6 +27,7 @@ import {
   listSkills,
   parseSkillDocument,
   readSkillDocument,
+  readRuntimeSkillDocument,
   saveSkillDocument,
 } from '../lib/index.js'
 
@@ -187,6 +188,48 @@ test('refuses to overwrite an existing directory bundle', async () => {
       createSkillDocument(undefined, { rootKey: 'user-dsh', name: 'taken', description: 'Second' }),
       /已存在/,
     )
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previous
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('lists and reads path-less virtual runtime skills as read-only', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-tool-manage-virtual-'))
+  const previous = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const runtime = {
+      name: 'virtual-skill',
+      description: 'Registered in memory by a plugin',
+      source: 'runtime',
+      provider: 'runtime',
+      invocation: { modelInvocable: true, userInvocable: false },
+    }
+    const registry = {
+      list: async () => [runtime],
+      get: async (name: string) =>
+        name === runtime.name ? { ...runtime, content: '# Virtual\n\nFrom memory.' } : undefined,
+    }
+    const listed = await listSkills(registry)
+    const entry = listed.skills.find((skill) => skill.name === 'virtual-skill')
+    assert.ok(entry !== undefined, 'virtual skill is listed')
+    assert.equal(entry?.path, undefined)
+    assert.equal(entry?.writable, false)
+    assert.equal(entry?.modelInvocable, true)
+    assert.equal(entry?.userInvocable, false)
+    assert.equal(entry?.bytes, 0)
+    assert.equal(listed.complete, true)
+
+    const document = await readRuntimeSkillDocument(registry, 'virtual-skill')
+    assert.equal(document.path, undefined)
+    assert.equal(document.writable, false)
+    assert.equal(document.description, runtime.description)
+    assert.equal(document.content, '# Virtual\n\nFrom memory.')
+    assert.equal(document.body, document.content)
+    assert.ok(document.bytes > 0)
+    await assert.rejects(readRuntimeSkillDocument(registry, 'missing'))
   } finally {
     if (previous === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = previous

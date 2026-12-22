@@ -17,7 +17,7 @@ import type { Translator } from '../context.js'
 import { helpMarkdown } from '../help.js'
 import { MarkdownView } from './Markdown.js'
 import { CloseIcon, FolderIcon, HelpIcon, PlusIcon, SparkIcon, TrashIcon, WrenchIcon } from './icons.js'
-import { Button, Callout, Spinner, ToastView, useToast } from './primitives.js'
+import { Button, Callout, Spinner, Switch, ToastView, useToast } from './primitives.js'
 
 /** Props for the panel-wide settings surface. */
 export interface SettingsModalProps {
@@ -180,6 +180,7 @@ function TemplateSection({
 }): React.JSX.Element {
   const [draft, setDraft] = React.useState('')
   const [defaultTemplate, setDefaultTemplate] = React.useState('')
+  const [allowMcpDelete, setAllowMcpDelete] = React.useState(false)
   const [warnings, setWarnings] = React.useState<string[]>([])
   const [writeBlocked, setWriteBlocked] = React.useState(false)
   const [loading, setLoading] = React.useState(true)
@@ -209,6 +210,7 @@ function TemplateSection({
         if (controller.signal.aborted) return
         setDraft(result.promptTemplate)
         setDefaultTemplate(result.defaultTemplate)
+        if (mode === 'issue') setAllowMcpDelete((result as { allowMcpDelete?: boolean }).allowMcpDelete === true)
         setWarnings(result.warnings)
         setWriteBlocked(result.writeBlocked === true)
       })
@@ -226,8 +228,13 @@ function TemplateSection({
     if (loading || loadError !== null || writeBlocked || saving) return
     setSaving(true)
     try {
-      const saved = mode === 'description' ? await saveDescriptionSettings(draft) : await saveIssueSettings(draft)
-      setDraft(saved)
+      if (mode === 'description') {
+        setDraft(await saveDescriptionSettings(draft))
+      } else {
+        const saved = await saveIssueSettings({ promptTemplate: draft, allowMcpDelete })
+        setDraft(saved.promptTemplate)
+        setAllowMcpDelete(saved.allowMcpDelete)
+      }
       onNotify(savedLabel, 'success')
     } catch (caught) {
       onNotify(caught instanceof HostError ? caught.message : t('settings.loadError'), 'error')
@@ -272,6 +279,22 @@ function TemplateSection({
             aria-label={title}
             onChange={(event) => setDraft(event.target.value)}
           />
+          {description ? null : (
+            <div className="tm-settingsGroup">
+              <div className="tm-invocationRow">
+                <div>
+                  <p className="tm-invocationTitle">{t('settings.issue.deleteLabel')}</p>
+                  <p className="tm-invocationHint">{t('settings.issue.deleteHint')}</p>
+                </div>
+                <Switch
+                  checked={allowMcpDelete}
+                  disabled={writeBlocked || saving}
+                  label={t('settings.issue.deleteLabel')}
+                  onChange={setAllowMcpDelete}
+                />
+              </div>
+            </div>
+          )}
           <div className="tm-settingsFooter">
             <span className="tm-fieldHint tm-settingsMeta">
               <span className="tm-settingsPlaceholders">{placeholders}</span>

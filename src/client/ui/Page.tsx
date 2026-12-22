@@ -1,7 +1,9 @@
 /** The global panel: one header and preserved tabs. */
 import React from 'react'
 
+import { VERSION } from '../../shared/version.js'
 import type { ConfigFormHandle, McpManagerRemote, Translator, UiWorkspaceFace, WorkspacesFace } from '../context.js'
+import { useOpenIssueCount } from '../issue-count-store.js'
 import { IssuesTab } from './IssuesTab.js'
 import { McpTab } from './McpTab.js'
 import { PanelBoundary } from './PanelBoundary.js'
@@ -34,8 +36,8 @@ export interface ToolManagerPageProps {
 }
 
 /** The panel's tab ids, in display order. */
-type CountTab = 'mcp' | 'skills' | 'issues' | 'variables' | 'other'
-type TabId = CountTab
+type CountTab = 'mcp' | 'skills' | 'variables' | 'other'
+type TabId = CountTab | 'issues'
 
 /** Render the tool manager panel. */
 export function ToolManagerPage({
@@ -52,10 +54,10 @@ export function ToolManagerPage({
   const [counts, setCounts] = React.useState<Record<CountTab, number>>({
     mcp: 0,
     skills: 0,
-    issues: 0,
     variables: 0,
     other: 0,
   })
+  const openIssues = useOpenIssueCount() ?? 0
   const counter = React.useCallback(
     (id: CountTab) => (count: number) => {
       setCounts((previous) => (previous[id] === count ? previous : { ...previous, [id]: count }))
@@ -64,7 +66,6 @@ export function ToolManagerPage({
   )
   const onMcpCount = React.useMemo(() => counter('mcp'), [counter])
   const onSkillCount = React.useMemo(() => counter('skills'), [counter])
-  const onIssueCount = React.useMemo(() => counter('issues'), [counter])
   const onVariableCount = React.useMemo(() => counter('variables'), [counter])
   const onOtherCount = React.useMemo(() => counter('other'), [counter])
   const tabsRef = React.useRef<HTMLElement | null>(null)
@@ -111,7 +112,10 @@ export function ToolManagerPage({
             <SlidersIcon size={20} />
           </div>
           <div className="tm-brandText">
-            <h1>{t('panel')}</h1>
+            <h1>
+              {t('panel')}
+              <span className="tm-version">v{VERSION}</span>
+            </h1>
             <p>{t('panel.subtitle')}</p>
           </div>
           {onClose === undefined ? null : (
@@ -150,7 +154,7 @@ export function ToolManagerPage({
             <button type="button" className="tm-tab" data-active={tab === 'issues'} onClick={() => setTab('issues')}>
               <AlertIcon size={15} />
               <span className="tm-tabLabel">{t('tab.issues')}</span>
-              <span className="tm-tabCount">{counts.issues}</span>
+              <span className="tm-tabCount">{openIssues}</span>
             </button>
           </nav>
           <button
@@ -178,13 +182,7 @@ export function ToolManagerPage({
         </div>
         <div className="tm-panel" hidden={tab !== 'issues'}>
           <PanelBoundary label={t('tab.issues')}>
-            <IssuesTab
-              t={t}
-              active={tab === 'issues'}
-              onCount={onIssueCount}
-              getUiWorkspace={getUiWorkspace}
-              getWorkspaces={getWorkspaces}
-            />
+            <IssuesTab t={t} active={tab === 'issues'} getUiWorkspace={getUiWorkspace} getWorkspaces={getWorkspaces} />
           </PanelBoundary>
         </div>
         <div className="tm-panel" hidden={tab !== 'variables'}>

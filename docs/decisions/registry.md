@@ -11,7 +11,7 @@ answers:
   - 描述如何 AI 一键生成、设置入口在哪？
   - 问题反馈页 UI 怎么重排？
 owner: hcstar
-last_check: 2026-12-18
+last_check: 2026-12-22
 sources:
   - package.json
   - README.md
@@ -33,7 +33,7 @@ sources:
 > **不答**：当前实现细节 → [architecture](../architecture.md)；安装步骤 → [reference](../reference.md)。
 > **读我当**：想改发布方式、目录结构、文档语言或安装路径，先看有没有旧决策。
 > **别读我当**：查一个函数/路由 → 看代码或 reference。
-> **依据**：`package.json`、`README.md`、`docs/development.md`、`docs/releasing.md`、`docs/session-visibility.md`（最后核对 2026-12-18）。
+> **依据**：`package.json`、`README.md`、`docs/development.md`、`docs/releasing.md`、`docs/session-visibility.md`（最后核对 2026-12-22）。
 
 本表是决策摘要，不是不可变的历史档案。**不要改写旧行**；要推翻或修正，新增一行，写清 `supersedes`，并把旧行状态改成 `superseded by D-xxx`。
 
@@ -55,6 +55,8 @@ sources:
 | D-015 | 2026-12-18 | 问题反馈页 UI 重设计（只改问题页）：统一三级按钮——每区唯一深色主按钮（AI 一键处理）、状态操作统一描边次按钮（标记已解决/忽略/重新打开）、刷新/设置/复制统一图标按钮带 tooltip，去掉内容区 ghost 文字按钮；布局重排为顶部工具栏（搜索+筛选同高同行）、批量栏（选中出现）、列表/详情双栏；列表头左「问题 N」+全选，右刷新/设置图标；详情拆标题标签、操作栏、元信息、正文；级别下拉移入元信息，首次/最近/ID/路径改为无边框可复制文本，去掉卡片嵌套 | 现问题页四套按钮混杂、布局层级失序 | 只改问题页，共用 Button 与其他 tab 不动，跨页仍可能不完全一致 | decided |
 
 | D-016 | 2026-12-19 | 问题自闭环：`issue_manage` 增加 `get` / `resolve`（必填修复说明） / `update`（open/dismissed、级别、类型）；AI 与人对问题操作对等，唯一例外是归档（`archived` 仅人可做，且只能从 `resolved` 进入）；`resolved` 与 `archived` 分开存储/筛选/展示；记录 `resolution` / `resolvedBy` / `resolvedAt` / `archivedAt`；复报让 `resolved`/`archived` 重开、`dismissed` 保持忽略；显式改级别（人或 AI）记为 `severitySource=manual`，不再被复报覆盖 | AI 是一等公民，修完可自行闭环并留下复核说明；归档留给人作为最后审核，避免误关回归 | 旧客户端若只认 open/resolved/dismissed 会漏掉 archived（归档可筛、可恢复）；AI resolve 必须带说明，调用多一个参数；`dismissed` 仍保留为“忽略/不处理” | decided |
+
+| D-017 | 2026-12-22 | `issue_manage` description 补充工具问题的上报条件与测试模式说明（提醒只带 target）；新增 `delete`，由 `issue-settings.json` 的 `allowMcpDelete` 控制（默认 false），拒绝时提示去设置开启；上报字段、闭环、去重与归档不变 | 让 AI 明确何时上报；删除能力完整但默认受权限保护 | 默认不可删，需人开启；description 需控制长度 | decided |
 
 ## 变更规则
 

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { defineConfig, type Options } from 'tsup'
 
 /** `DSH_BUILD_MODE=dev` inlines the Host sourcemap for a lab profile; production ships no map. */
@@ -18,6 +21,7 @@ export interface HostBuildOptions {
  * Harness installation resolves those peers, exactly as the loader does today.
  */
 export function hostConfig(options: HostBuildOptions = {}) {
+  const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as { version?: string }
   return defineConfig({
     entry: options.entry ?? { index: 'src/host/index.ts' },
     outDir: OUT_DIR,
@@ -30,5 +34,9 @@ export function hostConfig(options: HostBuildOptions = {}) {
     sourcemap: DEV_BUILD ? 'inline' : false,
     clean: DEV_BUILD,
     ...options.extra,
+    define: {
+      ...options.extra?.define,
+      __DSH_TOOL_MANAGE_VERSION__: JSON.stringify(pkg.version ?? '0.0.0'),
+    },
   })
 }

@@ -613,6 +613,21 @@ export async function getIssue(id: string): Promise<IssueRecord> {
   return issue
 }
 
+/** Delete one issue atomically. The Agent tool gates this behind the delete setting. */
+export async function deleteIssue(id: string): Promise<string> {
+  return await serialized(async () => {
+    const read = await readIssueDocument()
+    if (read.writeBlocked) {
+      throw new ToolError('read_only', read.warnings.join('；') || 'issues.json 当前不可写')
+    }
+    const index = read.document.issues.findIndex((candidate) => candidate.id === id)
+    if (index < 0) throw new ToolError('not_found', `unknown issue "${id}"`)
+    read.document.issues.splice(index, 1)
+    await writeIssueDocument({ version: DOCUMENT_VERSION, issues: read.document.issues })
+    return id
+  })
+}
+
 /**
  * Update one issue atomically. Shared by the human panel (routes) and the
  * Agent tool; `actor` decides who may archive. Defaults to `human` so the

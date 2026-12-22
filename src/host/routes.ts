@@ -19,7 +19,7 @@ import { MCP_SERVER_NAME } from '../shared/mcp.js'
 import type { HostContext } from './context.js'
 import type { McpPolicyController } from './policy.js'
 import { countIssues, listIssues, setIssueKind, setIssueSeverity, setIssueStatus, setIssueStatuses } from './issues.js'
-import { readIssueSettings, saveIssueSettings } from './issue-settings.js'
+import { readIssueSettings, updateIssueSettings } from './issue-settings.js'
 import { listMcpServers, mcpServerTools } from './mcp-config.js'
 import { generateDescription } from './description.js'
 import { readDescriptionSettings, saveDescriptionSettings } from './description-settings.js'
@@ -32,6 +32,7 @@ import {
   listSkills,
   readSkillDocument,
   readSkillResource,
+  readRuntimeSkillDocument,
   saveSkillDocument,
   skillRegistryOf,
 } from './skills.js'
@@ -213,6 +214,18 @@ function stringOf(body: unknown, key: string): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
+/** Read a boolean field from an unknown request body. */
+function booleanOf(body: unknown, key: string): boolean | undefined {
+  if (typeof body !== 'object' || body === null) return undefined
+  const value = Reflect.get(body, key)
+  return typeof value === 'boolean' ? value : undefined
+}
+
+/** Whether an unknown request body carries a key at all. */
+function hasField(body: unknown, key: string): boolean {
+  return typeof body === 'object' && body !== null && Object.hasOwn(body, key)
+}
+
 /** Read a finite number field from an unknown request body. */
 function numberOf(body: unknown, key: string): number | undefined {
   if (typeof body !== 'object' || body === null) return undefined
@@ -316,13 +329,17 @@ export function attachToolManagerRoutes(
       if (!requirePost(req, res)) return
       const body = await readJson(req)
       const path = stringOf(body, 'path')
-      if (path === undefined) {
-        sendJson(res, 400, { ok: false, error: '缺少 path' })
+      const name = stringOf(body, 'name')
+      if (path === undefined && name === undefined) {
+        sendJson(res, 400, { ok: false, error: '缺少 path / name' })
         return
       }
       sendJson(res, 200, {
         ok: true,
-        skill: await readSkillDocument(skillRegistryOf(ctx), path, await allSkillRoots()),
+        skill:
+          path === undefined
+            ? await readRuntimeSkillDocument(skillRegistryOf(ctx), name ?? '')
+            : await readSkillDocument(skillRegistryOf(ctx), path, await allSkillRoots()),
       })
     })
 
@@ -598,6 +615,7 @@ export function attachToolManagerRoutes(
           ok: true,
           promptTemplate: read.settings.promptTemplate,
           defaultTemplate: DEFAULT_ISSUE_PROMPT_TEMPLATE,
+          allowMcpDelete: read.settings.allowMcpDelete,
           warnings: read.warnings,
           ...(read.writeBlocked ? { writeBlocked: true } : {}),
         })
@@ -606,12 +624,28 @@ export function attachToolManagerRoutes(
       if (!requirePost(req, res)) return
       const body = await readJson(req)
       const promptTemplate = stringOf(body, 'promptTemplate')
-      if (promptTemplate === undefined) {
-        sendJson(res, 400, { ok: false, error: '缺少 promptTemplate' })
+      const allowMcpDelete = booleanOf(body, 'allowMcpDelete')
+      if (hasField(body, 'promptTemplate') && promptTemplate === undefined) {
+        sendJson(res, 400, { ok: false, error: 'promptTemplate 必须是字符串' })
         return
       }
-      const settings = await saveIssueSettings(promptTemplate)
-      sendJson(res, 200, { ok: true, promptTemplate: settings.promptTemplate })
+      if (hasField(body, 'allowMcpDelete') && allowMcpDelete === undefined) {
+        sendJson(res, 400, { ok: false, error: 'allowMcpDelete 必须是布尔值' })
+        return
+      }
+      if (promptTemplate === undefined && allowMcpDelete === undefined) {
+        sendJson(res, 400, { ok: false, error: '缺少 promptTemplate 或 allowMcpDelete' })
+        return
+      }
+      const settings = await updateIssueSettings({
+        ...(promptTemplate === undefined ? {} : { promptTemplate }),
+        ...(allowMcpDelete === undefined ? {} : { allowMcpDelete }),
+      })
+      sendJson(res, 200, {
+        ok: true,
+        promptTemplate: settings.promptTemplate,
+        allowMcpDelete: settings.allowMcpDelete,
+      })
     })
 
     register(DESCRIPTION_SETTINGS_PATH, async (req, res) => {

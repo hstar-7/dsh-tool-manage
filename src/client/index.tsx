@@ -14,6 +14,7 @@ import React from 'react'
 import { PANEL_ID } from '../shared/identity.js'
 import type { ClientContext, ConfigFormHandle, McpManagerRemote, UiWorkspaceFace, WorkspacesFace } from './context.js'
 import { en, zh } from './locales.js'
+import { IssueBadge } from './ui/IssueBadge.js'
 import { SlidersIcon } from './ui/icons.js'
 import { PanelBoundary } from './ui/PanelBoundary.js'
 import { ToolManagerPage } from './ui/Page.js'
@@ -119,6 +120,15 @@ export function apply(ctx: ClientContext): void {
           locale: NS,
         },
         SlidersIcon,
+      ),
+    )
+    yield ctx.slots.inject('sidebar.panellist.trailing', () =>
+      ctx.slots.register(
+        {
+          name: 'sidebar.panellist.trailing',
+          id: PANEL_ID,
+        },
+        IssueBadge,
       ),
     )
   })

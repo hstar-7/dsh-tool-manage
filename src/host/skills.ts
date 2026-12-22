@@ -28,6 +28,7 @@ import { SKILL_NAME_PATTERN, applySkillFields, createSkillContent, parseSkillDoc
 /** The skill registry face this plugin reads; declared locally to stay runtime-free. */
 export interface SkillRegistryFace {
   list(options?: { cwd?: string; signal?: AbortSignal }): Promise<readonly RuntimeSkillSummary[]>
+  get?(name: string, options?: { cwd?: string; signal?: AbortSignal }): Promise<RuntimeSkillDefinition | undefined>
 }
 
 /** Resolve the optional runtime skill registry without requiring the service. */
@@ -47,6 +48,11 @@ export interface RuntimeSkillSummary {
   source: string
   provider: string
   invocation: { modelInvocable: boolean; userInvocable: boolean }
+}
+
+/** One runtime skill with its loaded instruction body, matching the registry's `get()`. */
+export interface RuntimeSkillDefinition extends RuntimeSkillSummary {
+  content: string
 }
 
 /** The instruction-file content cap; a skill is documentation, not a dataset. */
@@ -197,18 +203,19 @@ async function runtimeSkills(
     const list = await registry.list()
     const skills: SkillSummaryInfo[] = []
     for (const summary of list) {
-      if (summary.path === undefined) continue
       let bytes = 0
-      try {
-        bytes = (await stat(summary.path)).size
-      } catch {
-        continue
+      if (summary.path !== undefined) {
+        try {
+          bytes = (await stat(summary.path)).size
+        } catch {
+          continue
+        }
       }
       skills.push({
         name: summary.name,
         description: summary.description,
         ...(summary.whenToUse === undefined ? {} : { whenToUse: summary.whenToUse }),
-        path: summary.path,
+        ...(summary.path === undefined ? {} : { path: summary.path }),
         source: summary.source,
         sourceLabel: runtimeLabel(summary),
         writable: false,
@@ -413,6 +420,34 @@ export async function readSkillDocument(
     }
   }
   throw new Error('该技能文件不在可管理的目录中')
+}
+
+/** Read one runtime skill (including path-less virtual skills) by its registry name. */
+export async function readRuntimeSkillDocument(
+  registry: SkillRegistryFace | undefined,
+  name: string,
+): Promise<SkillDocumentInfo> {
+  if (registry?.get === undefined) throw new Error('运行时技能目录不可读取')
+  const definition = await registry.get(name)
+  if (definition === undefined) throw new Error(`未知技能 ${name}`)
+  const content = definition.content
+  if (Buffer.byteLength(content, 'utf8') > MAX_SKILL_BYTES) throw new Error('技能文件超过 1 MB')
+  return {
+    name: definition.name,
+    description: definition.description,
+    ...(definition.whenToUse === undefined ? {} : { whenToUse: definition.whenToUse }),
+    ...(definition.path === undefined ? {} : { path: definition.path }),
+    source: definition.source,
+    sourceLabel: runtimeLabel(definition),
+    writable: false,
+    valid: true,
+    modelInvocable: definition.invocation.modelInvocable,
+    userInvocable: definition.invocation.userInvocable,
+    bytes: Buffer.byteLength(content, 'utf8'),
+    resources: [],
+    content,
+    body: content,
+  }
 }
 
 /**

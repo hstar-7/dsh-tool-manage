@@ -27,6 +27,8 @@ export interface PromptSettingsRead {
   warnings: string[]
   /** True when the existing file must not be overwritten. */
   writeBlocked: boolean
+  /** The parsed document fields beyond `version` and `promptTemplate`. */
+  extra: Record<string, unknown>
 }
 
 /** Serialize template writes so two tabs cannot race the same temporary path. */
@@ -51,7 +53,7 @@ export function promptSettingsPath(
 }
 
 function defaultRead(spec: PromptSettingsSpec): PromptSettingsRead {
-  return { promptTemplate: spec.defaultTemplate, warnings: [], writeBlocked: false }
+  return { promptTemplate: spec.defaultTemplate, warnings: [], writeBlocked: false, extra: {} }
 }
 
 /** Move an unusable document aside; failure means saving is refused. */
@@ -113,7 +115,12 @@ export async function readPromptSettings(
       writeBlocked: false,
     }
   }
-  return { promptTemplate: template, warnings: [], writeBlocked: false }
+  return {
+    promptTemplate: template,
+    warnings: [],
+    writeBlocked: false,
+    extra: { ...(parsed as Record<string, unknown>) },
+  }
 }
 
 /** Persist the template. */
@@ -121,6 +128,7 @@ export async function savePromptSettings(
   spec: PromptSettingsSpec,
   template: string,
   path = promptSettingsPath(spec.fileName),
+  extra: Record<string, unknown> = {},
 ): Promise<string> {
   if (typeof template !== 'string' || template.trim() === '') {
     throw new ToolError('invalid_argument', '"promptTemplate" is required')
@@ -133,7 +141,10 @@ export async function savePromptSettings(
     if (current.writeBlocked) {
       throw new ToolError('read_only', current.warnings.join('；') || `${spec.fileName} 当前不可写`)
     }
-    const settings = { version: PROMPT_SETTINGS_VERSION, promptTemplate: template }
+    const extras = { ...extra }
+    delete extras['version']
+    delete extras['promptTemplate']
+    const settings = { version: PROMPT_SETTINGS_VERSION, promptTemplate: template, ...extras }
     await mkdir(dirname(path), { recursive: true })
     const temporary = `${path}.${String(process.pid)}.${randomBytes(3).toString('hex')}.tmp`
     await writeFile(temporary, `${JSON.stringify(settings, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })

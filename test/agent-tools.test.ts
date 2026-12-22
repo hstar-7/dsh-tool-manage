@@ -10,7 +10,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { createToolManagerTools, defaultMcpEntry, emptyPolicy, mergeMcpEntry, setIssueStatus } from '../lib/index.js'
+import {
+  createToolManagerTools,
+  defaultMcpEntry,
+  emptyPolicy,
+  mergeMcpEntry,
+  setIssueStatus,
+  updateIssueSettings,
+} from '../lib/index.js'
 
 /** The policy document shape, inferred from the exported default. */
 type PolicyDocument = ReturnType<typeof emptyPolicy>
@@ -214,6 +221,64 @@ test('skill_manage lists, creates, reads, updates, and deletes a skill', async (
     await assert.rejects(
       run(tools, 'skill_manage', { action: 'update', name: 'missing', description: 'x' }),
       /unknown skill/,
+    )
+  } finally {
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+    if (previousAgents === undefined) delete process.env.DSH_AGENTS_HOME
+    else process.env.DSH_AGENTS_HOME = previousAgents
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('skill_manage lists and reads path-less virtual runtime skills read-only', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tool-manage-virtual-'))
+  const previousHome = process.env.DSH_HOME
+  const previousAgents = process.env.DSH_AGENTS_HOME
+  process.env.DSH_HOME = root
+  process.env.DSH_AGENTS_HOME = join(root, 'agents')
+  try {
+    const runtime = {
+      name: 'virtual-skill',
+      description: 'Registered in memory by a plugin',
+      source: 'runtime',
+      provider: 'runtime',
+      invocation: { modelInvocable: true, userInvocable: true },
+    }
+    const registry = {
+      list: async () => [runtime],
+      get: async (name: string) =>
+        name === runtime.name ? { ...runtime, content: '# Virtual\n\nFrom memory.' } : undefined,
+    }
+    const host = {
+      ...bareHost(),
+      get(name: string): unknown {
+        return name === 'skills' ? registry : undefined
+      },
+    }
+    const tools = toolsFor(host, {
+      current: emptyPolicy,
+      save: async (input: unknown) => input as PolicyDocument,
+      status: () => ({}),
+    })
+    const listed = (await run(tools, 'skill_manage', { action: 'list' })) as {
+      skills: { name: string; path?: string; writable: boolean; source: string; sourceLabel: string }[]
+    }
+    const entry = listed.skills.find((skill) => skill.name === 'virtual-skill')
+    assert.ok(entry !== undefined, 'virtual skill is listed')
+    assert.equal(entry?.path, undefined)
+    assert.equal(entry?.writable, false)
+    assert.equal(entry?.source, 'runtime')
+
+    const read = (await run(tools, 'skill_manage', { action: 'get', name: 'virtual-skill' })) as {
+      skill: { content: string; path?: string; writable: boolean }
+    }
+    assert.equal(read.skill.content, '# Virtual\n\nFrom memory.')
+    assert.equal(read.skill.path, undefined)
+    assert.equal(read.skill.writable, false)
+    await assert.rejects(
+      run(tools, 'skill_manage', { action: 'update', name: 'virtual-skill', description: 'x' }),
+      /read-only/,
     )
   } finally {
     if (previousHome === undefined) delete process.env.DSH_HOME
@@ -649,6 +714,54 @@ test('issue_manage gives the Agent parity with a person except archiving', async
     assert.equal(archived.issues[0]?.status, 'archived')
     assert.equal(archived.counts.archived, 1)
     assert.equal(archived.counts.open, 0)
+  } finally {
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('issue_manage description explains reporting and test mode; delete is permission-gated', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-issue-delete-'))
+  const previousHome = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const tools = toolsFor(bareHost(), {
+      current: emptyPolicy,
+      save: async (input: unknown) => input as PolicyDocument,
+      status: () => ({}),
+    })
+    const tool = tools.get('issue_manage')
+    assert.ok(tool !== undefined)
+    assert.match(tool.description, /confirm it actually exists/i)
+    assert.match(tool.description, /no reproduction steps or evidence are required/i)
+    assert.match(tool.description, /Test mode:/i)
+    assert.doesNotMatch(tool.description, /dogfood|developing a plugin/i)
+
+    const branches = tool.parameters['oneOf'] as {
+      properties?: Record<string, { const?: string }>
+    }[]
+    const deleteBranch = branches.find((branch) => branch.properties?.['action']?.const === 'delete')
+    assert.ok(deleteBranch !== undefined)
+
+    const reported = (await run(tools, 'issue_manage', {
+      action: 'report',
+      target: { kind: 'unbound', name: 'demo' },
+      title: 'delete test',
+      detail: 'can be removed after enabling deletion',
+    })) as { issue: { id: string } }
+    const id = reported.issue.id
+
+    await assert.rejects(
+      run(tools, 'issue_manage', { action: 'delete', id }),
+      /Allow MCP tools to delete issues|deletion is disabled/,
+    )
+    assert.equal(((await run(tools, 'issue_manage', { action: 'get', id })) as { issue: { id: string } }).issue.id, id)
+
+    await updateIssueSettings({ allowMcpDelete: true })
+    const deleted = await run(tools, 'issue_manage', { action: 'delete', id })
+    assert.deepEqual(deleted, { deleted: id })
+    await assert.rejects(run(tools, 'issue_manage', { action: 'get', id }), /unknown issue/)
   } finally {
     if (previousHome === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = previousHome

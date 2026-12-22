@@ -21,7 +21,8 @@ import type { IssueRecord, IssueTarget } from '../shared/issues.js'
 import { SESSION_VISIBILITY_TOOL } from '../shared/identity.js'
 import { toSugarToken } from '../shared/variables.js'
 import type { HostContext } from './context.js'
-import { getIssue, listIssues, reportIssue, updateIssue } from './issues.js'
+import { deleteIssue, getIssue, listIssues, reportIssue, updateIssue } from './issues.js'
+import { readIssueSettings } from './issue-settings.js'
 import {
   findMcpEntry,
   listMcpServers,
@@ -42,6 +43,7 @@ import {
   listSkills,
   readSkillDocument,
   readSkillResource,
+  readRuntimeSkillDocument,
   saveSkillDocument,
   skillRegistryOf,
 } from './skills.js'
@@ -94,7 +96,7 @@ const MCP_ACTIONS = [
 const VISIBILITY_ACTIONS = ['get', 'set_injection', 'remove_injection', 'tools', 'tool', 'presets'] as const
 const CATALOG_ACTIONS = ['tools', 'tool', 'presets'] as const
 const VARIABLE_ACTIONS = ['list', 'get', 'create', 'update', 'delete'] as const
-const ISSUE_ACTIONS = ['report', 'list', 'get', 'resolve', 'update'] as const
+const ISSUE_ACTIONS = ['report', 'list', 'get', 'resolve', 'update', 'delete'] as const
 const SESSION_ACTIONS = ['list', 'group_tools', 'tools', 'unlock_group', 'unlock_tool'] as const
 const SESSION_FORMATS = ['text', 'json'] as const
 type SessionFormat = (typeof SESSION_FORMATS)[number]
@@ -107,7 +109,8 @@ export interface ToolManagerToolDeps {
 
 /** One resolved writable-or-readonly skill file. */
 interface ResolvedSkill {
-  path: string
+  name: string
+  path?: string
   writable: boolean
 }
 
@@ -152,7 +155,7 @@ async function resolveSkill(
   if (options.path !== undefined) {
     const document = await readSkillDocument(registry, options.path, roots)
     if (options.writable && !document.writable) throw new Error('this skill file is not writable')
-    return { path: document.path ?? options.path, writable: document.writable }
+    return { name: document.name, path: document.path ?? options.path, writable: document.writable }
   }
   const name = options.name
   if (name === undefined || name.trim() === '') throw new Error('provide "name" or "path"')
@@ -161,13 +164,17 @@ async function resolveSkill(
   const localMatch = candidates.find((skill) => skill.writable) ?? candidates[0]
   if (localMatch?.path !== undefined) {
     if (options.writable && !localMatch.writable) throw new Error(`skill "${name}" is read-only`)
-    return { path: localMatch.path, writable: localMatch.writable }
+    return { name: localMatch.name, path: localMatch.path, writable: localMatch.writable }
   }
   const all = await listSkills(registry, roots)
-  const runtimeMatch = all.skills.find((skill) => skill.name === name && skill.path !== undefined)
-  if (runtimeMatch?.path === undefined) throw new Error(`unknown skill "${name}"`)
+  const runtimeMatch = all.skills.find((skill) => skill.name === name)
+  if (runtimeMatch === undefined) throw new Error(`unknown skill "${name}"`)
   if (options.writable) throw new Error(`skill "${name}" is provided at runtime and is read-only`)
-  return { path: runtimeMatch.path, writable: false }
+  return {
+    name: runtimeMatch.name,
+    ...(runtimeMatch.path === undefined ? {} : { path: runtimeMatch.path }),
+    writable: false,
+  }
 }
 
 /** Keep the list payload compact: resource names, not per-file sizes. */
@@ -216,7 +223,10 @@ async function runSkillAction(ctx: HostContext, args: Record<string, unknown>): 
       },
       roots,
     )
-    const document: SkillDocumentInfo = await readSkillDocument(registry, resolved.path, roots)
+    const document: SkillDocumentInfo =
+      resolved.path === undefined
+        ? await readRuntimeSkillDocument(registry, resolved.name)
+        : await readSkillDocument(registry, resolved.path, roots)
     return { skill: document }
   }
   if (action === 'read_resource') {
@@ -229,6 +239,7 @@ async function runSkillAction(ctx: HostContext, args: Record<string, unknown>): 
       },
       roots,
     )
+    if (resolved.path === undefined) throw new Error('this skill has no resource directory')
     return { resource: await readSkillResource(registry, resolved.path, requireString(args, 'resource'), roots) }
   }
   if (action === 'create') {
@@ -260,6 +271,7 @@ async function runSkillAction(ctx: HostContext, args: Record<string, unknown>): 
       },
       roots,
     )
+    if (resolved.path === undefined) throw new Error('this skill is provided at runtime and is read-only')
     const content = readString(args, 'content')
     const fields = {
       description: readString(args, 'description'),
@@ -303,6 +315,7 @@ async function runSkillAction(ctx: HostContext, args: Record<string, unknown>): 
     },
     roots,
   )
+  if (resolved.path === undefined) throw new Error('this skill is provided at runtime and is read-only')
   await deleteSkillDocument(resolved.path, roots)
   return { deleted: resolved.path }
 }
@@ -591,6 +604,16 @@ async function runIssueAction(ctx: HostContext, args: Record<string, unknown>): 
         'agent',
       ),
     }
+  }
+  if (action === 'delete') {
+    const settings = await readIssueSettings()
+    if (!settings.settings.allowMcpDelete) {
+      throw new ToolError(
+        'protected',
+        'MCP issue deletion is disabled; enable "Allow MCP tools to delete issues" in Tool manager settings before using delete.',
+      )
+    }
+    return { deleted: await deleteIssue(requireString(args, 'id')) }
   }
   const target = readObject(args, 'target')
   if (target === undefined) throw new ToolError('invalid_argument', '"target" is required')
@@ -1152,15 +1175,18 @@ export function createToolManagerTools(
     {
       name: 'issue_manage',
       description:
-        'Report, read, and update defects in the Tool manager panel; never edits tools or skills. ' +
+        'Issue entry for the Tool manager plugin: record and manage problems with skills, tools, and MCP servers; never edits tools or skills. ' +
+        'When using a skill, tool, or MCP tool, if you hit a problem and confirm it actually exists, report it with its target, title, and detail; no reproduction steps or evidence are required. ' +
         'Reports resolve against the live registry; use kind=unbound for general/environment issues. ' +
-        'Same target and normalized title increments count; resolved reports reopen on repeat. ' +
-        'The Agent has the same issue actions as a person except archive: it can list/get, report, ' +
-        'resolve with a fix note, reopen, dismiss, and change severity/kind; only a person archives a resolved issue.',
+        'Test mode: calling a target marked in test mode returns a short reminder with that target; use it with report only when a real problem exists. ' +
+        'Same target and normalized title increments count; resolved or archived reports reopen on repeat. ' +
+        'The Agent can report, list, get, resolve with a fix note, update, and delete; prefer resolve/dismiss over delete, and delete only works when enabled in settings. ' +
+        'Only a person archives a resolved issue.',
       parameters: actionSchema([
         {
           action: 'report',
-          description: 'Report a defect.',
+          description:
+            'Report a problem actually hit while using a skill, tool, or MCP tool; describe the problem, no evidence required.',
           properties: {
             target: ISSUE_TARGET_SCHEMA,
             title: { type: 'string', description: 'One-line symptom; max 200 chars.' },
@@ -1214,6 +1240,12 @@ export function createToolManagerTools(
             severity: { type: 'string', enum: ['suggestion', 'normal', 'severe', 'blocking'] },
             kind: { type: 'string', enum: ['mcp', 'skill', 'tool', 'unbound'] },
           },
+          required: ['id'],
+        },
+        {
+          action: 'delete',
+          description: 'Delete one issue; prefer resolve or dismiss, and delete only works when enabled in settings.',
+          properties: { id: { type: 'string' } },
           required: ['id'],
         },
       ]),

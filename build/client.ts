@@ -45,7 +45,10 @@ export interface ClientBuildOptions {
  */
 export function clientConfig(options: ClientBuildOptions = {}) {
   const root = process.cwd()
-  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { name: string }
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+    name: string
+    version?: string
+  }
   const id = options.id ?? pkg.name
 
   return defineConfig({
@@ -84,5 +87,9 @@ export function clientConfig(options: ClientBuildOptions = {}) {
     clean: DEV_BUILD,
     dts: false,
     ...options.extra,
+    define: {
+      ...options.extra?.define,
+      __DSH_TOOL_MANAGE_VERSION__: JSON.stringify(pkg.version ?? '0.0.0'),
+    },
   })
 }

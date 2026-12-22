@@ -22,7 +22,6 @@ import type { IssuePromptLabels } from '../../shared/issue-prompt.js'
 import type { Translator, UiWorkspaceFace, WorkspaceSummary, WorkspacesFace } from '../context.js'
 import {
   HostError,
-  fetchIssueCounts,
   fetchIssueSettings,
   fetchIssues,
   fetchPresets,
@@ -31,6 +30,7 @@ import {
   setIssueStatus,
   setIssueStatuses,
 } from '../api.js'
+import { setOpenIssueCount } from '../issue-count-store.js'
 import { Button, Callout, EmptyState, Modal, Tag, ToastView, useToast } from './primitives.js'
 import {
   AlertIcon,
@@ -50,7 +50,6 @@ export interface IssuesTabProps {
   t: Translator
   /** Loads only when the tab is visible; hidden tabs keep their state. */
   active: boolean
-  onCount?: (count: number) => void
   /** Resolved at click time so the tab works even if the workspace UI mounts later. */
   getUiWorkspace?: () => UiWorkspaceFace | undefined
   /** Resolved at click time so the workspace list is optional. */
@@ -172,16 +171,9 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 /** Render the issue triage tab. */
-export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }: IssuesTabProps): React.JSX.Element {
+export function IssuesTab({ t, active, getUiWorkspace, getWorkspaces }: IssuesTabProps): React.JSX.Element {
   const { toast, show, clear } = useToast()
   const [issues, setIssues] = React.useState<IssueRecord[] | null>(null)
-  const [counts, setCounts] = React.useState<IssueCounts>({
-    open: 0,
-    resolved: 0,
-    dismissed: 0,
-    archived: 0,
-    total: 0,
-  })
   const [warnings, setWarnings] = React.useState<string[]>([])
   const [writeBlocked, setWriteBlocked] = React.useState(false)
   const [loading, setLoading] = React.useState(false)
@@ -209,18 +201,9 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
   const [workspaceState, setWorkspaceState] = React.useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [templateWarning, setTemplateWarning] = React.useState<string | null>(null)
 
-  // Counts and the full list may race; only a mount-time counts answer may win.
-  const issuesRef = React.useRef<IssueRecord[] | null>(null)
-  React.useEffect(() => {
-    issuesRef.current = issues
-  }, [issues])
-
   const applyResult = React.useCallback((next: IssueRecord[], nextCounts: IssueCounts) => {
-    // Update the guard synchronously: a slow counts response must not overwrite
-    // the count that the just-applied list already established.
-    issuesRef.current = next
     setIssues(next)
-    setCounts(nextCounts)
+    setOpenIssueCount(nextCounts.open)
   }, [])
 
   const load = React.useCallback(
@@ -248,22 +231,6 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
     void load(controller.signal)
     return () => controller.abort()
   }, [active, issues, load])
-
-  // The tab badge should be right before the user opens this tab: fetch only
-  // the small counts document, not the full report list.
-  React.useEffect(() => {
-    const controller = new AbortController()
-    void fetchIssueCounts(controller.signal)
-      .then((next) => {
-        if (issuesRef.current === null) onCount?.(next.open)
-      })
-      .catch(() => undefined)
-    return () => controller.abort()
-  }, [onCount])
-
-  React.useEffect(() => {
-    onCount?.(counts.open)
-  }, [counts.open, onCount])
 
   React.useEffect(() => {
     if (!narrow) setNarrowView('list')
@@ -465,7 +432,7 @@ export function IssuesTab({ t, active, onCount, getUiWorkspace, getWorkspaces }:
   const updateLocal = (updated: IssueRecord): void => {
     const next = (issues ?? []).map((candidate) => (candidate.id === updated.id ? updated : candidate))
     setIssues(next)
-    setCounts(recount(next))
+    setOpenIssueCount(recount(next).open)
   }
 
   const changeStatus = (issue: IssueRecord, status: IssueStatus): void => {
