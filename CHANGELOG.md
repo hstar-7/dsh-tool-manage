@@ -5,6 +5,23 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循
 [语义化版本](https://semver.org/spec/v2.0.0.html)。
 
+## [0.9.0] - 2026-12-24
+
+### 新增
+
+- 工具组与 MCP 服务的按 Agent 预设可见性改为三态：**完全可见 / 按需加载 / 完全不可见**；Skill 仍使用独立开关。旧 `policy.json` 的布尔规则迁移为 `true → 完全可见`、`false → 按需加载`，策略文档升级到 v7。
+- 按需目录改为以组为单位：`session_visibility_manage` 收敛为 `catalog` / `browse` / `load` / `load_tool`；系统提示词只列仍有隐藏工具的按需组（组名、描述、工具数），不展开组内工具，移除旧总字数与每组工具数裁剪；解锁状态按会话保存在侧车文件，子会话不继承。
+- 会话侧车 24 小时清理：启动检查一次、每 24 小时检查一次，优先按 `sessionQuery` 删除孤儿侧车，删除空状态/过期临时与损坏文件；`sessionQuery` 不可用时按 30 天 TTL 与 500 个上限清理。
+- 通用状态文件 schema 升级通道：`policy`、`tool-groups`、`issues`、`issue-settings`、`description-settings`、`dev-targets`、`variables`、`skill-roots` 使用独立版本与逐级迁移；不支持的版本保留原文件并禁止写入，损坏文件按现有策略隔离。
+- 新增 `GET /state-documents`、`POST /state-document/export`、`POST /state-document/reset` 路由；面板顶部状态文件横幅支持复制原始数据，或二次确认后先备份再清空重建。
+- 面板注入卡片改为三态下拉（完全可见 / 按需加载 / 完全不可见），下拉文字居中、选项左对齐；MCP 详情的描述移到标题正下方，与「其他」分组详情保持同质布局。
+
+### 变更
+
+- 源码按领域拆分为 `policy/`、`routes/`、`tools/`、`sessions/`、`groups/`、`issues/`、`skills/`、`mcp/`、`other/` 等模块（架构重构，不改变可观察行为），单文件不超过 500 行。
+- 受保护项 `run_code`、`issue_manage`、`session_visibility_manage` 保持始终可见，保护配置的 `always` / `never` 仍优先于三态与会话解锁；`off` 组不可解锁。
+- 面板与帮助说明同步更新可见性三态、按需目录、状态文件版本与数据路径。
+
 ## [0.8.0] - 2026-12-22
 
 ### 新增

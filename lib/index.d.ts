@@ -1,56 +1,5 @@
 import { IncomingMessage, ServerResponse } from 'node:http';
 
-/**
- * Protection rules for the tool manager.
- *
- * The document is shipped inside the package, not edited by the user. It fixes
- * the invariants the panel must not offer to change: which groups and tools
- * are read-only, which injection mode they have, and the `run_code` reservation.
- * A missing or malformed document is a real error, never a silent fallback.
- */
-/** How protection may influence a target's injection. */
-type ProtectionInjection = 'configurable' | 'always' | 'never';
-/** One capability the protection document may lock. */
-type ProtectionLock = 'rename' | 'delete' | 'groupTest' | 'group' | 'toolTest' | 'config';
-/** The group section of the protection document. */
-interface ProtectionGroupRule {
-    /** Capabilities the panel must not offer. */
-    locked: ProtectionLock[];
-    /** Whether the group's injection is editable, forced on, or forced off. */
-    injection: ProtectionInjection;
-}
-/** The tool section of the protection document. */
-interface ProtectionToolRule {
-    /** Fixed group; overrides any stored assignment. */
-    group?: string;
-    /** Capabilities the panel must not offer. */
-    locked: ProtectionLock[];
-    /** Whether the tool's injection is editable, forced on, or forced off. */
-    injection: ProtectionInjection;
-}
-/** The complete, validated protection document. */
-interface ProtectionConfig {
-    version: 1;
-    groups: Record<string, ProtectionGroupRule>;
-    tools: Record<string, ProtectionToolRule>;
-    /**
-     * Tool rules keyed by the logical tool name under this plugin's own MCP
-     * server. The Host expands each key to the actual public name at runtime;
-     * package files never need to know which server-name fallback won.
-     */
-    serverTools?: Record<string, ProtectionToolRule>;
-}
-/** Why the protection document could not be used, plus its path. */
-interface ProtectionStatusInfo {
-    error?: string;
-    path?: string;
-}
-/**
- * Validate and copy one protection document.
- * Unknown lock entries are ignored; unknown top-level keys are ignored.
- */
-declare function normalizeProtection(input: unknown): ProtectionConfig;
-
 /** Built-in template used until the user saves their own. */
 declare const DEFAULT_DESCRIPTION_PROMPT_TEMPLATE = "\u8BF7\u6839\u636E\u4E0B\u9762\u7684\u5DE5\u5177\u6E05\u5355\uFF0C\u5199\u4E00\u6BB5\u7B80\u6D01\u7684\u4E2D\u6587\u6982\u8FF0\uFF0C\u8BF4\u660E\u8FD9\u7EC4\u5DE5\u5177\u7684\u4E3B\u8981\u7528\u9014\u548C\u9002\u7528\u573A\u666F\u3002\n\n\u76EE\u6807\u540D\u79F0\uFF1A{{name}}\n\u5DE5\u5177\u6570\u91CF\uFF1A{{count}}\n\n\u5DE5\u5177\u6E05\u5355\uFF1A\n{{tools}}\n\n\u8981\u6C42\uFF1A\n1. \u53EA\u8F93\u51FA\u63CF\u8FF0\u6B63\u6587\uFF0C\u4E0D\u8981\u6807\u9898\u3001\u5F15\u53F7\u6216 Markdown \u4EE3\u7801\u5757\u3002\n2. \u7528 1-3 \u53E5\u8BDD\u8BF4\u660E\u8FD9\u7EC4\u5DE5\u5177\u80FD\u505A\u4EC0\u4E48\u3001\u4EC0\u4E48\u65F6\u5019\u4F7F\u7528\u3002\n3. \u4E0D\u8D85\u8FC7 500 \u4E2A\u5B57\u7B26\u3002\n4. \u4E0D\u8981\u7F16\u9020\u6E05\u5355\u91CC\u6CA1\u6709\u7684\u4FE1\u606F\u3002";
 /** Hard cap, matching the Host-side validation. */
@@ -93,13 +42,6 @@ declare function clampDescription(text: string): {
     text: string;
     truncated: boolean;
 };
-
-/**
- * Shared wire contracts for the tool manager's Host routes and browser bundle.
- *
- * The Host owns the only authoritative view of the filesystem and of the tool
- * registry; the browser renders these shapes without re-deriving them.
- */
 
 /** One directory the skill manager scans. */
 interface SkillRootInfo {
@@ -216,6 +158,7 @@ interface SkillCreateRequest {
     disableModelInvocation?: boolean;
     userInvocable?: boolean;
 }
+
 /** One MCP tool as the host registry exposes it. */
 interface McpToolInfo {
     /** Raw tool name without the `mcp__<server>__` prefix. */
@@ -303,8 +246,69 @@ interface McpDiagnoseResult {
     /** Spawn failure text when the command never started. */
     error?: string;
 }
-/** One MCP server's injection rule: a default plus per-preset overrides. */
+
+/**
+ * Protection rules for the tool manager.
+ *
+ * The document is shipped inside the package, not edited by the user. It fixes
+ * the invariants the panel must not offer to change: which groups and tools
+ * are read-only, which injection mode they have, and the `run_code` reservation.
+ * A missing or malformed document is a real error, never a silent fallback.
+ */
+/** How protection may influence a target's injection. */
+type ProtectionInjection = 'configurable' | 'always' | 'never';
+/** One capability the protection document may lock. */
+type ProtectionLock = 'rename' | 'delete' | 'groupTest' | 'group' | 'toolTest' | 'config';
+/** The group section of the protection document. */
+interface ProtectionGroupRule {
+    /** Capabilities the panel must not offer. */
+    locked: ProtectionLock[];
+    /** Whether the group's injection is editable, forced on, or forced off. */
+    injection: ProtectionInjection;
+}
+/** The tool section of the protection document. */
+interface ProtectionToolRule {
+    /** Fixed group; overrides any stored assignment. */
+    group?: string;
+    /** Capabilities the panel must not offer. */
+    locked: ProtectionLock[];
+    /** Whether the tool's injection is editable, forced on, or forced off. */
+    injection: ProtectionInjection;
+}
+/** The complete, validated protection document. */
+interface ProtectionConfig {
+    version: 1;
+    groups: Record<string, ProtectionGroupRule>;
+    tools: Record<string, ProtectionToolRule>;
+    /**
+     * Tool rules keyed by the logical tool name under this plugin's own MCP
+     * server. The Host expands each key to the actual public name at runtime;
+     * package files never need to know which server-name fallback won.
+     */
+    serverTools?: Record<string, ProtectionToolRule>;
+}
+/** Why the protection document could not be used, plus its path. */
+interface ProtectionStatusInfo {
+    error?: string;
+    path?: string;
+}
+/**
+ * Validate and copy one protection document.
+ * Unknown lock entries are ignored; unknown top-level keys are ignored.
+ */
+declare function normalizeProtection(input: unknown): ProtectionConfig;
+
+/** Tool-side visibility: fully visible, hidden but loadable on demand, or off. */
+type InjectionVisibility = 'visible' | 'on-demand' | 'off';
+/** One tool-side injection rule: a default plus per-preset overrides. */
 interface McpInjectionRule {
+    /** Used when a preset has no explicit entry. */
+    default: InjectionVisibility;
+    /** Explicit overrides; an absent key follows `default`. */
+    presets: Record<string, InjectionVisibility>;
+}
+/** One Skill injection rule; Skills stay a boolean switch. */
+interface SkillInjectionRule {
     /** Used when a preset has no explicit entry. */
     default: boolean;
     /** Explicit overrides; an absent key follows `default`. */
@@ -313,22 +317,45 @@ interface McpInjectionRule {
 /**
  * Injection policy, stored by the Host beside the profile.
  *
- * Version 6 adds per-group injection for the Other tools page. MCP servers,
- * skills, and tool groups each carry their own default-plus-preset rule.
+ * Version 7 uses three-state visibility for MCP servers and tool groups;
+ * Skills keep the boolean injection rule.
  */
 interface InjectionPolicy {
-    version: 6;
-    /** Per-MCP-server injection across Agent presets. */
+    version: 7;
+    /** Per-MCP-server visibility across Agent presets. */
     mcp: Record<string, McpInjectionRule>;
     /** Per-skill injection across Agent presets, keyed by skill name. */
-    skillInjection: Record<string, McpInjectionRule>;
-    /** Per-tool-group injection across Agent presets, keyed by group id. */
+    skillInjection: Record<string, SkillInjectionRule>;
+    /** Per-tool-group visibility across Agent presets, keyed by group id. */
     toolGroups: Record<string, McpInjectionRule>;
     /**
      * Optional per-server text glyphs. A missing key falls back to the server's
      * first character; values may be one or two letters or an emoji.
      */
     icons: Record<string, string>;
+}
+/** Health of one versioned state document, for the panel's unsupported-version path. */
+interface StateDocumentInfo {
+    /** Stable document id used by the export/reset routes. */
+    id: string;
+    /** File name under the plugin state directory. */
+    file: string;
+    /** Current schema version this build writes. */
+    currentVersion: number;
+    /** Oldest schema version this build can still read and migrate. */
+    minVersion: number;
+    /** `ok` when readable (possibly migrated), otherwise unsupported or corrupt. */
+    status: 'ok' | 'unsupported' | 'corrupt';
+    /** Version found on disk, when parseable. */
+    foundVersion?: unknown;
+    /** Human-readable reason for a degraded document. */
+    reason?: string;
+    /** Raw file text, present only when the file was read. */
+    raw?: string;
+}
+/** `GET /dsh-tool-manage/state-documents` answer. */
+interface StateDocumentsResult {
+    documents: StateDocumentInfo[];
 }
 /** One Agent preset the policy editor can target. */
 interface AgentPresetInfo {
@@ -393,13 +420,14 @@ interface ToolGroupInfo {
     /** True when the group cannot be deleted (built-in or protected). */
     protected: boolean;
 }
-/** One actor a variable's permission applies to: the human at the panel, or the model. */
+
+/** Who is asking for a variable: the human at the panel, or the model. */
 type VariableActor = 'human' | 'ai';
-/** What one actor may do with one variable. */
+/** What the model may do with one variable; the human panel always has all three. */
 interface VariablePermissions {
     /** Whether the value may be read; while false the wire carries a mask instead. */
     read: boolean;
-    /** Whether the label, description, value, or permissions may be changed. */
+    /** Whether the label, description, or value may be changed. */
     write: boolean;
     /** Whether the variable may be removed. */
     delete: boolean;
@@ -424,9 +452,9 @@ interface VariableSummaryInfo {
     masked: string;
     /** The value, only when the asking actor may read it. */
     value?: string;
-    /** Both permission sets, so the editor can show and change them. */
-    permissions: Record<VariableActor, VariablePermissions>;
-    /** The asking actor's own effective permissions. */
+    /** The model's permissions, so the human panel can show and change them. */
+    permissions: VariablePermissions;
+    /** The asking actor's own effective permissions; a human always has all three. */
     can: VariablePermissions;
     createdAt: string;
     updatedAt: string;
@@ -439,80 +467,69 @@ interface VariableSaveRequest {
     description?: string;
     /** New value; absent leaves the stored value alone, an empty string clears it. */
     value?: string;
-    permissions?: {
-        human?: Partial<VariablePermissions>;
-        ai?: Partial<VariablePermissions>;
-    };
+    /** The model's permissions; only the human panel may change them. */
+    permissions?: Partial<VariablePermissions>;
 }
 
-/**
- * Session-level tool visibility state.
- *
- * The stored document is sparse: it records only explicit unlocks. Hidden is
- * the default produced by the existing policy layers; an unlocked group or
- * tool overrides a group-policy hide for the current session unless protection
- * forbids it.
- */
-/** Version this build writes. */
-declare const SESSION_VISIBILITY_VERSION = 1;
-/** Bound one session's explicit unlock lists. */
-declare const MAX_SESSION_TOOL_ENTRIES = 200;
-/** MCP server groups are namespaced because server names allow mixed case and underscores. */
-declare const MCP_GROUP_PREFIX = "mcp:";
-/** The session group id for one MCP server. */
-declare function mcpGroupId(server: string): string;
-/** Whether an id is an MCP server group id. */
-declare function isMcpGroupId(value: string): boolean;
-/** Whether an id is a valid session unlock group: a tool group or an MCP server group. */
-declare function isSessionGroupId(value: string): boolean;
-/** The canonical session-level unlock state. */
-interface SessionVisibilityState {
-    version: 1;
-    unlockedGroups: string[];
-    unlockedTools: string[];
+/** One step migrates a document from `from` to `from + 1`. */
+type SchemaMigration = (document: Record<string, unknown>) => Record<string, unknown>;
+/** Migration chain plus validation for one state document type. */
+interface VersionedCodec<T> {
+    /** Oldest readable schema version. */
+    minVersion: number;
+    /** Version this build writes. */
+    currentVersion: number;
+    /** Read the version field; absent fields may default per document. */
+    versionOf(document: Record<string, unknown>): unknown;
+    /** Ordered migration steps keyed by the source version. */
+    steps: Record<number, SchemaMigration>;
+    /** Validate and normalize a document already at `currentVersion`. */
+    normalize(document: Record<string, unknown>): T;
 }
-/** The subset the deny compiler needs from one session. */
-interface SessionToolUnlock {
-    unlockedGroups?: readonly string[];
-    unlockedTools?: readonly string[];
-}
-/** A document with no unlocks. */
-declare function emptySessionVisibilityState(): SessionVisibilityState;
-/** Validate and copy one stored session file. Structural damage throws. */
-declare function normalizeSessionVisibilityState(input: unknown): SessionVisibilityState;
-/** Result shapes returned by the session visibility tool. */
-interface SessionGroupSummary {
-    id: string;
-    name: string;
-    description?: string;
-    toolCount: number;
-    unlocked: boolean;
-}
-interface SessionGroupToolsResult {
-    groupId: string;
-    name: string;
-    description?: string;
-    unlocked: boolean;
-    visible: {
-        name: string;
-    }[];
-    hidden: {
-        name: string;
-        description: string;
-        descriptionTruncated?: boolean;
-    }[];
-}
-interface SessionToolDetail {
-    name: string;
-    description: string;
-    parameters: Record<string, unknown>;
-    group: string;
-    visible: boolean;
-}
-interface SessionToolsResult {
-    tools: SessionToolDetail[];
-    missing: string[];
-}
+/** Result of decoding one parsed state document. */
+type DecodeResult<T> = {
+    ok: true;
+    value: T;
+    fromVersion: number;
+    migrated: boolean;
+} | {
+    ok: false;
+    kind: 'unsupported';
+    foundVersion: unknown;
+    minVersion: number;
+    currentVersion: number;
+    message: string;
+} | {
+    ok: false;
+    kind: 'corrupt';
+    message: string;
+};
+/** Result of reading one state file from disk. */
+type FileReadResult<T> = {
+    ok: true;
+    value: T;
+    fromVersion: number;
+    migrated: boolean;
+    missing: boolean;
+} | Extract<DecodeResult<T>, {
+    ok: false;
+}>;
+/** Whether an error is a missing file. */
+declare function isNotFound(error: unknown): boolean;
+/** One message without a stack. */
+declare function errorMessage(error: unknown): string;
+/** Format the user-facing unsupported-version explanation. */
+declare function unsupportedMessage(fileName: string, found: unknown, minVersion: number, currentVersion: number): string;
+/** Decode one already-parsed document through the codec's chain. */
+declare function decodeVersionedDocument<T>(input: unknown, codec: VersionedCodec<T>): DecodeResult<T>;
+/** Parse JSON text and decode it. JSON syntax errors are `corrupt`. */
+declare function decodeVersionedText<T>(text: string, codec: VersionedCodec<T>): DecodeResult<T>;
+/** Read one versioned file asynchronously; a missing file yields `missing`. */
+declare function readVersionedFile<T>(path: string, codec: VersionedCodec<T>, empty: () => T): Promise<FileReadResult<T>>;
+/** Read one versioned file synchronously; a missing file yields `missing`. */
+declare function readVersionedFileSync<T>(path: string, codec: VersionedCodec<T>, empty: () => T): FileReadResult<T>;
+/** A shared empty codec for documents with no historical versions yet. */
+declare function identitySteps(currentVersion: number): Record<number, SchemaMigration>;
 
 /**
  * Read DSH's tool registry across both service generations.
@@ -552,7 +569,9 @@ declare function restrictableToolNames(tools: unknown, scope?: unknown): readonl
 declare function hasVisibleTool(tools: unknown, name: string, scope?: unknown): boolean;
 
 /** The one policy document version this build writes. */
-declare const POLICY_VERSION = 6;
+declare const POLICY_VERSION = 7;
+/** Oldest policy version readable through the migration chain. */
+declare const POLICY_MIN_VERSION = 1;
 /** The skill surface one Agent exposes to the mask. */
 interface PolicySkill {
     name: string;
@@ -589,20 +608,91 @@ interface PolicyAgent {
         };
     };
 }
-/** The Host services the policy uses. */
-interface PolicyHost {
-    on(event: string, listener: (...args: unknown[]) => void): () => void;
-    get(name: string): unknown;
-    logger?: {
-        warn(message: string): void;
-    };
-}
 /** Resolve the policy file under `$DSH_HOME`. */
 declare function policyPath(environment?: NodeJS.ProcessEnv, home?: string): string;
 /** A document with no narrowing: every preset sees everything. */
 declare function emptyPolicy(): InjectionPolicy;
+/** Migration codec for the policy document. */
+declare const POLICY_CODEC: VersionedCodec<InjectionPolicy>;
 /** Validate and copy a whole policy document, accepting every shipped version. */
 declare function normalizePolicy(input: unknown): InjectionPolicy;
+
+/**
+ * Session-level tool visibility state.
+ *
+ * The stored document is sparse: it records only explicit unlocks. Hidden is
+ * the default produced by the existing policy layers; an unlocked group or
+ * tool overrides a group-policy hide for the current session unless protection
+ * forbids it.
+ */
+
+/** Version this build writes. */
+declare const SESSION_VISIBILITY_VERSION = 1;
+/** Bound one session's explicit unlock lists. */
+declare const MAX_SESSION_TOOL_ENTRIES = 200;
+/** MCP server groups are namespaced because server names allow mixed case and underscores. */
+declare const MCP_GROUP_PREFIX = "mcp:";
+/** The session group id for one MCP server. */
+declare function mcpGroupId(server: string): string;
+/** Whether an id is an MCP server group id. */
+declare function isMcpGroupId(value: string): boolean;
+/** Whether an id is a valid session unlock group: a tool group or an MCP server group. */
+declare function isSessionGroupId(value: string): boolean;
+/** The canonical session-level unlock state. */
+interface SessionVisibilityState {
+    version: 1;
+    unlockedGroups: string[];
+    unlockedTools: string[];
+}
+/** The subset the deny compiler needs from one session. */
+interface SessionToolUnlock {
+    unlockedGroups?: readonly string[];
+    unlockedTools?: readonly string[];
+}
+/** A document with no unlocks. */
+declare function emptySessionVisibilityState(): SessionVisibilityState;
+/** Validate and copy one stored session file. Structural damage throws. */
+declare function normalizeSessionVisibilityState(input: unknown): SessionVisibilityState;
+/** One on-demand hidden group in the session catalog. */
+interface SessionCatalogGroup {
+    id: string;
+    name: string;
+    description?: string;
+    /** Hidden tools still loadable in this group. */
+    toolCount: number;
+}
+interface SessionCatalogResult {
+    groups: SessionCatalogGroup[];
+}
+/** One tool row in a group browse result. */
+interface SessionBrowseTool {
+    name: string;
+    description: string;
+    descriptionTruncated?: boolean;
+    visible: boolean;
+}
+interface SessionGroupBrowseResult {
+    groupId: string;
+    name: string;
+    description?: string;
+    visibility: InjectionVisibility;
+    tools: SessionBrowseTool[];
+}
+interface SessionLoadGroupResult {
+    groupId: string;
+    unlockedGroups: string[];
+    alreadyVisible?: boolean;
+}
+interface SessionLoadToolResult {
+    tool: string;
+    unlockedTools: string[];
+    alreadyVisible?: boolean;
+}
+
+/**
+ * Deny compilation for MCP servers, tool groups, and skills.
+ */
+
 /** Extra inputs for the per-Agent deny compilation. */
 interface CompileToolDenyOptions {
     /** Effective group for a non-MCP tool; return undefined for MCP/skill dispatchers. */
@@ -642,6 +732,15 @@ interface HiddenSkill {
  * loop through `skills/change`.
  */
 declare function compileSkillHides(policy: InjectionPolicy, presetId: string | undefined, skills: readonly PolicySkill[]): HiddenSkill[];
+
+/** The Host services the policy uses. */
+interface PolicyHost {
+    on(event: string, listener: (...args: unknown[]) => void): () => void;
+    get(name: string): unknown;
+    logger?: {
+        warn(message: string): void;
+    };
+}
 /** Live narrowing of the tool registry and skill catalog, one set per Agent. */
 declare class McpPolicyController {
     private readonly host;
@@ -704,6 +803,10 @@ declare class McpPolicyController {
     status(): PolicyStatusInfo;
     /** Persist a complete document and re-apply it to every live Agent. */
     save(input: unknown): Promise<InjectionPolicy>;
+    /** Reload from disk after an external reset; clears degraded state first. */
+    reload(): Promise<void>;
+    /** Back up the existing document and write an empty current-version policy. */
+    reset(): Promise<InjectionPolicy>;
     /** Stop the debounce timer (the Host owns the rest through effect scopes). */
     dispose(): void;
     private schedule;
@@ -929,6 +1032,7 @@ declare function listLocalSkills(roots?: SkillRootInfo[]): Promise<SkillListResu
  * @param registry - the runtime skill registry when the Host composition provides one.
  */
 declare function listSkills(registry: SkillRegistryFace | undefined, roots?: SkillRootInfo[]): Promise<SkillListResult>;
+
 /** Read one skill file, including its complete content. */
 declare function readSkillDocument(registry: SkillRegistryFace | undefined, path: string, roots?: SkillRootInfo[]): Promise<SkillDocumentInfo>;
 /** Read one runtime skill (including path-less virtual skills) by its registry name. */
@@ -943,6 +1047,45 @@ declare function saveSkillDocument(registry: SkillRegistryFace | undefined, requ
 declare function createSkillDocument(registry: SkillRegistryFace | undefined, request: SkillCreateRequest, roots?: SkillRootInfo[]): Promise<SkillDocumentInfo>;
 /** Delete a skill directory bundle or flat skill file. */
 declare function deleteSkillDocument(path: string, roots?: SkillRootInfo[]): Promise<void>;
+
+/**
+ * Minimal model-facing tool scaffolding for the Host half.
+ *
+ * The plugin ships no `@deepseek-ai/*` runtime import: a profile install
+ * resolves the plugin from the profile directory, where the Harness packages
+ * are not necessarily visible. These definitions therefore speak the registry's
+ * plain `ToolDefinition` shape directly. The helpers only narrow arguments and
+ * render canonical JSON; the registry and the executor pipeline own the rest.
+ */
+/** One model-facing text block. */
+interface ToolTextBlock {
+    type: 'text';
+    text: string;
+}
+/** The execution facts the tool bodies use. */
+interface ToolRunContextFace {
+    /** Caller-owned cancellation. */
+    signal: AbortSignal;
+    /** The Agent on whose behalf the call runs, when the executor supplies one. */
+    agent?: unknown;
+}
+/** The subset of `ToolDefinition` this plugin builds. */
+interface ToolDefinitionFace {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+    output: {
+        schema: Record<string, unknown>;
+        render(args: unknown, value: unknown): ToolTextBlock[];
+    };
+    execute(args: unknown, exec: ToolRunContextFace): Promise<unknown>;
+}
+/** A tool failure with a stable machine-readable code. */
+declare class ToolError extends Error {
+    /** Stable code the caller can branch on. */
+    readonly code: string;
+    constructor(code: string, message: string);
+}
 
 /**
  * Bind one MCP session tool call to the Agent that initiated it.
@@ -969,31 +1112,28 @@ declare class SessionCallContext {
  */
 declare function attachSessionCallContext(ctx: HostContext, context: SessionCallContext, toolName: () => string | undefined): void;
 
-/** The directory holding all session sidecar files. */
-declare function sessionsDir(environment?: NodeJS.ProcessEnv, home?: string): string;
-/** The file path for one session id. */
-declare function sessionStatePath(sessionId: string, environment?: NodeJS.ProcessEnv, home?: string): string;
-/** Load, read, quarantine, and reconcile session sidecars. */
-declare class SessionVisibilityStore {
-    private readonly dir;
-    private readonly logger?;
-    private readonly states;
-    private readonly blocked;
-    private queue;
-    constructor(dir?: string, logger?: {
-        warn(message: string): void;
-    } | undefined);
-    private filePath;
-    /** Load the startup snapshot synchronously. */
-    loadSync(): void;
-    private quarantineSync;
-    /** The in-memory state for one session; never returned by reference. */
-    state(sessionId: string): SessionVisibilityState;
-    /** Replace one session's state after a successful write. */
-    set(sessionId: string, state: SessionVisibilityState): Promise<void>;
-    /** Remove sidecars whose session no longer exists; returns removed session ids. */
-    reconcile(existing: ReadonlySet<string>): Promise<string[]>;
+/**
+ * Shared constants, shapes, and text helpers for session visibility.
+ */
+/** Code points kept from a tool or group description in compact output. */
+declare const MAX_COMPACT_DESCRIPTION = 200;
+/** The Agent shape visibility calculations need. */
+interface VisibilityAgent {
+    id: string;
+    session?: {
+        header?: {
+            agentPreset?: string;
+        };
+    };
+    ctx?: {
+        tools?: unknown;
+    };
 }
+/** Truncate text to a code-point budget, adding an ellipsis when shortened. */
+declare function truncateDescription(text: string, max?: number): {
+    text: string;
+    truncated: boolean;
+};
 
 /** One stored custom group. */
 interface ToolGroupRecord {
@@ -1038,38 +1178,19 @@ interface ToolGroupRead {
 }
 /** Resolve the group document under `$DSH_HOME`. */
 declare function toolGroupsPath(environment?: NodeJS.ProcessEnv, home?: string): string;
+/** Schema versions of the tool-group document. */
+declare const TOOL_GROUP_VERSION = 1;
+/** Versioned codec for the tool-group document. */
+declare const TOOL_GROUP_CODEC: VersionedCodec<{
+    document: ToolGroupDocument;
+    warnings: string[];
+}>;
 /** Read the document synchronously, for plugin startup. */
 declare function readToolGroupsSync(path?: string): ToolGroupRead;
 /** Read the document asynchronously, for route mutations. */
 declare function readToolGroups(path?: string): Promise<ToolGroupRead>;
 /** Atomically replace the document. */
 declare function writeToolGroups(path: string, document: ToolGroupDocument): Promise<void>;
-/** Whether a group id currently exists, including the virtual default. */
-declare function hasToolGroup(document: ToolGroupDocument, id: string): boolean;
-/** Human label for one group. */
-declare function toolGroupLabel(document: ToolGroupDocument, id: string): string;
-/** The raw stored assignment, without protection or fallback. */
-declare function assignedGroupOf(document: ToolGroupDocument, tool: string): string | undefined;
-/** The effective group after protection overrides and fallback. */
-declare function effectiveGroupOf(document: ToolGroupDocument, protection: ProtectionConfig | undefined, tool: string): string;
-/** Merge tool- and group-level locks into the capabilities the tool row shows. */
-declare function protectionOf(protection: ProtectionConfig | undefined, tool: string, group: string): {
-    group: string;
-    locked: ProtectionLock[];
-    injection: ProtectionInjection;
-};
-/** Build the group rows the Other page renders from the current inventory. */
-declare function buildToolGroups(document: ToolGroupDocument, policy: InjectionPolicy, protection: ProtectionConfig | undefined, tools: readonly string[]): ToolGroupInfo[];
-/** Synthesize the reserved PTC transport tool the panel always shows. */
-declare function runCodeTool(protection: ProtectionConfig | undefined): OtherToolInfo;
-/** Enrich one collector row with group and protection data. */
-declare function enrichTool(tool: Omit<OtherToolInfo, 'group' | 'protection' | 'enforceable'>, document: ToolGroupDocument, protection: ProtectionConfig | undefined, enforceable: boolean): OtherToolInfo;
-/** Resolve one group's display name, or undefined when it is not a group. */
-declare function groupNameOf(document: ToolGroupDocument, id: string): string | undefined;
-/** Resolve one group's description, including the virtual default group. */
-declare function groupDescriptionOf(document: ToolGroupDocument, id: string): string | undefined;
-/** Resolve one MCP virtual group's description. */
-declare function mcpDescriptionOf(document: ToolGroupDocument, server: string): string | undefined;
 /** One serialized mutation queue, local to the store. */
 declare class ToolGroupStore {
     private readonly path;
@@ -1130,40 +1251,64 @@ declare class ToolGroupStore {
     clearAssignment(toolInput: string): Promise<void>;
 }
 
-/**
- * Session-level visibility service.
- *
- * Owns the AI-facing list/query/unlock operations, the hidden-group prompt,
- * and the synchronous state lookup the deny compiler reads. Every calculation
- * uses the current group membership, policy, protection, and session state;
- * nothing is cached across a group or policy change.
- */
-
-/** How many hidden tools one group may list in the system prompt. */
-declare const MAX_PROMPT_GROUP_TOOLS = 12;
-/** Total code-point budget for the hidden-group system prompt. */
-declare const MAX_PROMPT_TEXT = 4000;
-/** Code points kept from a tool or group description in compact output. */
-declare const MAX_COMPACT_DESCRIPTION = 200;
-/** Batch limit for the `tools` action. */
-declare const MAX_TOOL_LOOKUP = 20;
-/** The Agent shape visibility calculations need. */
-interface VisibilityAgent {
-    id: string;
-    session?: {
-        header?: {
-            agentPreset?: string;
-        };
-    };
-    ctx?: {
-        tools?: unknown;
-    };
-}
-/** Truncate text to a code-point budget, adding an ellipsis when shortened. */
-declare function truncateDescription(text: string, max?: number): {
-    text: string;
-    truncated: boolean;
+/** Whether a group id currently exists, including the virtual default. */
+declare function hasToolGroup(document: ToolGroupDocument, id: string): boolean;
+/** Human label for one group. */
+declare function toolGroupLabel(document: ToolGroupDocument, id: string): string;
+/** The raw stored assignment, without protection or fallback. */
+declare function assignedGroupOf(document: ToolGroupDocument, tool: string): string | undefined;
+/** The effective group after protection overrides and fallback. */
+declare function effectiveGroupOf(document: ToolGroupDocument, protection: ProtectionConfig | undefined, tool: string): string;
+/** Merge tool- and group-level locks into the capabilities the tool row shows. */
+declare function protectionOf(protection: ProtectionConfig | undefined, tool: string, group: string): {
+    group: string;
+    locked: ProtectionLock[];
+    injection: ProtectionInjection;
 };
+/** Resolve one group's display name, or undefined when it is not a group. */
+declare function groupNameOf(document: ToolGroupDocument, id: string): string | undefined;
+/** Resolve one group's description, including the virtual default group. */
+declare function groupDescriptionOf(document: ToolGroupDocument, id: string): string | undefined;
+/** Resolve one MCP virtual group's description. */
+declare function mcpDescriptionOf(document: ToolGroupDocument, server: string): string | undefined;
+
+/** Build the group rows the Other page renders from the current inventory. */
+declare function buildToolGroups(document: ToolGroupDocument, policy: InjectionPolicy, protection: ProtectionConfig | undefined, tools: readonly string[]): ToolGroupInfo[];
+/** Synthesize the reserved PTC transport tool the panel always shows. */
+declare function runCodeTool(protection: ProtectionConfig | undefined): OtherToolInfo;
+/** Enrich one collector row with group and protection data. */
+declare function enrichTool(tool: Omit<OtherToolInfo, 'group' | 'protection' | 'enforceable'>, document: ToolGroupDocument, protection: ProtectionConfig | undefined, enforceable: boolean): OtherToolInfo;
+
+/** Versioned codec for one session sidecar document. */
+declare const SESSION_VISIBILITY_CODEC: VersionedCodec<SessionVisibilityState>;
+/** The directory holding all session sidecar files. */
+declare function sessionsDir(environment?: NodeJS.ProcessEnv, home?: string): string;
+/** The file path for one session id. */
+declare function sessionStatePath(sessionId: string, environment?: NodeJS.ProcessEnv, home?: string): string;
+/** Load, read, quarantine, and reconcile session sidecars. */
+declare class SessionVisibilityStore {
+    private readonly dir;
+    private readonly logger?;
+    private readonly states;
+    private readonly blocked;
+    private queue;
+    constructor(dir?: string, logger?: {
+        warn(message: string): void;
+    } | undefined);
+    private filePath;
+    /** Load the startup snapshot synchronously. */
+    loadSync(): void;
+    private quarantineSync;
+    /** The in-memory state for one session; never returned by reference. */
+    state(sessionId: string): SessionVisibilityState;
+    /** Replace one session's state after a successful write. */
+    set(sessionId: string, state: SessionVisibilityState): Promise<void>;
+    /** Drop one session's in-memory state (used when the cleanup removes its sidecar). */
+    forget(sessionId: string): void;
+    /** Remove sidecars whose session no longer exists; returns removed session ids. */
+    reconcile(existing: ReadonlySet<string>): Promise<string[]>;
+}
+
 /** The visibility service interface used by the Host routes/tools. */
 interface SessionVisibilityOptions {
     /** Effective group for non-MCP tools; matches the policy compiler's resolver. */
@@ -1205,77 +1350,45 @@ declare class SessionVisibilityService {
     private availableFor;
     private deniedFor;
     private groupRows;
+    /** Tool-side visibility of one group for the Agent's preset. */
+    private visibilityOf;
     private isNeverProtected;
+    private isAlwaysProtected;
     private cleanState;
     private persist;
-    /** List all tool groups with their current session unlock flag. */
-    list(sessionId: string, agent?: VisibilityAgent): SessionGroupSummary[];
-    /** Query one group: visible tools are names only, hidden tools carry compact descriptions. */
-    groupTools(sessionId: string, groupId: string, agent?: VisibilityAgent): SessionGroupToolsResult;
-    /** Query full metadata for a batch of tools; unknown names go to `missing`. */
-    tools(sessionId: string, names: readonly string[], agent?: VisibilityAgent): SessionToolsResult;
-    /** Unlock one tool group or MCP server group for this session. */
-    unlockGroup(sessionId: string, groupIdInput: string, agent?: VisibilityAgent): Promise<{
-        groupId: string;
-        unlockedGroups: string[];
-    }>;
-    /** Unlock one tool (including a single MCP tool) for this session. */
-    unlockTool(sessionId: string, toolInput: string): Promise<{
-        tool: string;
-        unlockedTools: string[];
-    }>;
-    /** Build the dynamic system-prompt context: only hidden, unlockable groups. */
+    /** Hidden-loadable members of an on-demand group that are still denied. */
+    private hiddenLoadable;
+    /** List on-demand hidden groups as a group-level catalog (no tool expansion). */
+    catalog(sessionId: string, agent?: VisibilityAgent): SessionCatalogResult;
+    /** Browse one group's tool names plus compact descriptions. */
+    browse(sessionId: string, groupIdInput: string, agent?: VisibilityAgent): SessionGroupBrowseResult;
+    /** Load one on-demand group for this session. */
+    load(sessionId: string, groupIdInput: string, agent?: VisibilityAgent): Promise<SessionLoadGroupResult>;
+    /** Load one on-demand tool (including one MCP tool) for this session. */
+    loadTool(sessionId: string, toolInput: string, agent?: VisibilityAgent): Promise<SessionLoadToolResult>;
+    /** Build the dynamic system-prompt context: only on-demand hidden groups. */
     promptText(agent?: VisibilityAgent): string;
     /** Reconcile sidecars with all known sessions when the Host exposes the query service. */
     reconcileSessions(): Promise<void>;
 }
+
+/**
+ * Dynamic hidden-group prompt context registration.
+ */
+
 /** Register the dynamic hidden-group prompt context. */
 declare function attachSessionVisibilityPrompt(ctx: HostContext, service: SessionVisibilityService): void;
 
 /**
- * Minimal model-facing tool scaffolding for the Host half.
- *
- * The plugin ships no `@deepseek-ai/*` runtime import: a profile install
- * resolves the plugin from the profile directory, where the Harness packages
- * are not necessarily visible. These definitions therefore speak the registry's
- * plain `ToolDefinition` shape directly. The helpers only narrow arguments and
- * render canonical JSON; the registry and the executor pipeline own the rest.
+ * Shared helpers for the model-facing management tools.
  */
-/** One model-facing text block. */
-interface ToolTextBlock {
-    type: 'text';
-    text: string;
-}
-/** The execution facts the tool bodies use. */
-interface ToolRunContextFace {
-    /** Caller-owned cancellation. */
-    signal: AbortSignal;
-    /** The Agent on whose behalf the call runs, when the executor supplies one. */
-    agent?: unknown;
-}
-/** The subset of `ToolDefinition` this plugin builds. */
-interface ToolDefinitionFace {
-    name: string;
-    description: string;
-    parameters: Record<string, unknown>;
-    output: {
-        schema: Record<string, unknown>;
-        render(args: unknown, value: unknown): ToolTextBlock[];
-    };
-    execute(args: unknown, exec: ToolRunContextFace): Promise<unknown>;
-}
-/** A tool failure with a stable machine-readable code. */
-declare class ToolError extends Error {
-    /** Stable code the caller can branch on. */
-    readonly code: string;
-    constructor(code: string, message: string);
-}
 
 /** Optional collaborators for the session visibility tool. */
 interface ToolManagerToolDeps {
     sessionVisibility?: SessionVisibilityService;
     sessionCallContext?: SessionCallContext;
 }
+
 /** The model-facing tool definitions this plugin exposes. */
 declare function createToolManagerTools(ctx: HostContext, policy: McpPolicyController, deps?: ToolManagerToolDeps): ToolDefinitionFace[];
 
@@ -1444,6 +1557,11 @@ interface DevTargetRead extends DevTargetsResult {
 }
 /** The path of the mark document. */
 declare function devTargetsPath(environment?: NodeJS.ProcessEnv, home?: string): string;
+/** Versioned codec for the DEV marks document. */
+declare const DEV_TARGETS_CODEC: VersionedCodec<{
+    targets: DevTarget[];
+    warnings: string[];
+}>;
 /** Validate one stored or incoming mark. */
 declare function normalizeDevTarget(raw: unknown): DevTarget | undefined;
 /** Read the mark document; a missing file yields an empty set. */
@@ -1529,6 +1647,10 @@ declare class McpStatusLog {
     clear(name?: string): void;
 }
 
+/**
+ * Shared HTTP plumbing for the tool manager routes.
+ */
+
 /** Host services the new routes need beyond the policy controller. */
 interface ToolManagerRouteDeps {
     protection: () => {
@@ -1539,6 +1661,23 @@ interface ToolManagerRouteDeps {
     /** Connection-state history recorded at the Host; absent in checks that only mount routes. */
     statusLog?: McpStatusLog;
 }
+
+/** List every user state document and its schema health. */
+declare const STATE_DOCUMENTS_PATH = "/dsh-tool-manage/state-documents";
+/** Export one state document with its raw text. */
+declare const STATE_DOCUMENT_EXPORT_PATH = "/dsh-tool-manage/state-document/export";
+/** Back up and reset one state document after explicit confirmation. */
+declare const STATE_DOCUMENT_RESET_PATH = "/dsh-tool-manage/state-document/reset";
+
+/**
+ * Host routes for the tool manager.
+ *
+ * Skills live on the Host's filesystem, so the browser asks the Host; MCP tool
+ * metadata lives in the Host's tool registry, so it too does. Every route is
+ * admitted by the web server's `required` policy (browser token plus Host/Origin
+ * trust) and speaks bounded JSON.
+ */
+
 /** Register every dsh-tool-manage route on the Host web server. */
 declare function attachToolManagerRoutes(ctx: HostContext, policy: McpPolicyController, devStore: DevTargetStore, deps: ToolManagerRouteDeps): void;
 
@@ -1762,14 +1901,38 @@ declare function toNativeToken(value: string, known: (name: string) => boolean):
  */
 declare function toSugarToken(value: string, known: (name: string) => boolean): string;
 
+/** The one metadata document version this build writes. */
+declare const VARIABLES_VERSION = 1;
+/** One variable's metadata; the value itself is in the credential store. */
+interface VariableRecord {
+    label: string;
+    description: string;
+    source: VariableSource;
+    /** The model's permissions; the human panel always has all three. */
+    permissions: VariablePermissions;
+    createdAt: string;
+    updatedAt: string;
+}
+/** The metadata document. */
+interface VariableDocument {
+    version: 1;
+    variables: Record<string, VariableRecord>;
+}
 /** Services this module reaches. */
 interface VariableHost {
     get(name: string): unknown;
 }
 /** Resolve the metadata file under `$DSH_HOME`. */
 declare function variablesPath(environment?: NodeJS.ProcessEnv, home?: string): string;
-/** What a newly created variable allows: the owner keeps everything, the model may rotate but not read or delete. */
-declare function defaultPermissions(): Record<VariableActor, VariablePermissions>;
+/**
+ * Versioned codec for the variable metadata document. Documents written before
+ * the version field existed are treated as version 1.
+ */
+declare const VARIABLES_CODEC: VersionedCodec<VariableDocument>;
+/** What a newly created variable lets the model do: rotate but not read or delete. */
+declare function defaultPermissions(): VariablePermissions;
+/** Read the metadata document; a missing file is an empty one. */
+declare function readVariableDocument(path?: string): Promise<VariableDocument>;
 /** The names the document declares, for token rewriting. */
 declare function variableNames(): Promise<(name: string) => boolean>;
 /**
@@ -1844,16 +2007,23 @@ interface IssueListOptions {
 }
 /** The path of the issues document. */
 declare function issuesPath(environment?: NodeJS.ProcessEnv, home?: string): string;
+/** Versioned codec for the issues document. */
+declare const ISSUE_CODEC: VersionedCodec<{
+    document: IssueDocument;
+    warnings: string[];
+}>;
 /** Read the document; a missing file is an empty one. */
 declare function readIssueDocument(path?: string): Promise<IssueReadResult>;
 /** Read and filter every issue. */
 declare function listIssues(options?: IssueListOptions): Promise<IssueListResult>;
+
 /**
  * Validate one reported target against the live registry and fill in what the
  * panel needs. Unknown names are rejected so a typo cannot create an orphan;
  * genuinely unidentified defects use `kind: 'unbound'`.
  */
 declare function resolveIssueTarget(ctx: HostContext, raw: IssueTarget): Promise<IssueTarget>;
+
 /** One report result. */
 interface IssueReportResult {
     issue: IssueRecord;
@@ -1922,6 +2092,56 @@ declare function updateIssueSettings(patch: {
     promptTemplate?: string;
     allowMcpDelete?: boolean;
 }, path?: string): Promise<IssueSettings>;
+
+/** The stored document version. */
+declare const PROMPT_SETTINGS_VERSION = 1;
+/** Versioned codec shared by the prompt-template settings documents. */
+declare const PROMPT_SETTINGS_CODEC: VersionedCodec<Record<string, unknown>>;
+/** One settings file's identity and limits. */
+interface PromptSettingsSpec {
+    fileName: string;
+    defaultTemplate: string;
+    maxLength: number;
+}
+/** One read plus non-fatal problems. */
+interface PromptSettingsRead {
+    promptTemplate: string;
+    warnings: string[];
+    /** True when the existing file must not be overwritten. */
+    writeBlocked: boolean;
+    /** The parsed document fields beyond `version` and `promptTemplate`. */
+    extra: Record<string, unknown>;
+}
+/** Resolve one settings document under `$DSH_HOME`. */
+declare function promptSettingsPath(fileName: string, environment?: NodeJS.ProcessEnv, home?: string): string;
+/** Read the template; a missing file yields the built-in one. */
+declare function readPromptSettings(spec: PromptSettingsSpec, path?: string): Promise<PromptSettingsRead>;
+/** Persist the template. */
+declare function savePromptSettings(spec: PromptSettingsSpec, template: string, path?: string, extra?: Record<string, unknown>): Promise<string>;
+
+/** Schema version of the skill-roots document. */
+declare const SKILL_ROOTS_VERSION = 1;
+/** Resolve the settings file under `$DSH_HOME/dsh-tool-manage`. */
+declare function skillRootsPath(environment?: NodeJS.ProcessEnv, home?: string): string;
+/** One read plus non-fatal problems and the write-blocked flag. */
+interface SkillRootsRead {
+    directories: string[];
+    warnings: string[];
+    writeBlocked: boolean;
+}
+/**
+ * Versioned codec for the skill-roots document. Documents written before the
+ * version field existed are treated as version 1.
+ */
+declare const SKILL_ROOTS_CODEC: VersionedCodec<string[]>;
+/** Read the configured directories plus the degraded-file state. */
+declare function readSkillRootsWithStatus(path?: string): Promise<SkillRootsRead>;
+/** Read the configured directories, tolerating a missing or damaged file. */
+declare function readCustomSkillDirectories(path?: string): Promise<string[]>;
+/** All roots: built-ins in display order, then custom directories. */
+declare function allSkillRoots(): Promise<SkillRootInfo[]>;
+/** Persist the custom list. Unknown fields are discarded. */
+declare function saveCustomSkillDirectories(input: unknown): Promise<string[]>;
 
 /**
  * Prompt assembly for the issue "one-click handle" flow.
@@ -2024,6 +2244,104 @@ declare function loadProtection(path?: string): Promise<{
     status: ProtectionStatusInfo;
 }>;
 
+/** Minimum delay between real cleanups. */
+declare const CLEANUP_INTERVAL_MS: number;
+/** Fallback TTL for a sidecar when `listSessions()` is unavailable. */
+declare const SIDECAR_TTL_MS: number;
+/** @deprecated alias kept for tests; same value as {@link SIDECAR_TTL_MS}. */
+declare const TTL_MS: number;
+/** Fallback maximum number of sidecars kept when `listSessions()` is unavailable. */
+declare const MAX_SIDECARS = 500;
+/** Age after which a leftover `.tmp` file is removed. */
+declare const TMP_MAX_AGE_MS: number;
+/** Age after which a `.corrupt-*` quarantine file is removed. */
+declare const CORRUPT_MAX_AGE_MS: number;
+/** Durable cleanup timestamp marker kept in the sessions directory. */
+declare const CLEANUP_MARKER = ".last-cleanup";
+/** Logger face used by the cleanup. */
+interface CleanupLogger {
+    warn(message: string): void;
+}
+/** Injected dependencies for one cleanup instance. */
+interface SidecarCleanupOptions {
+    /** Sessions sidecar directory. */
+    dir: string;
+    /** Clock, injectable for tests. */
+    now?: () => number;
+    /** Failure sink; cleanup failures never throw. */
+    logger?: CleanupLogger;
+    /**
+     * Resolve the live session ids. Return `undefined` when `sessionQuery` is
+     * unavailable so the TTL/count fallback runs instead.
+     */
+    listSessions?: () => Promise<ReadonlySet<string> | undefined> | ReadonlySet<string> | undefined;
+    /** Called after a session sidecar is removed so memory can drop the session. */
+    onRemoved?: (sessionId: string) => void;
+}
+/** What one cleanup pass removed. */
+interface CleanupResult {
+    ran: boolean;
+    removedOrphans: string[];
+    removedEmpty: string[];
+    removedByTtl: string[];
+    removedByLimit: string[];
+    removedCorrupt: string[];
+    removedTmp: string[];
+}
+/** Parse the durable marker; accept `{lastCleanupAt}` or a raw timestamp/date. */
+declare function parseCleanupMarker(text: string): number | undefined;
+/** Whether a real cleanup is due at `now`. */
+declare function isCleanupDue(lastCleanupAt: number | undefined, now: number): boolean;
+/** One single-flight, durable-marker sidecar cleanup. */
+declare class SidecarCleanup {
+    private readonly options;
+    private readonly now;
+    private timer;
+    private inFlight;
+    constructor(options: SidecarCleanupOptions);
+    /**
+     * Trigger the startup check and the 24-hour unref timer. Returns a disposer
+     * that stops the timer.
+     */
+    start(): () => void;
+    /** Stop the timer. */
+    dispose(): void;
+    /**
+     * Run the cleanup when due. Concurrent callers share the same in-flight run;
+     * failures are logged and resolved with `ran: false`.
+     */
+    maybeRun(): Promise<CleanupResult>;
+    private markerPath;
+    private readLastCleanup;
+    private writeMarker;
+    private runOnce;
+    private listSessions;
+    private readValidSidecars;
+    private removeExpired;
+    private removeSidecar;
+    private fallbackCleanup;
+}
+
+/** Probe one state document; missing files are healthy (`ok`). */
+declare function probeStateDocument(file: string, dir?: string): Promise<StateDocumentInfo | undefined>;
+/** List every registered state document with its probe result. */
+declare function listStateDocuments(dir?: string): Promise<StateDocumentsResult>;
+/** Export one state document; throws for an unknown id. */
+declare function exportStateDocument(file: string, dir?: string): Promise<StateDocumentInfo>;
+/** Dependencies needed to reset a state document. */
+interface StateDocumentResetDeps {
+    policy: McpPolicyController;
+    groups: ToolGroupStore;
+    devStore: DevTargetStore;
+    /** State directory override for tests; defaults to the resolved `$DSH_HOME` directory. */
+    dir?: string;
+}
+/**
+ * Back up one document and write an empty current-version document. The
+ * policy controller and the in-memory stores are reloaded afterwards.
+ */
+declare function resetStateDocument(file: string, deps: StateDocumentResetDeps): Promise<StateDocumentInfo>;
+
 /**
  * Health projection for persisted injection rules.
  *
@@ -2061,5 +2379,5 @@ declare function skillIssues(policy: InjectionPolicy, skills: readonly string[],
 /** Register the management routes; headless compositions without a web server simply get none. */
 declare function apply(ctx: HostContext): void;
 
-export { DEFAULT_DESCRIPTION_PROMPT_TEMPLATE, DEFAULT_ISSUE_PROMPT_TEMPLATE, DESCRIPTION_GENERATION_TIMEOUT_MS, DevTargetStore, MAX_COMPACT_DESCRIPTION, MAX_DESCRIPTION_PROMPT_TEMPLATE, MAX_DESCRIPTION_TOOLS, MAX_DESCRIPTION_TOOL_CHARS, MAX_ISSUE_DETAIL, MAX_ISSUE_EVIDENCE, MAX_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_RESOLUTION, MAX_ISSUE_TITLE, MAX_PROMPT_GROUP_TOOLS, MAX_PROMPT_TEXT, MAX_SESSION_TOOL_ENTRIES, MAX_TOOL_LOOKUP, MCP_GROUP_PREFIX, McpPolicyController, McpStatusLog, POLICY_VERSION, SESSION_VISIBILITY_VERSION, SessionCallContext, SessionVisibilityService, SessionVisibilityStore, ToolError, ToolGroupStore, ToolManagerMcpServer, apply, applySkillFields, assignedGroupOf, attachDevMode, attachMcpServer, attachSessionCallContext, attachSessionVisibilityPrompt, attachToolManagerRoutes, buildToolGroups, clampDescription, coerceMcpEntry, collectDescriptionText, collectOtherTools, compileSkillHides, compileToolDeny, countIssues, createSkillContent, createSkillDocument, createToolManagerTools, defaultDescriptionSettings, defaultIssueSettings, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteIssue, deleteSkillDocument, deleteVariable, descriptionSettingsPath, devNoticeText, devTargetsPath, diagnoseMcpServer, dshHome, effectiveGroupOf, emptyPolicy, emptySessionVisibilityState, enrichTool, entryToNative, entryToSugar, findMcpEntry, generateDescription, getIssue, getVariable, groupDescriptionOf, groupMcpTools, groupNameOf, hasToolGroup, hasVisibleTool, isInside, isMcpGroupId, isSessionGroupId, isVariableName, issueManagePublicName, issueSettingsPath, issuesPath, listIssues, listLocalSkills, listMcpServers, listSkills, listVariables, loadProtection, loadProtectionSync, matchDevTarget, mcpDescriptionOf, mcpGroupId, mcpIssues, mcpToolName, mergeMcpEntry, normalizeDevTarget, normalizeGroupDescription, normalizeGroupName, normalizeMcpEntry, normalizePolicy, normalizeProtection, normalizeSessionVisibilityState, normalizeToolGroupDocument, issueManagePublicName as ownIssueManagePublicName, sessionVisibilityPublicName as ownSessionVisibilityPublicName, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, protectionOf, protectionPath, readDescriptionSettings, readDevTargets, readIssueDocument, readIssueSettings, readMcpConfig, readRuntimeSkillDocument, readSkillDocument, readToolGroups, readToolGroupsSync, redactDiagnostic, registeredMcpServerName, removeMcpServer, renderDescriptionPrompt, renderDescriptionTools, renderIssuePrompt, reportIssue, resolveIssueTarget, resolveMcpServer, resolveServerProtection, restartMcpServer, restrictableToolNames, runCodeTool, saveDescriptionSettings, saveIssueSettings, saveSkillDocument, saveVariable, sessionStatePath, sessionVisibilityPublicName, sessionsDir, setIssueKind, setIssueSeverity, setIssueStatus, setIssueStatuses, setRegisteredMcpServerName, skillIssues, sortIssues, splitDocument, splitMcpToolName, stateDir, statePath, statusEventOf, summarizeSkillFile, toNativeToken, toSugarToken, toolDefinitions, toolGroupIssues, toolGroupLabel, toolGroupsPath, truncateDescription, updateIssue, updateIssueSettings, upsertMcpServer, variableNames, variablesPath, writeToolGroups };
-export type { IssueUpdatePatch, ProtectionConfig, ProtectionInjection, ProtectionLock, ProtectionStatusInfo, SessionGroupSummary, SessionGroupToolsResult, SessionToolDetail, SessionToolsResult, SessionVisibilityState, ToolDefinitionLike, ToolRegistryFace };
+export { CLEANUP_INTERVAL_MS, CLEANUP_MARKER, CORRUPT_MAX_AGE_MS, DEFAULT_DESCRIPTION_PROMPT_TEMPLATE, DEFAULT_ISSUE_PROMPT_TEMPLATE, DESCRIPTION_GENERATION_TIMEOUT_MS, DEV_TARGETS_CODEC, DevTargetStore, ISSUE_CODEC, MAX_COMPACT_DESCRIPTION, MAX_DESCRIPTION_PROMPT_TEMPLATE, MAX_DESCRIPTION_TOOLS, MAX_DESCRIPTION_TOOL_CHARS, MAX_ISSUE_DETAIL, MAX_ISSUE_EVIDENCE, MAX_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_RESOLUTION, MAX_ISSUE_TITLE, MAX_SESSION_TOOL_ENTRIES, MAX_SIDECARS, MCP_GROUP_PREFIX, McpPolicyController, McpStatusLog, POLICY_CODEC, POLICY_MIN_VERSION, POLICY_VERSION, PROMPT_SETTINGS_CODEC, PROMPT_SETTINGS_VERSION, SESSION_VISIBILITY_CODEC, SESSION_VISIBILITY_VERSION, SIDECAR_TTL_MS, SKILL_ROOTS_CODEC, SKILL_ROOTS_VERSION, STATE_DOCUMENTS_PATH, STATE_DOCUMENT_EXPORT_PATH, STATE_DOCUMENT_RESET_PATH, SessionCallContext, SessionVisibilityService, SessionVisibilityStore, SidecarCleanup, TMP_MAX_AGE_MS, TOOL_GROUP_CODEC, TOOL_GROUP_VERSION, TTL_MS, ToolError, ToolGroupStore, ToolManagerMcpServer, VARIABLES_CODEC, VARIABLES_VERSION, allSkillRoots, apply, applySkillFields, assignedGroupOf, attachDevMode, attachMcpServer, attachSessionCallContext, attachSessionVisibilityPrompt, attachToolManagerRoutes, buildToolGroups, clampDescription, coerceMcpEntry, collectDescriptionText, collectOtherTools, compileSkillHides, compileToolDeny, countIssues, createSkillContent, createSkillDocument, createToolManagerTools, decodeVersionedDocument, decodeVersionedText, defaultDescriptionSettings, defaultIssueSettings, defaultMcpEntry, defaultPermissions, defaultSkillRoots, deleteIssue, deleteSkillDocument, deleteVariable, descriptionSettingsPath, devNoticeText, devTargetsPath, diagnoseMcpServer, dshHome, effectiveGroupOf, emptyPolicy, emptySessionVisibilityState, enrichTool, entryToNative, entryToSugar, exportStateDocument, findMcpEntry, generateDescription, getIssue, getVariable, groupDescriptionOf, groupMcpTools, groupNameOf, hasToolGroup, hasVisibleTool, identitySteps, isCleanupDue, isInside, isMcpGroupId, isSessionGroupId, isNotFound as isStateFileNotFound, isVariableName, issueManagePublicName, issueSettingsPath, issuesPath, listIssues, listLocalSkills, listMcpServers, listSkills, listStateDocuments, listVariables, loadProtection, loadProtectionSync, matchDevTarget, mcpDescriptionOf, mcpGroupId, mcpIssues, mcpToolName, mergeMcpEntry, normalizeDevTarget, normalizeGroupDescription, normalizeGroupName, normalizeMcpEntry, normalizePolicy, normalizeProtection, normalizeSessionVisibilityState, normalizeToolGroupDocument, issueManagePublicName as ownIssueManagePublicName, sessionVisibilityPublicName as ownSessionVisibilityPublicName, parseCleanupMarker, parseSkillDocument, parseYamlScalars, policyPath, probeMcpServer, probeStateDocument, promptSettingsPath, protectionOf, protectionPath, readCustomSkillDirectories, readDescriptionSettings, readDevTargets, readIssueDocument, readIssueSettings, readMcpConfig, readPromptSettings, readRuntimeSkillDocument, readSkillDocument, readSkillRootsWithStatus, readToolGroups, readToolGroupsSync, readVariableDocument, readVersionedFile, readVersionedFileSync, redactDiagnostic, registeredMcpServerName, removeMcpServer, renderDescriptionPrompt, renderDescriptionTools, renderIssuePrompt, reportIssue, resetStateDocument, resolveIssueTarget, resolveMcpServer, resolveServerProtection, restartMcpServer, restrictableToolNames, runCodeTool, saveCustomSkillDirectories, saveDescriptionSettings, saveIssueSettings, savePromptSettings, saveSkillDocument, saveVariable, errorMessage as schemaErrorMessage, sessionStatePath, sessionVisibilityPublicName, sessionsDir, setIssueKind, setIssueSeverity, setIssueStatus, setIssueStatuses, setRegisteredMcpServerName, skillIssues, skillRootsPath, sortIssues, splitDocument, splitMcpToolName, stateDir, statePath, statusEventOf, summarizeSkillFile, toNativeToken, toSugarToken, toolDefinitions, toolGroupIssues, toolGroupLabel, toolGroupsPath, truncateDescription, unsupportedMessage, updateIssue, updateIssueSettings, upsertMcpServer, variableNames, variablesPath, writeToolGroups };
+export type { CleanupLogger, CleanupResult, DecodeResult, FileReadResult, IssueUpdatePatch, ProtectionConfig, ProtectionInjection, ProtectionLock, ProtectionStatusInfo, SchemaMigration, SessionBrowseTool, SessionCatalogGroup, SessionCatalogResult, SessionGroupBrowseResult, SessionLoadGroupResult, SessionLoadToolResult, SessionVisibilityState, SidecarCleanupOptions, StateDocumentResetDeps, ToolDefinitionLike, ToolRegistryFace, VersionedCodec };
