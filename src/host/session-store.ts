@@ -15,11 +15,22 @@ import { dirname, join } from 'node:path'
 import {
   emptySessionVisibilityState,
   normalizeSessionVisibilityState,
+  SESSION_VISIBILITY_VERSION,
   type SessionVisibilityState,
-} from '../shared/session-visibility.js'
-import { stateDir } from './state.js'
+} from '../shared/session-visibility.ts'
+import { stateDir } from './state.ts'
+import { decodeVersionedText, unsupportedMessage, type VersionedCodec } from './state-schema.ts'
 
 const SUFFIX = '.json'
+
+/** Versioned codec for one session sidecar document. */
+export const SESSION_VISIBILITY_CODEC: VersionedCodec<SessionVisibilityState> = {
+  minVersion: SESSION_VISIBILITY_VERSION,
+  currentVersion: SESSION_VISIBILITY_VERSION,
+  versionOf: (document) => document['version'],
+  steps: {},
+  normalize: (document) => normalizeSessionVisibilityState(document),
+}
 
 /** The directory holding all session sidecar files. */
 export function sessionsDir(environment: NodeJS.ProcessEnv = process.env, home = homedir()): string {
@@ -54,7 +65,7 @@ function cloneState(state: SessionVisibilityState): SessionVisibilityState {
 /** Load, read, quarantine, and reconcile session sidecars. */
 export class SessionVisibilityStore {
   private readonly states = new Map<string, SessionVisibilityState>()
-  private readonly blocked = new Set<string>()
+  private readonly blocked = new Map<string, string>()
   private queue: Promise<unknown> = Promise.resolve()
 
   constructor(
@@ -93,17 +104,23 @@ export class SessionVisibilityStore {
         text = readFileSync(path, 'utf8')
       } catch (error) {
         if (!isNotFound(error)) {
-          this.blocked.add(sessionId)
+          this.blocked.set(sessionId, `无法读取会话状态文件：${sessionId}`)
           this.logger?.warn(`dsh-tool-manage: could not read session state ${path}: ${messageOf(error)}`)
         }
         continue
       }
-      try {
-        const state = normalizeSessionVisibilityState(JSON.parse(text))
-        this.states.set(sessionId, state)
-      } catch (error) {
-        this.quarantineSync(sessionId, path, error)
+      const decoded = decodeVersionedText(text, SESSION_VISIBILITY_CODEC)
+      if (decoded.ok) {
+        this.states.set(sessionId, decoded.value)
+        continue
       }
+      if (decoded.kind === 'unsupported') {
+        const reason = unsupportedMessage(entry, decoded.foundVersion, decoded.minVersion, decoded.currentVersion)
+        this.blocked.set(sessionId, reason)
+        this.logger?.warn(`dsh-tool-manage: ${reason}`)
+        continue
+      }
+      this.quarantineSync(sessionId, path, new Error(decoded.message))
     }
   }
 
@@ -116,7 +133,7 @@ export class SessionVisibilityStore {
       this.logger?.warn(`dsh-tool-manage: session state ${path} was unreadable (${reason}); moved to ${backup}`)
     } catch (renameError) {
       if (isNotFound(renameError)) return
-      this.blocked.add(sessionId)
+      this.blocked.set(sessionId, `会话状态文件损坏且无法隔离：${sessionId}`)
       this.logger?.warn(
         `dsh-tool-manage: session state ${path} was unreadable (${reason}); could not move it aside (${messageOf(renameError)}), writes disabled`,
       )
@@ -131,7 +148,8 @@ export class SessionVisibilityStore {
 
   /** Replace one session's state after a successful write. */
   async set(sessionId: string, state: SessionVisibilityState): Promise<void> {
-    if (this.blocked.has(sessionId)) throw new Error(`会话状态文件损坏且无法隔离：${sessionId}`)
+    const blockedReason = this.blocked.get(sessionId)
+    if (blockedReason !== undefined) throw new Error(blockedReason)
     const next = cloneState(state)
     const run = this.queue.then(async () => {
       const path = this.filePath(sessionId)
@@ -143,6 +161,12 @@ export class SessionVisibilityStore {
     })
     this.queue = run.catch(() => undefined)
     await run
+  }
+
+  /** Drop one session's in-memory state (used when the cleanup removes its sidecar). */
+  forget(sessionId: string): void {
+    this.states.delete(sessionId)
+    this.blocked.delete(sessionId)
   }
 
   /** Remove sidecars whose session no longer exists; returns removed session ids. */
@@ -165,6 +189,9 @@ export class SessionVisibilityStore {
         continue
       }
       if (sessionId === '' || existing.has(sessionId)) continue
+      // A blocked session whose file could not be read or uses an unsupported
+      // version is preserved rather than deleted as an orphan.
+      if (this.blocked.has(sessionId)) continue
       const path = join(this.dir, entry)
       try {
         await unlink(path)

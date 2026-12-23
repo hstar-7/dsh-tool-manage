@@ -7,9 +7,10 @@
  *   owns `$DSH_HOME/.credentials.yaml` at `0600` with atomic, locked writes. An
  *   MCP entry stores only `${credential:NAME}`, and the MCP client resolves it
  *   at connection time — so a secret is never copied into a settings file.
- * - **Metadata** (label, description, who created it, and the human/AI
+ * - **Metadata** (label, description, who created it, and the model's
  *   read-write-delete permissions) lives in `$DSH_HOME/dsh-tool-manage/variables.json`,
- *   which holds no value at all.
+ *   which holds no value at all. The human panel always has full access; only
+ *   the model's permissions are stored, and only the human may change them.
  *
  * Permissions are enforced by this module for every caller that goes through
  * it: the panel routes act as `human`, the model's MCP tools act as `ai`. They
@@ -26,18 +27,21 @@ import type {
   VariableSaveRequest,
   VariableSource,
   VariableSummaryInfo,
-} from '../shared/contracts.js'
+} from '../shared/contracts.ts'
 import {
   isVariableName,
   mapEntryStrings,
   toNativeToken,
   toSugarToken,
   type TemplatedEntry,
-} from '../shared/variables.js'
-import { statePath } from './state.js'
+} from '../shared/variables.ts'
+import { statePath } from './state.ts'
+import { decodeVersionedText, unsupportedMessage, type VersionedCodec } from './state-schema.ts'
+import { ToolError } from './tool-kit.ts'
 
 /** The one metadata document version this build writes. */
-const DOCUMENT_VERSION = 1
+export const VARIABLES_VERSION = 1
+const DOCUMENT_VERSION = VARIABLES_VERSION
 /** Bound every free text field so a broken client cannot bloat the file. */
 const MAX_NAME = 100
 const MAX_LABEL = 200
@@ -50,7 +54,8 @@ interface VariableRecord {
   label: string
   description: string
   source: VariableSource
-  permissions: Record<VariableActor, VariablePermissions>
+  /** The model's permissions; the human panel always has all three. */
+  permissions: VariablePermissions
   createdAt: string
   updatedAt: string
 }
@@ -79,12 +84,33 @@ export function variablesPath(environment: NodeJS.ProcessEnv = process.env, home
   return statePath('variables.json', environment, home)
 }
 
-/** What a newly created variable allows: the owner keeps everything, the model may rotate but not read or delete. */
-export function defaultPermissions(): Record<VariableActor, VariablePermissions> {
-  return {
-    human: { read: true, write: true, delete: true },
-    ai: { read: false, write: true, delete: false },
+/** Validate and normalize a document already at the current version. */
+function normalizeVariableDocument(parsed: Record<string, unknown>): VariableDocument {
+  const variables = parsed['variables']
+  if (typeof variables !== 'object' || variables === null) return emptyDocument()
+  const out: Record<string, VariableRecord> = {}
+  for (const [name, record] of Object.entries(variables as Record<string, unknown>)) {
+    if (!isVariableName(name)) continue
+    out[name] = normalizeRecord(record, name)
   }
+  return { version: DOCUMENT_VERSION, variables: out }
+}
+
+/**
+ * Versioned codec for the variable metadata document. Documents written before
+ * the version field existed are treated as version 1.
+ */
+export const VARIABLES_CODEC: VersionedCodec<VariableDocument> = {
+  minVersion: VARIABLES_VERSION,
+  currentVersion: VARIABLES_VERSION,
+  versionOf: (document) => document['version'] ?? VARIABLES_VERSION,
+  steps: {},
+  normalize: (document) => normalizeVariableDocument(document),
+}
+
+/** What a newly created variable lets the model do: rotate but not read or delete. */
+export function defaultPermissions(): VariablePermissions {
+  return { read: false, write: true, delete: false }
 }
 
 /** A document with no variables. */
@@ -100,20 +126,21 @@ export function credentialsOf(host: VariableHost): CredentialsFace | undefined {
   return value as CredentialsFace
 }
 
-/** Copy one permission set, filling absent flags from the defaults. */
-function normalizePermissions(raw: unknown): Record<VariableActor, VariablePermissions> {
+/**
+ * Normalize the model's permissions. Older documents stored
+ * `{ human, ai }`; only the `ai` half is kept, flat `{ read, write, delete }`
+ * is the current shape. Absent flags fall back to the defaults.
+ */
+function normalizePermissions(raw: unknown): VariablePermissions {
   const base = defaultPermissions()
   if (typeof raw !== 'object' || raw === null) return base
-  const pick = (actor: VariableActor): VariablePermissions => {
-    const source = Reflect.get(raw, actor)
-    if (typeof source !== 'object' || source === null) return base[actor]
-    const flag = (key: keyof VariablePermissions): boolean => {
-      const value = Reflect.get(source, key)
-      return typeof value === 'boolean' ? value : base[actor][key]
-    }
-    return { read: flag('read'), write: flag('write'), delete: flag('delete') }
+  const nested = Reflect.get(raw, 'ai')
+  const source = typeof nested === 'object' && nested !== null ? nested : raw
+  const flag = (key: keyof VariablePermissions): boolean => {
+    const value = Reflect.get(source, key)
+    return typeof value === 'boolean' ? value : base[key]
   }
-  return { human: pick('human'), ai: pick('ai') }
+  return { read: flag('read'), write: flag('write'), delete: flag('delete') }
 }
 
 /** Validate and copy one stored record. */
@@ -145,16 +172,15 @@ export async function readVariableDocument(path = variablesPath()): Promise<Vari
     if (typeof error === 'object' && error !== null && Reflect.get(error, 'code') === 'ENOENT') return emptyDocument()
     throw error
   }
-  const parsed: unknown = JSON.parse(text)
-  if (typeof parsed !== 'object' || parsed === null) throw new Error('variables: the document is not an object')
-  const variables = Reflect.get(parsed, 'variables')
-  if (typeof variables !== 'object' || variables === null) return emptyDocument()
-  const out: Record<string, VariableRecord> = {}
-  for (const [name, record] of Object.entries(variables as Record<string, unknown>)) {
-    if (!isVariableName(name)) continue
-    out[name] = normalizeRecord(record, name)
+  const decoded = decodeVersionedText(text, VARIABLES_CODEC)
+  if (decoded.ok) return decoded.value
+  if (decoded.kind === 'unsupported') {
+    throw new ToolError(
+      'read_only',
+      unsupportedMessage('variables.json', decoded.foundVersion, decoded.minVersion, decoded.currentVersion),
+    )
   }
-  return { version: DOCUMENT_VERSION, variables: out }
+  throw new ToolError('read_only', `variables.json 无法解析（${decoded.message}）；已保留原文件并禁止写入。`)
 }
 
 /** Replace the metadata document atomically. */
@@ -203,8 +229,8 @@ export async function entryToSugar<T extends TemplatedEntry>(entry: T): Promise<
 
 /** The effective permissions for one actor. */
 function permissionsFor(record: VariableRecord | undefined, actor: VariableActor): VariablePermissions {
-  const permissions = record?.permissions ?? defaultPermissions()
-  return { ...permissions[actor] }
+  if (actor === 'human') return { read: true, write: true, delete: true }
+  return { ...(record?.permissions ?? defaultPermissions()) }
 }
 
 /** Build one wire row for an actor; the value is resolved only when the actor may read it. */
@@ -240,7 +266,7 @@ async function summarize(
     credential,
     masked,
     ...(value === undefined ? {} : { value }),
-    permissions: { human: { ...record.permissions.human }, ai: { ...record.permissions.ai } },
+    permissions: { ...record.permissions },
     can,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -337,10 +363,8 @@ export async function saveVariable(
       record.description = bounded(input.description.trim(), MAX_DESCRIPTION, '描述')
     }
     if (input.permissions !== undefined) {
-      record.permissions = normalizePermissions({
-        human: { ...record.permissions.human, ...(input.permissions.human ?? {}) },
-        ai: { ...record.permissions.ai, ...(input.permissions.ai ?? {}) },
-      })
+      if (actor !== 'human') throw new Error('只有人可以修改变量权限')
+      record.permissions = normalizePermissions({ ...record.permissions, ...input.permissions })
     }
     record.updatedAt = now
 

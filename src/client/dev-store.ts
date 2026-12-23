@@ -6,8 +6,8 @@
  */
 import React from 'react'
 
-import type { DevTarget, DevTargetKind } from '../shared/dev.js'
-import { fetchDevTargets, setDevTarget } from './api.js'
+import type { DevTarget, DevTargetKind } from '../shared/dev.ts'
+import { fetchDevTargets, setDevTarget } from './api.ts'
 
 const EMPTY: DevTarget[] = []
 let snapshot: DevTarget[] | null = null

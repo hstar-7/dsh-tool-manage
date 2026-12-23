@@ -8,10 +8,10 @@
  */
 import React from 'react'
 
-import type { ConfigIssue } from '../../shared/contracts.js'
-import type { Translator } from '../context.js'
-import { AlertIcon } from './icons.js'
-import { Button, EmptyState, Tag } from './primitives.js'
+import type { ConfigIssue } from '../../shared/contracts.ts'
+import type { Translator } from '../context.ts'
+import { AlertIcon } from './icons.tsx'
+import { Button, EmptyState, Tag } from './primitives.tsx'
 
 /** Props for one page's issue table. */
 export interface InvalidConfigTableProps {

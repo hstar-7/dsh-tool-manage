@@ -1,11 +1,11 @@
 /** Small token-styled controls shared by both management tabs. */
 import React from 'react'
 
-import type { VariableSummaryInfo } from '../../shared/contracts.js'
-import { VariablePicker } from './VariablePicker.js'
+import type { VariableSummaryInfo } from '../../shared/contracts.ts'
+import { VariablePicker } from './VariablePicker.tsx'
 
-import { AlertIcon, CheckIcon, CloseIcon, PlusIcon } from './icons.js'
-import type { Translator } from '../context.js'
+import { AlertIcon, CheckIcon, CloseIcon, PlusIcon } from './icons.tsx'
+import type { Translator } from '../context.ts'
 
 /** Button visual weight. */
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'

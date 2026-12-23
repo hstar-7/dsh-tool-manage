@@ -1,12 +1,12 @@
 /** The inline DEV test-mode switch used by detail pages. */
 import React from 'react'
 
-import type { DevTargetKind } from '../../shared/dev.js'
-import type { Translator } from '../context.js'
-import { useDevMark } from '../dev-store.js'
-import { HostError } from '../api.js'
-import { Switch, Tag } from './primitives.js'
-import { DevIcon } from './icons.js'
+import type { DevTargetKind } from '../../shared/dev.ts'
+import type { Translator } from '../context.ts'
+import { useDevMark } from '../dev-store.ts'
+import { HostError } from '../api.ts'
+import { Switch, Tag } from './primitives.tsx'
+import { DevIcon } from './icons.tsx'
 
 /** Props for one inline switch. */
 export interface DevToggleProps {

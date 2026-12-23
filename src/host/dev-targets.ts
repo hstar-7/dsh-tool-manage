@@ -9,10 +9,11 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 
-import type { DevTarget, DevTargetKind, DevTargetsResult } from '../shared/dev.js'
-import type { IssueTarget } from '../shared/issues.js'
-import { statePath } from './state.js'
-import { ToolError } from './tool-kit.js'
+import type { DevTarget, DevTargetKind, DevTargetsResult } from '../shared/dev.ts'
+import type { IssueTarget } from '../shared/issues.ts'
+import { statePath } from './state.ts'
+import { decodeVersionedText, unsupportedMessage, type VersionedCodec } from './state-schema.ts'
+import { ToolError } from './tool-kit.ts'
 
 /** The stored document version. */
 const DOCUMENT_VERSION = 1
@@ -31,6 +32,39 @@ interface DevTargetRead extends DevTargetsResult {
 /** The path of the mark document. */
 export function devTargetsPath(environment: NodeJS.ProcessEnv = process.env, home = homedir()): string {
   return statePath('dev-targets.json', environment, home)
+}
+
+/** Validate and normalize a document already at the current version. */
+function normalizeDevTargetsDocument(parsed: Record<string, unknown>): {
+  targets: DevTarget[]
+  warnings: string[]
+} {
+  const rawTargets = parsed['targets']
+  if (!Array.isArray(rawTargets)) throw new Error('targets 不是数组')
+  const warnings: string[] = []
+  const seen = new Set<string>()
+  const targets: DevTarget[] = []
+  for (const raw of rawTargets) {
+    const target = normalizeDevTarget(raw)
+    if (target === undefined) {
+      warnings.push('dev-targets.json 中有无效标记，已忽略')
+      continue
+    }
+    const key = `${target.kind}:${target.name}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    targets.push(target)
+  }
+  return { targets, warnings }
+}
+
+/** Versioned codec for the DEV marks document. */
+export const DEV_TARGETS_CODEC: VersionedCodec<{ targets: DevTarget[]; warnings: string[] }> = {
+  minVersion: DOCUMENT_VERSION,
+  currentVersion: DOCUMENT_VERSION,
+  versionOf: (document) => document['version'],
+  steps: {},
+  normalize: (document) => normalizeDevTargetsDocument(document),
 }
 
 /** JSON object check. */
@@ -66,6 +100,13 @@ async function quarantine(path: string, reason: string): Promise<{ warnings: str
   }
 }
 
+/** Map the codec's generic parse errors to the existing user-facing reasons. */
+function corruptReason(message: string): string {
+  if (message === 'not valid JSON') return '不是有效 JSON'
+  if (message === 'expected an object') return '不是对象'
+  return message
+}
+
 /** Read the mark document; a missing file yields an empty set. */
 export async function readDevTargets(path = devTargetsPath()): Promise<DevTargetRead> {
   let text: string
@@ -77,40 +118,20 @@ export async function readDevTargets(path = devTargetsPath()): Promise<DevTarget
     }
     throw error
   }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return { targets: [], ...(await quarantine(path, '不是有效 JSON')) }
+  const decoded = decodeVersionedText(text, DEV_TARGETS_CODEC)
+  if (decoded.ok) {
+    return { targets: decoded.value.targets, warnings: decoded.value.warnings }
   }
-  if (!isRecord(parsed)) return { targets: [], ...(await quarantine(path, '不是对象')) }
-  const version = parsed['version']
-  if (version !== DOCUMENT_VERSION) {
+  if (decoded.kind === 'unsupported') {
     return {
       targets: [],
-      warnings: [`dev-targets.json 版本 ${String(version)} 不受支持；为避免覆盖，已拒绝写入。`],
+      warnings: [
+        unsupportedMessage('dev-targets.json', decoded.foundVersion, decoded.minVersion, decoded.currentVersion),
+      ],
       writeBlocked: true,
     }
   }
-  const rawTargets = parsed['targets']
-  if (!Array.isArray(rawTargets)) {
-    return { targets: [], ...(await quarantine(path, 'targets 不是数组')) }
-  }
-  const warnings: string[] = []
-  const seen = new Set<string>()
-  const targets: DevTarget[] = []
-  for (const raw of rawTargets) {
-    const target = normalizeDevTarget(raw)
-    if (target === undefined) {
-      warnings.push('dev-targets.json 中有无效标记，已忽略')
-      continue
-    }
-    const key = `${target.kind}:${target.name}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    targets.push(target)
-  }
-  return { targets, warnings }
+  return { targets: [], ...(await quarantine(path, corruptReason(decoded.message))) }
 }
 
 /** Persist a complete mark set. */

@@ -8,10 +8,10 @@
  */
 import React from 'react'
 
-import type { VariableActor, VariablePermissions, VariableSummaryInfo } from '../../shared/contracts.js'
-import { deleteVariable, fetchVariables, saveVariable } from '../api.js'
-import type { Translator } from '../context.js'
-import { PlusIcon, SearchIcon, TrashIcon, VariableIcon } from './icons.js'
+import type { VariablePermissions, VariableSummaryInfo } from '../../shared/contracts.ts'
+import { deleteVariable, fetchVariables, saveVariable } from '../api.ts'
+import type { Translator } from '../context.ts'
+import { PlusIcon, SearchIcon, TrashIcon, VariableIcon } from './icons.tsx'
 import {
   Button,
   Callout,
@@ -24,7 +24,7 @@ import {
   Tag,
   ToastView,
   useToast,
-} from './primitives.js'
+} from './primitives.tsx'
 
 /** Props for the variables tab. */
 export interface VariablesTabProps {
@@ -42,7 +42,8 @@ interface Draft {
   description: string
   /** A value to write; empty leaves the stored value alone. */
   value: string
-  permissions: Record<VariableActor, VariablePermissions>
+  /** The model's permissions; the human panel always has full access. */
+  permissions: VariablePermissions
 }
 
 /** A fresh draft for a new variable: the model may write and rotate but not read or delete. */
@@ -52,10 +53,7 @@ function emptyDraft(): Draft {
     label: '',
     description: '',
     value: '',
-    permissions: {
-      human: { read: true, write: true, delete: true },
-      ai: { read: false, write: true, delete: false },
-    },
+    permissions: { read: false, write: true, delete: false },
   }
 }
 
@@ -66,10 +64,7 @@ function draftOf(variable: VariableSummaryInfo): Draft {
     label: variable.label,
     description: variable.description,
     value: variable.value ?? '',
-    permissions: {
-      human: { ...variable.permissions.human },
-      ai: { ...variable.permissions.ai },
-    },
+    permissions: { ...variable.permissions },
   }
 }
 
@@ -220,21 +215,14 @@ export function VariablesTab({ t, onCount }: VariablesTabProps): React.JSX.Eleme
   const permissionRow = (flag: keyof VariablePermissions): React.JSX.Element => (
     <div className="tm-permRow" key={flag}>
       <span className="tm-permName">{t(`variables.perm.${flag}`)}</span>
-      {(['human', 'ai'] as const).map((actor) => (
-        <span className="tm-permCell" key={actor}>
-          <Switch
-            checked={draft.permissions[actor][flag]}
-            disabled={!canWrite}
-            label={`${t(`variables.perm.${actor}`)} ${t(`variables.perm.${flag}`)}`}
-            onChange={(next) =>
-              setDraft({
-                ...draft,
-                permissions: { ...draft.permissions, [actor]: { ...draft.permissions[actor], [flag]: next } },
-              })
-            }
-          />
-        </span>
-      ))}
+      <span className="tm-permCell">
+        <Switch
+          checked={draft.permissions[flag]}
+          disabled={!canWrite}
+          label={`${t('variables.perm.ai')} ${t(`variables.perm.${flag}`)}`}
+          onChange={(next) => setDraft({ ...draft, permissions: { ...draft.permissions, [flag]: next } })}
+        />
+      </span>
     </div>
   )
 
@@ -281,7 +269,7 @@ export function VariablesTab({ t, onCount }: VariablesTabProps): React.JSX.Eleme
                       ) : row.configured ? null : (
                         <Tag tone="warn">{t('variables.unconfigured')}</Tag>
                       )}
-                      {row.permissions.ai.read ? null : <Tag tone="neutral">{t('variables.aiNoRead')}</Tag>}
+                      {row.permissions.read ? null : <Tag tone="neutral">{t('variables.aiNoRead')}</Tag>}
                     </span>
                   </span>
                 </button>
@@ -425,14 +413,7 @@ export function VariablesTab({ t, onCount }: VariablesTabProps): React.JSX.Eleme
                 </Section>
 
                 <Section title={t('variables.section.permissions')} hint={t('variables.section.permissionsHint')}>
-                  <div className="tm-permGrid">
-                    <div className="tm-permHead">
-                      <span />
-                      <span>{t('variables.perm.human')}</span>
-                      <span>{t('variables.perm.ai')}</span>
-                    </div>
-                    {(['read', 'write', 'delete'] as const).map(permissionRow)}
-                  </div>
+                  <div className="tm-permGrid">{(['read', 'write', 'delete'] as const).map(permissionRow)}</div>
                 </Section>
 
                 {current === undefined ? null : (

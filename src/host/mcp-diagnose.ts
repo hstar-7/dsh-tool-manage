@@ -17,10 +17,10 @@
  *   which is exactly the question the panel cannot answer; the existing probe
  *   answers "does the handshake work".
  */
-import type { McpDiagnoseResult, McpDiagnoseStream, McpServerEntry } from '../shared/contracts.js'
-import type { HostContext } from './context.js'
-import { findMcpEntry } from './mcp-config.js'
-import { credentialsOf } from './variables.js'
+import type { McpDiagnoseResult, McpDiagnoseStream, McpServerEntry } from '../shared/contracts.ts'
+import type { HostContext } from './context.ts'
+import { findMcpEntry } from './mcp-config.ts'
+import { credentialsOf } from './variables.ts'
 
 /** Credential template a stored entry keeps in place of a value. */
 const CREDENTIAL_TEMPLATE = /\$\{credential:([^}]+)\}/g

@@ -5,7 +5,7 @@
  * default entry and the cross-transport cleanup must not drift apart. Both
  * callers import this module; the manager still owns the final validation.
  */
-import type { McpReconnectConfig, McpServerEntry, McpTransport } from './contracts.js'
+import type { McpReconnectConfig, McpServerEntry, McpTransport } from './contracts.ts'
 
 /** `dsh-mcp-manager`'s key rule for a server name. */
 export const MCP_SERVER_NAME = /^[A-Za-z0-9_-]{1,32}$/

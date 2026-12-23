@@ -12,9 +12,9 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import type { ProtectionConfig, ProtectionStatusInfo } from '../shared/protection.js'
-import { normalizeProtection } from '../shared/protection.js'
-import { ISSUE_MANAGE_TOOL, SESSION_VISIBILITY_TOOL } from '../shared/identity.js'
+import type { ProtectionConfig, ProtectionStatusInfo } from '../shared/protection.ts'
+import { normalizeProtection } from '../shared/protection.ts'
+import { ISSUE_MANAGE_TOOL, SESSION_VISIBILITY_TOOL } from '../shared/identity.ts'
 
 /** Resolve the package root from either the built `lib/index.js` or `src/host`. */
 function packageRoot(): string {

@@ -5,7 +5,7 @@
  * manager's `serverName`, which may itself contain underscores, so parsing and
  * formatting stay in one place.
  */
-import type { McpToolInfo, McpToolsResult } from '../shared/contracts.js'
+import type { McpToolInfo, McpToolsResult } from '../shared/contracts.ts'
 
 /** The public-name prefix every MCP tool carries. */
 export const MCP_TOOL_PREFIX = 'mcp__'

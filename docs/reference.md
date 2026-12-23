@@ -7,12 +7,12 @@ answers:
   - 数据写到哪里？
   - 支持哪些安装方式？
 owner: hcstar
-last_check: 2026-12-22
+last_check: 2026-12-23
 sources:
-  - src/host/routes.ts
+  - src/host/routes/index.ts
   - src/host/agent-tools.ts
   - src/host/variables.ts
-  - src/host/issues.ts
+  - src/host/issues/index.ts
   - src/shared/issues.ts
   - src/host/description-settings.ts
   - src/host/description.ts
@@ -22,7 +22,12 @@ sources:
   - src/host/dev-mode.ts
   - src/shared/dev.ts
   - src/host/state.ts
-  - src/host/tool-groups.ts
+  - src/host/state-schema.ts
+  - src/host/state-documents.ts
+  - src/host/routes/state-documents.ts
+  - src/host/policy/document.ts
+  - src/host/sessions/cleanup.ts
+  - src/host/groups/index.ts
   - src/shared/tool-groups.ts
   - src/shared/protection.ts
   - protection.json
@@ -35,7 +40,7 @@ sources:
 > **不答**：路由与 Agent 工具 → [routes](routes.md)；为什么这样分层 → [architecture](architecture.md)。
 > **读我当**：确认一个文件归谁管、策略长什么样、输入上限是多少。
 > **别读我当**：只需要安装步骤 → 根目录 `README.md` 的“安装”一节。
-> **依据**：`src/host/routes.ts`、`src/host/agent-tools.ts`、`src/host/variables.ts`、`src/host/state.ts`、`package.json`（最后核对 2026-12-22）。
+> **依据**：`src/host/routes/index.ts`、`src/host/agent-tools.ts`、`src/host/variables.ts`、`src/host/state.ts`、`src/host/state-schema.ts`、`package.json`（最后核对 2026-12-23）。
 
 ## 包与安装
 
@@ -52,34 +57,42 @@ npm 包 `@hcstar/dsh-tool-manage`；DSH `>=0.2.3-alpha.2 <0.4.0`，Node `>=24.9.
 | 问题设置       | `$DSH_HOME/dsh-tool-manage/issue-settings.json`               | 本插件（0600；`{version:1,promptTemplate,allowMcpDelete}`，删除默认关闭） |
 | 描述生成模板   | `$DSH_HOME/dsh-tool-manage/description-settings.json`         | 本插件（0600；`{version:1,promptTemplate}`）                              |
 | DEV 标记       | `$DSH_HOME/dsh-tool-manage/dev-targets.json`                  | 本插件（0600；上限 1000）                                                 |
-| 变量元数据     | `$DSH_HOME/dsh-tool-manage/variables.json`                    | 本插件（0600；值由凭据库单独管理）                                        |
+| 变量元数据     | `$DSH_HOME/dsh-tool-manage/variables.json`                    | 本插件（0600；只存 AI 的读/写/删权限，值由凭据库单独管理）                |
 | 变量值         | `$DSH_HOME/.credentials.yaml`                                 | Harness 凭据库（`ctx.credentials`）                                       |
-| 工具分组       | `$DSH_HOME/dsh-tool-manage/tool-groups.json`                  | 本插件（0600；上限 50 组/1000 归属）                                      |
-| 会话级解锁状态 | `$DSH_HOME/dsh-tool-manage/sessions/<encoded-sessionId>.json` | 本插件（0600；单会话最多 200 组/200 工具）                                |
-| 保护配置       | 包内 `protection.json`                                        | 本插件随包发布；用户不可改                                                |
-| 注入策略       | `$DSH_HOME/dsh-tool-manage/policy.json`                       | 本插件（当前 v6，含 `toolGroups`）                                        |
+| 工具分组       | `$DSH_HOME/dsh-tool-manage/tool-groups.json`                  | 本插件（0600；schema v1；上限 50 组/1000 归属）                           |
+| 会话级解锁状态 | `$DSH_HOME/dsh-tool-manage/sessions/<encoded-sessionId>.json` | 本插件（0600；version 1；单会话最多 200 组/200 工具；每 24h 清理）        |
+| 保护配置       | 包内 `protection.json`                                        | 本插件随包发布；用户不可改；不纳入用户文档迁移                            |
+| 注入策略       | `$DSH_HOME/dsh-tool-manage/policy.json`                       | 本插件（当前 v7；`mcp`/`toolGroups` 三态；版本 1~7 可读）                 |
 | 自定义技能根   | `$DSH_HOME/dsh-tool-manage/skill-roots.json`                  | 本插件（0600；最多 20 个绝对路径）                                        |
 
 插件首次读取状态时会把旧的 `$DSH_HOME/tool-manager/` 迁移到 `$DSH_HOME/dsh-tool-manage/`，保留策略、变量和扫描根。
 
 ## 策略文件
 
-`policy.json` 由 Host 规范化后读写，当前 `version: 6`：
+`policy.json` 由 Host 规范化后读写，当前 `version: 7`：
 
 ```json
 {
-  "version": 6,
-  "mcp": { "my-server": { "default": true, "presets": { "standard": false } } },
+  "version": 7,
+  "mcp": { "my-server": { "default": "visible", "presets": { "standard": "on-demand" } } },
   "skillInjection": { "my-skill": { "default": true, "presets": {} } },
-  "toolGroups": { "ops": { "default": true, "presets": {} } },
+  "toolGroups": { "ops": { "default": "on-demand", "presets": {} } },
   "icons": { "my-server": "M" }
 }
 ```
 
-- `default` 是该资源对所有预设的默认注入开关；`presets` 按预设 id 覆盖。`issue_manage` 与 `session_visibility_manage` 由保护名单固定始终注入，任何注入规则都藏不掉它们。
-- `skillInjection` 按 Skill 名索引；同名 Skill 只保留优先级最高的那个。
-- `toolGroups` 按分组 id 索引；组级保护与 `run_code` 规则见 [工具分组与保护配置](tool-groups.md)。会话层解锁是独立于 `policy.json` 的临时状态，只保存解锁项（工具组或 MCP 虚拟组 `mcp:<server>`），见 [会话级工具解锁](session-visibility.md)。
+- `mcp` 与 `toolGroups` 规则的 `default`/`presets` 是工具三态 `visible` / `on-demand` / `off`；缺省 `default` 为 `visible`。`off` 完全不可见且不能被会话解锁，`on-demand` 默认隐藏但可由会话加载。
+- `skillInjection` 按 Skill 名索引，仍为布尔开关（缺省 `true`）；同名 Skill 只保留优先级最高的那个。
+- `protection.always` / `never` 是工具/组之外的最外层硬覆盖；`issue_manage` 与 `session_visibility_manage` 由保护名单固定始终注入，任何注入规则都藏不掉它们。
+- `toolGroups` 按分组 id 索引；组级保护与 `run_code` 规则见 [工具分组与保护配置](tool-groups.md)。会话层解锁独立于 `policy.json`，只保存解锁项（工具组或 `mcp:<server>`），见 [会话级按需加载](session-visibility.md)。
 - `icons` 是可选图标，缺省回退到服务名首字符。
+
+### 版本、迁移与弃读
+
+- `policy.json`：`minVersion = 1`、`currentVersion = 7`；版本 1/3/4/5/6 可读，缺 `version` 按 6；v1/v3 丢弃旧注入映射，v4/v5 无 `toolGroups`（v5→v6 补空），v6→v7 将布尔规则转为 `true → visible`、`false → on-demand`（`skillInjection` 不变）。
+- 其他用户状态文档（`src/host/state-schema.ts` 的 `VersionedCodec` 读取解析 → 版本校验 → 逐级迁移 → normalize，写入统一当前版本）：`tool-groups.json`、`issues.json`、`issue-settings.json`、`description-settings.json`、`dev-targets.json`、`variables.json`、`skill-roots.json` 当前/最低均为 1；`sessions/*.json` 当前/最低均为 1。`variables.json` 与 `skill-roots.json` 缺 `version` 按 1；其余文档缺 `version` 视为不支持。
+- 不支持版本（低于 min 或高于 current）：保留原文件并禁止写入；损坏 JSON：`policy`/`tool-groups`/`issues`/`issue-settings`/`description-settings`/`dev-targets`/会话侧车隔离为 `.corrupt-*`（无法隔离则禁写），`variables`/`skill-roots` 保留原文件并禁止写入。`protection.json` 是包内随包配置，不纳入用户状态文档迁移。
+- 状态文档接口：`GET /dsh-tool-manage/state-documents` 返回 8 个文档的 `id`/`file`/`currentVersion`/`minVersion`/`status`（`ok`/`unsupported`/`corrupt`）与可选 `foundVersion`/`reason`/`raw`；`POST /dsh-tool-manage/state-document/export`（`{file}`）返回含 `raw` 的 `document`；`POST /dsh-tool-manage/state-document/reset`（`{file, confirm:true}`，否则 400）先备份 `<file>.bak-<timestamp>` 再写空且当前版本文档（policy 由 controller 备份并写空 v7，groups/dev 重载内存）。面板顶部 `StateDocumentBanner` 对非 `ok` 文档显示原因与支持范围，提供复制原始数据与二次确认重置。
 
 ## 文件与输入边界
 

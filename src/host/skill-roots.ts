@@ -6,17 +6,21 @@
  * dsh-tool-manage state directory, not in the visibility policy: it is a discovery
  * setting, not a per-preset rule.
  */
-import { createHash } from 'node:crypto'
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { createHash, randomBytes } from 'node:crypto'
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, normalize } from 'node:path'
 
-import type { SkillRootInfo } from '../shared/contracts.js'
-import { defaultSkillRoots } from './skills.js'
-import { statePath } from './state.js'
+import type { SkillRootInfo } from '../shared/contracts.ts'
+import { defaultSkillRoots } from './skills/index.ts'
+import { statePath } from './state.ts'
+import { decodeVersionedText, unsupportedMessage, type VersionedCodec } from './state-schema.ts'
+import { ToolError } from './tool-kit.ts'
 
 /** Bound the configured list. */
 const MAX_CUSTOM_ROOTS = 20
+/** Schema version of the skill-roots document. */
+export const SKILL_ROOTS_VERSION = 1
 
 /** Stable key for a custom path; survives reordering. */
 function customKey(path: string): string {
@@ -26,6 +30,41 @@ function customKey(path: string): string {
 /** Resolve the settings file under `$DSH_HOME/dsh-tool-manage`. */
 export function skillRootsPath(environment: NodeJS.ProcessEnv = process.env, home = homedir()): string {
   return statePath('skill-roots.json', environment, home)
+}
+
+/** One read plus non-fatal problems and the write-blocked flag. */
+export interface SkillRootsRead {
+  directories: string[]
+  warnings: string[]
+  writeBlocked: boolean
+}
+
+/** Validate and normalize a document already at the current version. */
+function normalizeSkillRootsDocument(parsed: Record<string, unknown>): string[] {
+  const list = parsed['directories']
+  if (!Array.isArray(list)) throw new Error('directories 不是数组')
+  const out: string[] = []
+  for (const entry of list) {
+    try {
+      const path = normalizeDirectory(entry)
+      if (!out.includes(path)) out.push(path)
+    } catch {
+      // Ignore one bad entry rather than losing every configured root.
+    }
+  }
+  return out.slice(0, MAX_CUSTOM_ROOTS)
+}
+
+/**
+ * Versioned codec for the skill-roots document. Documents written before the
+ * version field existed are treated as version 1.
+ */
+export const SKILL_ROOTS_CODEC: VersionedCodec<string[]> = {
+  minVersion: SKILL_ROOTS_VERSION,
+  currentVersion: SKILL_ROOTS_VERSION,
+  versionOf: (document) => document['version'] ?? SKILL_ROOTS_VERSION,
+  steps: {},
+  normalize: (document) => normalizeSkillRootsDocument(document),
 }
 
 /** Normalize one user-supplied absolute directory. */
@@ -39,32 +78,42 @@ function normalizeDirectory(input: unknown): string {
   return normalized
 }
 
-/** Read the configured directories, tolerating a missing or damaged file. */
-export async function readCustomSkillDirectories(): Promise<string[]> {
+/** Read the configured directories plus the degraded-file state. */
+export async function readSkillRootsWithStatus(path = skillRootsPath()): Promise<SkillRootsRead> {
   let raw: string
   try {
-    raw = await readFile(skillRootsPath(), 'utf8')
-  } catch {
-    return []
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null) return []
-    const list = Reflect.get(parsed, 'directories')
-    if (!Array.isArray(list)) return []
-    const out: string[] = []
-    for (const entry of list) {
-      try {
-        const path = normalizeDirectory(entry)
-        if (!out.includes(path)) out.push(path)
-      } catch {
-        // Ignore one bad entry rather than losing every configured root.
-      }
+    raw = await readFile(path, 'utf8')
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && Reflect.get(error, 'code') === 'ENOENT') {
+      return { directories: [], warnings: [], writeBlocked: false }
     }
-    return out.slice(0, MAX_CUSTOM_ROOTS)
-  } catch {
-    return []
+    return {
+      directories: [],
+      warnings: [`skill-roots.json 无法读取：${error instanceof Error ? error.message : String(error)}`],
+      writeBlocked: true,
+    }
   }
+  const decoded = decodeVersionedText(raw, SKILL_ROOTS_CODEC)
+  if (decoded.ok) return { directories: decoded.value, warnings: [], writeBlocked: false }
+  if (decoded.kind === 'unsupported') {
+    return {
+      directories: [],
+      warnings: [
+        unsupportedMessage('skill-roots.json', decoded.foundVersion, decoded.minVersion, decoded.currentVersion),
+      ],
+      writeBlocked: true,
+    }
+  }
+  return {
+    directories: [],
+    warnings: [`skill-roots.json 无法解析（${decoded.message}）；已保留原文件并禁止写入。`],
+    writeBlocked: true,
+  }
+}
+
+/** Read the configured directories, tolerating a missing or damaged file. */
+export async function readCustomSkillDirectories(path = skillRootsPath()): Promise<string[]> {
+  return (await readSkillRootsWithStatus(path)).directories
 }
 
 /** Fill the volatile `exists` flag without changing the stable identity. */
@@ -106,7 +155,16 @@ export async function saveCustomSkillDirectories(input: unknown): Promise<string
     if (out.length > MAX_CUSTOM_ROOTS) throw new Error(`最多配置 ${String(MAX_CUSTOM_ROOTS)} 个扫描目录`)
   }
   const file = skillRootsPath()
+  const current = await readSkillRootsWithStatus(file)
+  if (current.writeBlocked) {
+    throw new ToolError('read_only', current.warnings.join('；') || 'skill-roots.json 当前不可写')
+  }
   await mkdir(dirname(file), { recursive: true })
-  await writeFile(file, `${JSON.stringify({ version: 1, directories: out }, null, 2)}\n`, 'utf8')
+  const temporary = `${file}.${String(process.pid)}.${randomBytes(3).toString('hex')}.tmp`
+  await writeFile(temporary, `${JSON.stringify({ version: SKILL_ROOTS_VERSION, directories: out }, null, 2)}\n`, {
+    encoding: 'utf8',
+    mode: 0o600,
+  })
+  await rename(temporary, file)
   return out
 }

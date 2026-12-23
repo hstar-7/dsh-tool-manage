@@ -5,7 +5,7 @@
  * literal placeholder replacement. Group and MCP tool text is never re-scanned
  * for placeholders.
  */
-import { MAX_GROUP_DESCRIPTION } from './tool-groups.js'
+import { MAX_GROUP_DESCRIPTION } from './tool-groups.ts'
 
 /** Built-in template used until the user saves their own. */
 export const DEFAULT_DESCRIPTION_PROMPT_TEMPLATE = `请根据下面的工具清单，写一段简洁的中文概述，说明这组工具的主要用途和适用场景。

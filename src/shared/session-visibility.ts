@@ -7,7 +7,8 @@
  * forbids it.
  */
 
-import { MCP_SERVER_NAME } from './mcp.js'
+import type { InjectionVisibility } from './contracts/visibility.ts'
+import { MCP_SERVER_NAME } from './mcp.ts'
 
 /** Version this build writes. */
 export const SESSION_VISIBILITY_VERSION = 1
@@ -89,33 +90,43 @@ export function normalizeSessionVisibilityState(input: unknown): SessionVisibili
   return { version: SESSION_VISIBILITY_VERSION, unlockedGroups, unlockedTools }
 }
 
-/** Result shapes returned by the session visibility tool. */
-export interface SessionGroupSummary {
+/** One on-demand hidden group in the session catalog. */
+export interface SessionCatalogGroup {
   id: string
   name: string
   description?: string
+  /** Hidden tools still loadable in this group. */
   toolCount: number
-  unlocked: boolean
 }
 
-export interface SessionGroupToolsResult {
-  groupId: string
-  name: string
-  description?: string
-  unlocked: boolean
-  visible: { name: string }[]
-  hidden: { name: string; description: string; descriptionTruncated?: boolean }[]
+export interface SessionCatalogResult {
+  groups: SessionCatalogGroup[]
 }
 
-export interface SessionToolDetail {
+/** One tool row in a group browse result. */
+export interface SessionBrowseTool {
   name: string
   description: string
-  parameters: Record<string, unknown>
-  group: string
+  descriptionTruncated?: boolean
   visible: boolean
 }
 
-export interface SessionToolsResult {
-  tools: SessionToolDetail[]
-  missing: string[]
+export interface SessionGroupBrowseResult {
+  groupId: string
+  name: string
+  description?: string
+  visibility: InjectionVisibility
+  tools: SessionBrowseTool[]
+}
+
+export interface SessionLoadGroupResult {
+  groupId: string
+  unlockedGroups: string[]
+  alreadyVisible?: boolean
+}
+
+export interface SessionLoadToolResult {
+  tool: string
+  unlockedTools: string[]
+  alreadyVisible?: boolean
 }

@@ -7,8 +7,8 @@
  */
 import React from 'react'
 
-import type { VariableSummaryInfo } from '../../shared/contracts.js'
-import type { Translator } from '../context.js'
+import type { VariableSummaryInfo } from '../../shared/contracts.ts'
+import type { Translator } from '../context.ts'
 
 /** Props shared by the picker and the wrapped fields. */
 export interface VariablePickerProps {

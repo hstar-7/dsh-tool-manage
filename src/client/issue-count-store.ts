@@ -9,7 +9,7 @@
  */
 import React from 'react'
 
-import { fetchIssueCounts } from './api.js'
+import { fetchIssueCounts } from './api.ts'
 
 /** How often the sidebar badge re-reads counts while mounted. */
 const POLL_MS = 30_000

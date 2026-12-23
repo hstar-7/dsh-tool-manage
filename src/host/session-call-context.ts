@@ -6,7 +6,7 @@
  * own session tool serializes those calls and records `exec.agent.id` while
  * the nested MCP request reaches our in-Host server.
  */
-import type { HostContext } from './context.js'
+import type { HostContext } from './context.ts'
 
 /** The narrow shape read from a `tools/execute` waterfall call. */
 interface DispatchShape {

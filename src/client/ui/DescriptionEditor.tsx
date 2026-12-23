@@ -1,11 +1,11 @@
 /** Shared inline description editor with a one-click AI generation button. */
 import React from 'react'
 
-import type { DescriptionGenerateResult, DescriptionTargetKind } from '../../shared/contracts.js'
-import { HostError, generateDescription } from '../api.js'
-import type { Translator } from '../context.js'
-import { SparkIcon } from './icons.js'
-import { Button, Spinner } from './primitives.js'
+import type { DescriptionGenerateResult, DescriptionTargetKind } from '../../shared/contracts.ts'
+import { HostError, generateDescription } from '../api.ts'
+import type { Translator } from '../context.ts'
+import { SparkIcon } from './icons.tsx'
+import { Button, Spinner } from './primitives.tsx'
 
 /** Small secondary button that asks the Host to write a description. */
 export function DescriptionAiButton({

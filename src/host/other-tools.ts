@@ -6,9 +6,9 @@
  * the Host global plane defines it, and which live preset scopes can see it.
  * MCP tools belong to the MCP tab and are filtered out here.
  */
-import type { OtherToolInfo } from '../shared/contracts.js'
-import { MCP_TOOL_PREFIX } from './mcp-tools.js'
-import { toolDefinitions, type ToolDefinitionLike, type ToolRegistryFace } from './tool-registry.js'
+import type { OtherToolInfo } from '../shared/contracts.ts'
+import { MCP_TOOL_PREFIX } from './mcp-tools.ts'
+import { toolDefinitions, type ToolDefinitionLike, type ToolRegistryFace } from './tool-registry.ts'
 
 /** Bound the rendered answer so a pathological registry cannot flood the panel. */
 const MAX_TOOLS = 500

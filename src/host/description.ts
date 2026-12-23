@@ -5,7 +5,7 @@
  * `llm` and `agentDefaultModel` services at call time, so the generation
  * follows whatever model the user configured.
  */
-import { clampDescription } from '../shared/description-prompt.js'
+import { clampDescription } from '../shared/description-prompt.ts'
 
 /** Minimal shape of one streamed LLM chunk the collector reads. */
 interface LlmChunkLike {

@@ -1,7 +1,7 @@
 /** Sidebar row badge: the number of issues still waiting for triage. */
 import React from 'react'
 
-import { useOpenIssueCount } from '../issue-count-store.js'
+import { useOpenIssueCount } from '../issue-count-store.ts'
 
 /** Largest count spelled out; larger counts show this number followed by `+`. */
 const MAX_SHOWN = 99

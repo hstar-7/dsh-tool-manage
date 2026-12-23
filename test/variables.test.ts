@@ -7,9 +7,9 @@
  * real secret is written.
  */
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
 
 import {
@@ -161,14 +161,55 @@ test('a failing credential read is reported as unavailable, not as a missing val
   assert.equal(row.credential, 'unavailable')
 })
 
-test('permissions are merged per actor and stored with the metadata', async () => {
+test('only the model permissions are stored, merged per flag, and the human always has all three', async () => {
   const { host } = fakeHost()
-  await saveVariable(host, { name: 'MIX', permissions: { ai: { read: true } } }, 'human')
+  await saveVariable(host, { name: 'MIX', permissions: { read: true } }, 'human')
   const row = await getVariable(host, 'MIX', 'human')
-  assert.deepEqual(row.permissions.ai, { read: true, write: true, delete: false })
-  assert.deepEqual(row.permissions.human, { read: true, write: true, delete: true })
+  assert.deepEqual(row.permissions, { read: true, write: true, delete: false })
+  assert.deepEqual(row.can, { read: true, write: true, delete: true })
   const asModel = await getVariable(host, 'MIX', 'ai')
   assert.equal(asModel.can.read, true)
+})
+
+test('the model cannot change its own permissions', async () => {
+  const { host } = fakeHost()
+  await saveVariable(host, { name: 'LOCKED', value: 'v' }, 'human')
+  await assert.rejects(saveVariable(host, { name: 'LOCKED', permissions: { read: true } }, 'ai'), /只有人/)
+  const row = await getVariable(host, 'LOCKED', 'human')
+  assert.deepEqual(row.permissions, { read: false, write: true, delete: false })
+  assert.equal(row.value, 'v')
+})
+
+test('older { human, ai } metadata keeps the ai half and drops the human half', async () => {
+  const { host } = fakeHost()
+  await mkdir(dirname(variablesPath()), { recursive: true })
+  await writeFile(
+    variablesPath(),
+    JSON.stringify({
+      version: 1,
+      variables: {
+        LEGACY: {
+          label: '',
+          description: '',
+          source: 'manual',
+          permissions: {
+            human: { read: false, write: false, delete: false },
+            ai: { read: true, write: false, delete: true },
+          },
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      },
+    }),
+  )
+  const row = await getVariable(host, 'LEGACY', 'human')
+  assert.deepEqual(row.permissions, { read: true, write: false, delete: true })
+  assert.deepEqual(row.can, { read: true, write: true, delete: true })
+  await saveVariable(host, { name: 'LEGACY', description: 'updated' }, 'human')
+  const raw = JSON.parse(await readFile(variablesPath(), 'utf8')) as {
+    variables: Record<string, { permissions: unknown }>
+  }
+  assert.deepEqual(raw.variables['LEGACY']?.permissions, { read: true, write: false, delete: true })
 })
 
 test('names are POSIX identifiers, references are not stolen, and the document lands under DSH_HOME', async () => {

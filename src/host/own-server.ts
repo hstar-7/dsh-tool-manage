@@ -6,7 +6,7 @@
  * one module lets the protection resolver, prompt, DEV hook, and session-call
  * wrapper agree without importing the server implementation.
  */
-import { ISSUE_MANAGE_TOOL, SESSION_VISIBILITY_TOOL } from '../shared/identity.js'
+import { ISSUE_MANAGE_TOOL, SESSION_VISIBILITY_TOOL } from '../shared/identity.ts'
 
 let registeredServerName: string | undefined
 

@@ -6,7 +6,7 @@
  * owns the file; this module owns validation and the wire shape.
  */
 
-import { MCP_SERVER_NAME } from './mcp.js'
+import { MCP_SERVER_NAME } from './mcp.ts'
 
 /** The built-in group every unassigned tool falls into. */
 export const DEFAULT_GROUP_ID = 'default'

@@ -11,14 +11,14 @@ import './style.css'
 
 import React from 'react'
 
-import { PANEL_ID } from '../shared/identity.js'
-import type { ClientContext, ConfigFormHandle, McpManagerRemote, UiWorkspaceFace, WorkspacesFace } from './context.js'
-import { en, zh } from './locales.js'
-import { IssueBadge } from './ui/IssueBadge.js'
-import { SlidersIcon } from './ui/icons.js'
-import { PanelBoundary } from './ui/PanelBoundary.js'
-import { ToolManagerPage } from './ui/Page.js'
-import type { ToolManagerPageProps } from './ui/Page.js'
+import { PANEL_ID } from '../shared/identity.ts'
+import type { ClientContext, ConfigFormHandle, McpManagerRemote, UiWorkspaceFace, WorkspacesFace } from './context.ts'
+import { en, zh } from './locales.ts'
+import { IssueBadge } from './ui/IssueBadge.tsx'
+import { SlidersIcon } from './ui/icons.tsx'
+import { PanelBoundary } from './ui/PanelBoundary.tsx'
+import { ToolManagerPage } from './ui/Page.tsx'
+import type { ToolManagerPageProps } from './ui/Page.tsx'
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'toolManager'

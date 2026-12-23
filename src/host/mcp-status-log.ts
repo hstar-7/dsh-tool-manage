@@ -10,7 +10,7 @@
  * Nothing is persisted: this is diagnostic context, not configuration, and a
  * Host restart legitimately forgets it.
  */
-import type { McpStatusEvent } from '../shared/contracts.js'
+import type { McpStatusEvent } from '../shared/contracts.ts'
 
 /** Transitions retained per server. */
 const MAX_PER_SERVER = 40

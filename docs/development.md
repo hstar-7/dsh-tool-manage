@@ -7,7 +7,7 @@ answers:
   - 从 GitHub 安装为什么不需要 allowBuilds？
   - lib/ 什么时候提交？
 owner: hcstar
-last_check: 2026-12-16
+last_check: 2026-12-23
 sources:
   - package.json
   - scripts/check-client-bundle.mjs
@@ -22,7 +22,7 @@ sources:
 > **不答**：发版流程 → [releasing](releasing.md)；架构 → [architecture](architecture.md)。
 > **读我当**：第一次改这个仓库，或 UI 改完要确认真的生效。
 > **别读我当**：只是安装给最终用户 → 根目录 `README.md`。
-> **依据**：`package.json`、`scripts/check-client-bundle.mjs`、`scripts/check-docs.sh`、`.github/workflows/ci.yml`（最后核对 2026-12-15）。
+> **依据**：`package.json`、`scripts/check-client-bundle.mjs`、`scripts/check-docs.sh`、`.github/workflows/ci.yml`（最后核对 2026-12-23）。
 
 ## 环境
 
@@ -57,7 +57,7 @@ pnpm docs:check   # bash scripts/check-docs.sh
 | `src/shared/` | HTTP/工具契约、路由基名、变量名规则、MCP 类型          |
 | `build/`      | 从 dsh-workspace 复制并固定版本的 tsup 构建预设        |
 | `scripts/`    | 客户端 bundle 契约检查、release notes、文档检查        |
-| `test/`       | `node:test` 单元/集成测试（42 个）                     |
+| `test/`       | `node:test` 单元/集成测试（176 个）                    |
 
 Host 与 Client 的边界由 ESLint 的 `no-restricted-imports` 强制：`shared` 不能 import Node/React/Host/Client，`client` 不能 import Node/Host，`host` 不能 import React/Client。改代码前先看 [architecture](architecture.md)。
 

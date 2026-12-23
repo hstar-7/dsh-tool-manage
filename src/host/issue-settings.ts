@@ -6,11 +6,11 @@
  */
 import { homedir } from 'node:os'
 
-import type { IssueSettings } from '../shared/issues.js'
-import { DEFAULT_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_PROMPT_TEMPLATE } from '../shared/issue-prompt.js'
-import { promptSettingsPath, readPromptSettings, savePromptSettings } from './prompt-settings.js'
-import type { PromptSettingsSpec } from './prompt-settings.js'
-import { ToolError } from './tool-kit.js'
+import type { IssueSettings } from '../shared/issues.ts'
+import { DEFAULT_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_PROMPT_TEMPLATE } from '../shared/issue-prompt.ts'
+import { promptSettingsPath, readPromptSettings, savePromptSettings } from './prompt-settings.ts'
+import type { PromptSettingsSpec } from './prompt-settings.ts'
+import { ToolError } from './tool-kit.ts'
 
 /** The file identity the shared prompt-settings reader/writer uses. */
 const SPEC: PromptSettingsSpec = {

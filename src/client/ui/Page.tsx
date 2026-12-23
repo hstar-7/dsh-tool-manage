@@ -1,14 +1,14 @@
 /** The global panel: one header and preserved tabs. */
 import React from 'react'
 
-import { VERSION } from '../../shared/version.js'
-import type { ConfigFormHandle, McpManagerRemote, Translator, UiWorkspaceFace, WorkspacesFace } from '../context.js'
-import { useOpenIssueCount } from '../issue-count-store.js'
-import { IssuesTab } from './IssuesTab.js'
-import { McpTab } from './McpTab.js'
-import { PanelBoundary } from './PanelBoundary.js'
-import { SkillsTab } from './SkillsTab.js'
-import { SettingsModal } from './SettingsModal.js'
+import { VERSION } from '../../shared/version.ts'
+import type { ConfigFormHandle, McpManagerRemote, Translator, UiWorkspaceFace, WorkspacesFace } from '../context.ts'
+import { useOpenIssueCount } from '../issue-count-store.ts'
+import { IssuesTab } from './issues/IssuesTab.tsx'
+import { McpTab } from './mcp/McpTab.tsx'
+import { PanelBoundary } from './PanelBoundary.tsx'
+import { SkillsTab } from './skills/SkillsTab.tsx'
+import { SettingsModal } from './settings/SettingsModal.tsx'
 import {
   AlertIcon,
   BookIcon,
@@ -18,9 +18,10 @@ import {
   TerminalIcon,
   VariableIcon,
   WrenchIcon,
-} from './icons.js'
-import { OtherTab } from './OtherTab.js'
-import { VariablesTab } from './VariablesTab.js'
+} from './icons.tsx'
+import { OtherTab } from './other/OtherTab.tsx'
+import { StateDocumentBanner } from './StateDocumentBanner.tsx'
+import { VariablesTab } from './VariablesTab.tsx'
 
 /** Props injected by the main-slot registration. */
 export interface ToolManagerPageProps {
@@ -168,6 +169,8 @@ export function ToolManagerPage({
           </button>
         </div>
       </header>
+
+      <StateDocumentBanner t={t} />
 
       <div className="tm-panels">
         <div className="tm-panel" hidden={tab !== 'mcp'}>

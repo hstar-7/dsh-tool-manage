@@ -8,11 +8,21 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 
-import { statePath } from './state.js'
-import { ToolError } from './tool-kit.js'
+import { statePath } from './state.ts'
+import { decodeVersionedText, unsupportedMessage, type VersionedCodec } from './state-schema.ts'
+import { ToolError } from './tool-kit.ts'
 
 /** The stored document version. */
 export const PROMPT_SETTINGS_VERSION = 1
+
+/** Versioned codec shared by the prompt-template settings documents. */
+export const PROMPT_SETTINGS_CODEC: VersionedCodec<Record<string, unknown>> = {
+  minVersion: PROMPT_SETTINGS_VERSION,
+  currentVersion: PROMPT_SETTINGS_VERSION,
+  versionOf: (document) => document['version'],
+  steps: {},
+  normalize: (document) => document,
+}
 
 /** One settings file's identity and limits. */
 export interface PromptSettingsSpec {
@@ -76,6 +86,13 @@ async function quarantine(
   }
 }
 
+/** Map the codec's generic parse errors to the existing user-facing reasons. */
+function corruptReason(message: string): string {
+  if (message === 'not valid JSON') return '不是有效 JSON'
+  if (message === 'expected an object') return '不是对象'
+  return message
+}
+
 /** Read the template; a missing file yields the built-in one. */
 export async function readPromptSettings(
   spec: PromptSettingsSpec,
@@ -90,23 +107,18 @@ export async function readPromptSettings(
     }
     throw error
   }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return { ...defaultRead(spec), ...(await quarantine(spec, path, '不是有效 JSON')) }
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    return { ...defaultRead(spec), ...(await quarantine(spec, path, '不是对象')) }
-  }
-  const version = Reflect.get(parsed, 'version')
-  if (version !== PROMPT_SETTINGS_VERSION) {
-    return {
-      ...defaultRead(spec),
-      warnings: [`${spec.fileName} 版本 ${String(version)} 不受支持；为避免覆盖，已拒绝写入。`],
-      writeBlocked: true,
+  const decoded = decodeVersionedText(text, PROMPT_SETTINGS_CODEC)
+  if (!decoded.ok) {
+    if (decoded.kind === 'unsupported') {
+      return {
+        ...defaultRead(spec),
+        warnings: [unsupportedMessage(spec.fileName, decoded.foundVersion, decoded.minVersion, decoded.currentVersion)],
+        writeBlocked: true,
+      }
     }
+    return { ...defaultRead(spec), ...(await quarantine(spec, path, corruptReason(decoded.message))) }
   }
+  const parsed = decoded.value
   const template = Reflect.get(parsed, 'promptTemplate')
   if (typeof template !== 'string' || template.trim() === '' || template.length > spec.maxLength) {
     return {

@@ -10,19 +10,21 @@
  *
  * @module @hcstar/dsh-tool-manage
  */
-import type { HostContext } from './context.js'
-import { attachDevMode } from './dev-mode.js'
-import { DevTargetStore } from './dev-targets.js'
-import { attachMcpServer } from './mcp-server.js'
-import { McpStatusLog } from './mcp-status-log.js'
-import { registeredMcpServerName, sessionVisibilityPublicName } from './own-server.js'
-import { McpPolicyController, policyPath } from './policy.js'
-import { loadProtectionSync, protectionPath, resolveServerProtection } from './protection.js'
-import { attachToolManagerRoutes } from './routes.js'
-import { attachSessionCallContext, SessionCallContext } from './session-call-context.js'
-import { SessionVisibilityStore } from './session-store.js'
-import { attachSessionVisibilityPrompt, SessionVisibilityService } from './session-visibility.js'
-import { ToolGroupStore } from './tool-groups.js'
+import type { HostContext } from './context.ts'
+import { attachDevMode } from './dev-mode.ts'
+import { DevTargetStore } from './dev-targets.ts'
+import { attachMcpServer } from './mcp-server.ts'
+import { McpStatusLog } from './mcp-status-log.ts'
+import { registeredMcpServerName, sessionVisibilityPublicName } from './own-server.ts'
+import { McpPolicyController, policyPath } from './policy/index.ts'
+import { loadProtectionSync, protectionPath, resolveServerProtection } from './protection.ts'
+import { attachToolManagerRoutes } from './routes/index.ts'
+import { attachSessionCallContext, SessionCallContext } from './session-call-context.ts'
+import { SessionVisibilityStore, sessionsDir } from './session-store.ts'
+import { SidecarCleanup } from './sessions/cleanup.ts'
+import { attachSessionVisibilityPrompt, SessionVisibilityService } from './sessions/index.ts'
+import { ToolGroupStore } from './groups/index.ts'
+import type { SessionQueryLike } from './context.ts'
 
 /** Register the management routes; headless compositions without a web server simply get none. */
 export function apply(ctx: HostContext): void {
@@ -52,10 +54,32 @@ export function apply(ctx: HostContext): void {
   const sessionCallContext = new SessionCallContext()
   attachSessionCallContext(ctx, sessionCallContext, sessionVisibilityPublicName)
   attachSessionVisibilityPrompt(ctx, sessionVisibility)
+  const sidecarCleanup = new SidecarCleanup({
+    dir: sessionsDir(),
+    ...(ctx.logger === undefined ? {} : { logger: ctx.logger }),
+    listSessions: async () => {
+      const query = ctx.get('sessionQuery') as SessionQueryLike | undefined
+      if (query?.listSessions === undefined) return undefined
+      const records = await query.listSessions()
+      const existing = new Set<string>()
+      for (const record of records) {
+        if (typeof record.header?.id === 'string' && record.header.id !== '') existing.add(record.header.id)
+      }
+      const sessions = ctx.get('sessions') as { list?(): readonly { id?: unknown }[] } | undefined
+      for (const session of sessions?.list?.() ?? []) {
+        if (typeof session.id === 'string') existing.add(session.id)
+      }
+      const agents = ctx.get('agents') as { list?(): readonly { id?: unknown }[] } | undefined
+      for (const agent of agents?.list?.() ?? []) {
+        if (typeof agent.id === 'string') existing.add(agent.id)
+      }
+      return existing
+    },
+    onRemoved: (sessionId) => sessionStore.forget(sessionId),
+  })
+  ctx.effect(() => sidecarCleanup.start(), 'dsh-tool-manage: session sidecar cleanup')
   ctx.inject(['sessionQuery'], () => {
-    void sessionVisibility.reconcileSessions().catch((error: unknown) => {
-      ctx.logger?.warn(`dsh-tool-manage: session state reconciliation failed: ${String(error)}`)
-    })
+    void sidecarCleanup.maybeRun()
   })
   ctx.effect(() => () => policy.dispose(), 'dsh-tool-manage: policy controller')
   void policy.start().catch((error: unknown) => {
@@ -98,7 +122,7 @@ export {
   createSkillContent,
   parseYamlScalars,
   splitDocument,
-} from './frontmatter.js'
+} from './frontmatter.ts'
 export {
   createSkillDocument,
   defaultSkillRoots,
@@ -110,33 +134,35 @@ export {
   readRuntimeSkillDocument,
   saveSkillDocument,
   summarizeSkillFile,
-} from './skills.js'
-export { createToolManagerTools } from './agent-tools.js'
+} from './skills/index.ts'
+export { createToolManagerTools } from './agent-tools.ts'
 export {
   attachMcpServer,
   issueManagePublicName,
   sessionVisibilityPublicName,
   ToolManagerMcpServer,
-} from './mcp-server.js'
+} from './mcp-server.ts'
 export {
   issueManagePublicName as ownIssueManagePublicName,
   registeredMcpServerName,
   setRegisteredMcpServerName,
   sessionVisibilityPublicName as ownSessionVisibilityPublicName,
-} from './own-server.js'
-export { attachDevMode } from './dev-mode.js'
-export { attachToolManagerRoutes } from './routes.js'
+} from './own-server.ts'
+export { attachDevMode } from './dev-mode.ts'
+export { attachToolManagerRoutes } from './routes/index.ts'
+export { STATE_DOCUMENTS_PATH, STATE_DOCUMENT_EXPORT_PATH, STATE_DOCUMENT_RESET_PATH } from './routes/paths.ts'
 export {
   DevTargetStore,
+  DEV_TARGETS_CODEC,
   devNoticeText,
   devTargetsPath,
   matchDevTarget,
   normalizeDevTarget,
   readDevTargets,
-} from './dev-targets.js'
-export { dshHome, stateDir, statePath } from './state.js'
-export { McpStatusLog, statusEventOf } from './mcp-status-log.js'
-export { diagnoseMcpServer, redactDiagnostic } from './mcp-diagnose.js'
+} from './dev-targets.ts'
+export { dshHome, stateDir, statePath } from './state.ts'
+export { McpStatusLog, statusEventOf } from './mcp-status-log.ts'
+export { diagnoseMcpServer, redactDiagnostic } from './mcp-diagnose.ts'
 export {
   findMcpEntry,
   listMcpServers,
@@ -146,10 +172,10 @@ export {
   removeMcpServer,
   restartMcpServer,
   upsertMcpServer,
-} from './mcp-config.js'
-export { coerceMcpEntry, defaultMcpEntry, normalizeMcpEntry } from '../shared/mcp.js'
-export { groupMcpTools, mcpToolName, resolveMcpServer, splitMcpToolName } from './mcp-tools.js'
-export { collectOtherTools } from './other-tools.js'
+} from './mcp-config.ts'
+export { coerceMcpEntry, defaultMcpEntry, normalizeMcpEntry } from '../shared/mcp.ts'
+export { groupMcpTools, mcpToolName, resolveMcpServer, splitMcpToolName } from './mcp-tools.ts'
+export { collectOtherTools } from './other-tools.ts'
 export {
   defaultPermissions,
   deleteVariable,
@@ -157,14 +183,18 @@ export {
   entryToSugar,
   getVariable,
   listVariables,
+  readVariableDocument,
   saveVariable,
   variableNames,
   variablesPath,
-} from './variables.js'
+  VARIABLES_CODEC,
+  VARIABLES_VERSION,
+} from './variables.ts'
 export {
   countIssues,
   deleteIssue,
   getIssue,
+  ISSUE_CODEC,
   issuesPath,
   listIssues,
   MAX_ISSUE_DETAIL,
@@ -179,16 +209,32 @@ export {
   setIssueStatus,
   setIssueStatuses,
   updateIssue,
-} from './issues.js'
-export type { IssueUpdatePatch } from './issues.js'
+} from './issues/index.ts'
+export type { IssueUpdatePatch } from './issues/index.ts'
 export {
   defaultIssueSettings,
   issueSettingsPath,
   readIssueSettings,
   saveIssueSettings,
   updateIssueSettings,
-} from './issue-settings.js'
-export { DEFAULT_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_PROMPT_TEMPLATE, renderIssuePrompt } from '../shared/issue-prompt.js'
+} from './issue-settings.ts'
+export {
+  PROMPT_SETTINGS_CODEC,
+  PROMPT_SETTINGS_VERSION,
+  promptSettingsPath,
+  readPromptSettings,
+  savePromptSettings,
+} from './prompt-settings.ts'
+export {
+  allSkillRoots,
+  readCustomSkillDirectories,
+  readSkillRootsWithStatus,
+  saveCustomSkillDirectories,
+  SKILL_ROOTS_CODEC,
+  SKILL_ROOTS_VERSION,
+  skillRootsPath,
+} from './skill-roots.ts'
+export { DEFAULT_ISSUE_PROMPT_TEMPLATE, MAX_ISSUE_PROMPT_TEMPLATE, renderIssuePrompt } from '../shared/issue-prompt.ts'
 export {
   DEFAULT_DESCRIPTION_PROMPT_TEMPLATE,
   MAX_DESCRIPTION_PROMPT_TEMPLATE,
@@ -197,33 +243,35 @@ export {
   clampDescription,
   renderDescriptionPrompt,
   renderDescriptionTools,
-} from '../shared/description-prompt.js'
-export { DESCRIPTION_GENERATION_TIMEOUT_MS, collectDescriptionText, generateDescription } from './description.js'
+} from '../shared/description-prompt.ts'
+export { DESCRIPTION_GENERATION_TIMEOUT_MS, collectDescriptionText, generateDescription } from './description.ts'
 export {
   defaultDescriptionSettings,
   descriptionSettingsPath,
   readDescriptionSettings,
   saveDescriptionSettings,
-} from './description-settings.js'
-export { ToolError } from './tool-kit.js'
-export { isVariableName, toNativeToken, toSugarToken } from '../shared/variables.js'
+} from './description-settings.ts'
+export { ToolError } from './tool-kit.ts'
+export { isVariableName, toNativeToken, toSugarToken } from '../shared/variables.ts'
 export {
   compileSkillHides,
   compileToolDeny,
   emptyPolicy,
   McpPolicyController,
   normalizePolicy,
+  POLICY_CODEC,
+  POLICY_MIN_VERSION,
   POLICY_VERSION,
   policyPath,
-} from './policy.js'
-export { loadProtection, loadProtectionSync, protectionPath, resolveServerProtection } from './protection.js'
-export { normalizeProtection } from '../shared/protection.js'
+} from './policy/index.ts'
+export { loadProtection, loadProtectionSync, protectionPath, resolveServerProtection } from './protection.ts'
+export { normalizeProtection } from '../shared/protection.ts'
 export type {
   ProtectionConfig,
   ProtectionLock,
   ProtectionInjection,
   ProtectionStatusInfo,
-} from '../shared/protection.js'
+} from '../shared/protection.ts'
 export {
   ToolGroupStore,
   assignedGroupOf,
@@ -240,9 +288,11 @@ export {
   runCodeTool,
   toolGroupLabel,
   toolGroupsPath,
+  TOOL_GROUP_CODEC,
+  TOOL_GROUP_VERSION,
   writeToolGroups,
-} from './tool-groups.js'
-export { normalizeGroupDescription, normalizeGroupName, normalizeToolGroupDocument } from '../shared/tool-groups.js'
+} from './groups/index.ts'
+export { normalizeGroupDescription, normalizeGroupName, normalizeToolGroupDocument } from '../shared/tool-groups.ts'
 export {
   emptySessionVisibilityState,
   isMcpGroupId,
@@ -252,30 +302,55 @@ export {
   MCP_GROUP_PREFIX,
   normalizeSessionVisibilityState,
   SESSION_VISIBILITY_VERSION,
-} from '../shared/session-visibility.js'
-export { attachSessionCallContext, SessionCallContext } from './session-call-context.js'
-export { sessionStatePath, sessionsDir, SessionVisibilityStore } from './session-store.js'
+} from '../shared/session-visibility.ts'
+export { attachSessionCallContext, SessionCallContext } from './session-call-context.ts'
+export { SESSION_VISIBILITY_CODEC, sessionStatePath, sessionsDir, SessionVisibilityStore } from './session-store.ts'
+export {
+  CLEANUP_INTERVAL_MS,
+  CLEANUP_MARKER,
+  CORRUPT_MAX_AGE_MS,
+  isCleanupDue,
+  MAX_SIDECARS,
+  parseCleanupMarker,
+  SIDECAR_TTL_MS,
+  SidecarCleanup,
+  TMP_MAX_AGE_MS,
+  TTL_MS,
+} from './sessions/cleanup.ts'
+export type { CleanupLogger, CleanupResult, SidecarCleanupOptions } from './sessions/cleanup.ts'
+export { exportStateDocument, listStateDocuments, probeStateDocument, resetStateDocument } from './state-documents.ts'
+export type { StateDocumentResetDeps } from './state-documents.ts'
+export {
+  decodeVersionedDocument,
+  decodeVersionedText,
+  errorMessage as schemaErrorMessage,
+  identitySteps,
+  isNotFound as isStateFileNotFound,
+  readVersionedFile,
+  readVersionedFileSync,
+  unsupportedMessage,
+} from './state-schema.ts'
+export type { DecodeResult, FileReadResult, SchemaMigration, VersionedCodec } from './state-schema.ts'
 export {
   attachSessionVisibilityPrompt,
   MAX_COMPACT_DESCRIPTION,
-  MAX_PROMPT_GROUP_TOOLS,
-  MAX_PROMPT_TEXT,
-  MAX_TOOL_LOOKUP,
   SessionVisibilityService,
   truncateDescription,
-} from './session-visibility.js'
+} from './sessions/index.ts'
 export type {
-  SessionGroupSummary,
-  SessionGroupToolsResult,
-  SessionToolDetail,
-  SessionToolsResult,
+  SessionBrowseTool,
+  SessionCatalogGroup,
+  SessionCatalogResult,
+  SessionGroupBrowseResult,
+  SessionLoadGroupResult,
+  SessionLoadToolResult,
   SessionVisibilityState,
-} from '../shared/session-visibility.js'
-export { mcpIssues, skillIssues, sortIssues, toolGroupIssues } from './config-health.js'
+} from '../shared/session-visibility.ts'
+export { mcpIssues, skillIssues, sortIssues, toolGroupIssues } from './config-health.ts'
 export {
   hasVisibleTool,
   restrictableToolNames,
   toolDefinitions,
   type ToolDefinitionLike,
   type ToolRegistryFace,
-} from './tool-registry.js'
+} from './tool-registry.ts'

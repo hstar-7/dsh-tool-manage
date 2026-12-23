@@ -8,8 +8,8 @@
  */
 import React from 'react'
 
-import type { Translator } from '../context.js'
-import { Button } from './primitives.js'
+import type { Translator } from '../context.ts'
+import { Button } from './primitives.tsx'
 
 /** Resolve the glyph and the font size that fits the square. */
 function glyphOf(name: string, icon: string | undefined, size: number): { text: string; fontSize: number } {

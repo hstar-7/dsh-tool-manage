@@ -7,11 +7,11 @@
  */
 import { randomUUID } from 'node:crypto'
 
-import type { HostContext } from './context.js'
-import type { DevTargetStore } from './dev-targets.js'
-import { devNoticeText } from './dev-targets.js'
-import { issueManagePublicName } from './mcp-server.js'
-import { hasVisibleTool } from './tool-registry.js'
+import type { HostContext } from './context.ts'
+import type { DevTargetStore } from './dev-targets.ts'
+import { devNoticeText } from './dev-targets.ts'
+import { issueManagePublicName } from './mcp-server.ts'
+import { hasVisibleTool } from './tool-registry.ts'
 
 /** Error codes that mean the tool never actually ran. */
 const SKIP_CODES = new Set(['POLICY_DENIED', 'ABORTED', 'CANCELLED', 'UNKNOWN_TOOL'])

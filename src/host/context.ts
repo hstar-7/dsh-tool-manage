@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-import type { AgentPresetInfo } from '../shared/contracts.js'
-import type { PolicyAgent } from './policy.js'
-import type { ToolRegistryFace } from './tool-registry.js'
+import type { AgentPresetInfo } from '../shared/contracts.ts'
+import type { PolicyAgent } from './policy/index.ts'
+import type { ToolRegistryFace } from './tool-registry.ts'
 
 /** One HTTP route registered on the Host web server. */
 export interface WebRoute {

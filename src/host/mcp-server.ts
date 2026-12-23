@@ -17,13 +17,13 @@ import { randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-import { OWN_SERVER_NAMES, SERVER_NAME } from '../shared/identity.js'
-import { VERSION } from '../shared/version.js'
-import type { HostContext } from './context.js'
-import type { McpPolicyController } from './policy.js'
-import { createToolManagerTools, type ToolManagerToolDeps } from './agent-tools.js'
-import { setRegisteredMcpServerName } from './own-server.js'
-import { ToolError, type ToolDefinitionFace } from './tool-kit.js'
+import { OWN_SERVER_NAMES, SERVER_NAME } from '../shared/identity.ts'
+import { VERSION } from '../shared/version.ts'
+import type { HostContext } from './context.ts'
+import type { McpPolicyController } from './policy/index.ts'
+import { createToolManagerTools, type ToolManagerToolDeps } from './agent-tools.ts'
+import { setRegisteredMcpServerName } from './own-server.ts'
+import { ToolError, type ToolDefinitionFace } from './tool-kit.ts'
 
 /** Protocol versions this minimal server echoes back when the client offers one. */
 const SUPPORTED_PROTOCOL_VERSIONS = new Set(['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'])
@@ -314,7 +314,7 @@ export class ToolManagerMcpServer {
  * entry and publishes its tools as `mcp__<serverName>__*`. A profile that has
  * no MCP manager simply gets no server: the panel's routes still work.
  */
-export { issueManagePublicName, sessionVisibilityPublicName } from './own-server.js'
+export { issueManagePublicName, sessionVisibilityPublicName } from './own-server.ts'
 
 export interface AttachMcpServerOptions {
   toolDeps?: ToolManagerToolDeps

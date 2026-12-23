@@ -2,7 +2,7 @@
  * Host API client. Every call is document-relative, so it inherits the page's
  * origin and the browser's authentication cookie.
  */
-import { ROUTE_BASE } from '../shared/identity.js'
+import { ROUTE_BASE } from '../shared/identity.ts'
 import type {
   IssueCounts,
   IssueListResult,
@@ -13,7 +13,7 @@ import type {
   IssueStatus,
   IssueStatusBatchResult,
   IssueTargetKind,
-} from '../shared/issues.js'
+} from '../shared/issues.ts'
 import type {
   ConfigIssueDeleteRequest,
   DescriptionGenerateRequest,
@@ -27,6 +27,8 @@ import type {
   OtherToolsResult,
   PolicyResult,
   PresetListResult,
+  StateDocumentInfo,
+  StateDocumentsResult,
   SkillCreateRequest,
   ToolGroupAssignRequest,
   ToolGroupDeleteRequest,
@@ -41,8 +43,8 @@ import type {
   VariableListResult,
   VariableSaveRequest,
   VariableSummaryInfo,
-} from '../shared/contracts.js'
-import type { DevTargetKind, DevTargetsResult } from '../shared/dev.js'
+} from '../shared/contracts.ts'
+import type { DevTargetKind, DevTargetsResult } from '../shared/dev.ts'
 
 /** A Host route failed; the message is already user-facing. */
 export class HostError extends Error {}
@@ -324,4 +326,24 @@ export async function fetchDevTargets(signal?: AbortSignal): Promise<DevTargetsR
 /** Add or remove one DEV mark. */
 export async function setDevTarget(kind: DevTargetKind, name: string, enabled: boolean): Promise<DevTargetsResult> {
   return await post<DevTargetsResult>(`${ROUTE_BASE}/dev-target/set`, { kind, name, enabled })
+}
+
+/** Read the health of every versioned state document. */
+export async function fetchStateDocuments(signal?: AbortSignal): Promise<StateDocumentsResult> {
+  return await get<StateDocumentsResult>(`${ROUTE_BASE}/state-documents`, signal)
+}
+
+/** Export one state document's raw JSON text. */
+export async function exportStateDocument(file: string, signal?: AbortSignal): Promise<StateDocumentInfo> {
+  const payload = await post<{ document: StateDocumentInfo }>(`${ROUTE_BASE}/state-document/export`, { file }, signal)
+  return payload.document
+}
+
+/** Back up and reset one state document to an empty current-version document. */
+export async function resetStateDocument(file: string): Promise<StateDocumentInfo> {
+  const payload = await post<{ document: StateDocumentInfo }>(`${ROUTE_BASE}/state-document/reset`, {
+    file,
+    confirm: true,
+  })
+  return payload.document
 }

@@ -9,10 +9,10 @@ import { emptyPolicy, mcpIssues, skillIssues, toolGroupIssues } from '../lib/ind
 
 const policy = emptyPolicy()
 policy.toolGroups = {
-  default: { default: false, presets: {} },
-  gone: { default: false, presets: {} },
+  default: { default: 'on-demand', presets: {} },
+  gone: { default: 'on-demand', presets: {} },
 }
-policy.mcp = { gone: { default: false, presets: {} }, live: { default: true, presets: {} } }
+policy.mcp = { gone: { default: 'on-demand', presets: {} }, live: { default: 'visible', presets: {} } }
 policy.skillInjection = { gone: { default: false, presets: {} }, live: { default: true, presets: {} } }
 
 test('default group rules are never invalid; a removed group is invalid', () => {

@@ -611,18 +611,35 @@ test('visibility_manage patches one policy slice at a time', async () => {
     action: 'set_injection',
     kind: 'mcp',
     name: 'demo',
-    default: false,
-    presets: { cordis: true },
+    default: 'on-demand',
+    presets: { cordis: 'visible' },
   })
-  assert.deepEqual(policy.value.mcp['demo'], { default: false, presets: { cordis: true } })
+  assert.deepEqual(policy.value.mcp['demo'], { default: 'on-demand', presets: { cordis: 'visible' } })
 
   await run(tools, 'visibility_manage', {
     action: 'set_injection',
     kind: 'mcp',
     name: 'demo',
-    default: true,
+    default: 'visible',
   })
-  assert.deepEqual(policy.value.mcp['demo'], { default: true, presets: { cordis: true } })
+  assert.deepEqual(policy.value.mcp['demo'], { default: 'visible', presets: { cordis: 'visible' } })
+
+  await run(tools, 'visibility_manage', {
+    action: 'set_injection',
+    kind: 'tool-group',
+    name: 'ops',
+    default: 'on-demand',
+    presets: { standard: 'off' },
+  })
+  assert.deepEqual(policy.value.toolGroups['ops'], { default: 'on-demand', presets: { standard: 'off' } })
+
+  await run(tools, 'visibility_manage', {
+    action: 'set_injection',
+    kind: 'tool-group',
+    name: 'ops',
+    default: 'off',
+  })
+  assert.deepEqual(policy.value.toolGroups['ops'], { default: 'off', presets: { standard: 'off' } })
 
   await run(tools, 'visibility_manage', {
     action: 'set_injection',
@@ -635,6 +652,43 @@ test('visibility_manage patches one policy slice at a time', async () => {
   await run(tools, 'visibility_manage', { action: 'remove_injection', kind: 'mcp', name: 'demo' })
   assert.equal(Object.hasOwn(policy.value.mcp, 'demo'), false)
   assert.equal(Object.hasOwn(policy.value.skillInjection, 'office'), true)
+  assert.equal(Object.hasOwn(policy.value.toolGroups, 'ops'), true)
+
+  await run(tools, 'visibility_manage', { action: 'remove_injection', kind: 'tool-group', name: 'ops' })
+  assert.equal(Object.hasOwn(policy.value.toolGroups, 'ops'), false)
+  assert.equal(Object.hasOwn(policy.value.skillInjection, 'office'), true)
+
+  await run(tools, 'visibility_manage', { action: 'remove_injection', kind: 'skill', name: 'office' })
+  assert.equal(Object.hasOwn(policy.value.skillInjection, 'office'), false)
+
+  await assert.rejects(
+    run(tools, 'visibility_manage', {
+      action: 'set_injection',
+      kind: 'mcp',
+      name: 'demo',
+      default: false,
+    }),
+    /must be visible, on-demand, or off/,
+  )
+  await assert.rejects(
+    run(tools, 'visibility_manage', {
+      action: 'set_injection',
+      kind: 'mcp',
+      name: 'demo',
+      default: 'on-demand',
+      presets: { standard: 'yes' },
+    }),
+    /"presets\.standard" must be visible, on-demand, or off/,
+  )
+  await assert.rejects(
+    run(tools, 'visibility_manage', {
+      action: 'set_injection',
+      kind: 'tool-group',
+      name: 'ops',
+      default: 'maybe',
+    }),
+    /must be visible, on-demand, or off/,
+  )
 
   await assert.rejects(
     run(tools, 'visibility_manage', {
@@ -646,6 +700,41 @@ test('visibility_manage patches one policy slice at a time', async () => {
     }),
     /boolean/,
   )
+})
+
+test('the visibility tools expose only the D-018 actions and three-state kinds', () => {
+  const tools = toolsFor(bareHost(), {
+    current: emptyPolicy,
+    save: async (input: unknown) => input as PolicyDocument,
+    status: () => ({}),
+  })
+  const actionsOf = (name: string): string[] => {
+    const tool = tools.get(name)
+    assert.ok(tool !== undefined, `${name} is registered`)
+    const branches = tool.parameters['oneOf'] as {
+      properties?: Record<string, { const?: string }>
+    }[]
+    return branches.map((branch) => branch.properties?.['action']?.const ?? '')
+  }
+  assert.deepEqual(actionsOf('session_visibility_manage'), ['catalog', 'browse', 'load', 'load_tool'])
+  assert.deepEqual(actionsOf('visibility_manage'), [
+    'get',
+    'set_injection',
+    'remove_injection',
+    'tools',
+    'tool',
+    'presets',
+  ])
+  const visibilityTool = tools.get('visibility_manage')
+  assert.ok(visibilityTool !== undefined)
+  const visibilityBranches = visibilityTool.parameters['oneOf'] as {
+    properties?: Record<string, Record<string, unknown>>
+  }[]
+  for (const action of ['set_injection', 'remove_injection']) {
+    const branch = visibilityBranches.find((candidate) => candidate.properties?.['action']?.['const'] === action)
+    assert.ok(branch !== undefined)
+    assert.deepEqual(branch.properties?.['kind']?.['enum'], ['mcp', 'skill', 'tool-group'])
+  }
 })
 
 test('issue_manage gives the Agent parity with a person except archiving', async () => {

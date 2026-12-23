@@ -4,6 +4,10 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    // 约定：TS 源码内部互相导入一律写显式 `.ts` 后缀（与 DSH 源码约定一致）。
+    // 可行前提：Bundler 解析 + tsup 打包后单文件产物（后缀不进入运行时）；
+    // allowImportingTsExtensions 要求 noEmit，本配置已设 noEmit。
+    "allowImportingTsExtensions": true,
     "moduleDetection": "force",
     "jsx": "react-jsx",
     "strict": true,

@@ -257,7 +257,10 @@ test('groups only namespaced MCP tools and keeps the raw name', () => {
   assert.equal(Object.keys(grouped.servers).length, 2)
 })
 
-test('every management route delegates admission to the web server', () => {
+test('every management route delegates admission to the web server', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-tool-manage-routes-'))
+  const previous = process.env.DSH_HOME
+  process.env.DSH_HOME = home
   const injected: string[][] = []
   const routes: Array<{ path: string; auth?: string; kind: string }> = []
   const ctx = {
@@ -286,13 +289,20 @@ test('every management route delegates admission to the web server', () => {
     },
     logger: { warn(): void {} },
   }
-  apply(ctx as unknown as Parameters<typeof apply>[0])
-  assert.deepEqual(injected, [['systemPrompt'], ['sessionQuery'], ['webServer'], ['mcpManager']])
-  assert.equal(routes.length, 34)
-  for (const route of routes) {
-    assert.equal(route.kind, 'exact')
-    assert.equal(route.auth, 'required')
-    assert.match(route.path, /^\/dsh-tool-manage\//)
+  try {
+    apply(ctx as unknown as Parameters<typeof apply>[0])
+    assert.deepEqual(injected, [['systemPrompt'], ['sessionQuery'], ['webServer'], ['mcpManager']])
+    assert.equal(routes.length, 37)
+    for (const route of routes) {
+      assert.equal(route.kind, 'exact')
+      assert.equal(route.auth, 'required')
+      assert.match(route.path, /^\/dsh-tool-manage\//)
+    }
+  } finally {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    if (previous === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previous
+    await rm(home, { recursive: true, force: true })
   }
 })
 

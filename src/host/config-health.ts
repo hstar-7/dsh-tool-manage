@@ -6,10 +6,10 @@
  * that has not mounted, a missing skill registry) yields `unknown`, which the
  * panel must not offer to batch-delete.
  */
-import type { ConfigIssue, InjectionPolicy } from '../shared/contracts.js'
-import type { ToolGroupDocument } from '../shared/tool-groups.js'
-import { DEFAULT_GROUP_ID } from '../shared/tool-groups.js'
-import { hasToolGroup, toolGroupLabel } from './tool-groups.js'
+import type { ConfigIssue, InjectionPolicy } from '../shared/contracts.ts'
+import type { ToolGroupDocument } from '../shared/tool-groups.ts'
+import { DEFAULT_GROUP_ID } from '../shared/tool-groups.ts'
+import { hasToolGroup, toolGroupLabel } from './groups/index.ts'
 
 function keyOf(issue: ConfigIssue): string {
   return `${issue.source}:${issue.kind}:${issue.owner}:${issue.name}`

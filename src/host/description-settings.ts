@@ -6,10 +6,10 @@
  */
 import { homedir } from 'node:os'
 
-import type { DescriptionSettings } from '../shared/description-prompt.js'
-import { DEFAULT_DESCRIPTION_PROMPT_TEMPLATE, MAX_DESCRIPTION_PROMPT_TEMPLATE } from '../shared/description-prompt.js'
-import { promptSettingsPath, readPromptSettings, savePromptSettings } from './prompt-settings.js'
-import type { PromptSettingsSpec } from './prompt-settings.js'
+import type { DescriptionSettings } from '../shared/description-prompt.ts'
+import { DEFAULT_DESCRIPTION_PROMPT_TEMPLATE, MAX_DESCRIPTION_PROMPT_TEMPLATE } from '../shared/description-prompt.ts'
+import { promptSettingsPath, readPromptSettings, savePromptSettings } from './prompt-settings.ts'
+import type { PromptSettingsSpec } from './prompt-settings.ts'
 
 const SPEC: PromptSettingsSpec = {
   fileName: 'description-settings.json',

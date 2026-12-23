@@ -1077,6 +1077,35 @@
   margin-left: auto;
 }
 
+.tm-injectSelect {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 136px;
+  width: 136px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.tm-injectSelect .tm-injectChevron {
+  position: absolute;
+  right: 9px;
+  color: var(--dsw-alias-label-tertiary);
+  pointer-events: none;
+}
+
+.tm-injectRow .tm-select {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 24px;
+  text-align: center;
+}
+
+.tm-injectSelect .tm-select option {
+  padding: 0 8px;
+  text-align: left;
+}
+
 .tm-hintCard {
   border: 1px solid var(--tm-line);
   border-radius: var(--dsw-radius-md);
@@ -4014,19 +4043,9 @@
 
 .tm-permGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 72px 72px;
+  grid-template-columns: minmax(0, 1fr) 72px;
   align-items: center;
   gap: 6px 10px;
-}
-
-.tm-permHead {
-  display: contents;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
-}
-
-.tm-permHead > span:not(:first-child) {
-  text-align: center;
 }
 
 .tm-permRow {
@@ -4073,7 +4092,7 @@
   }
 
   .tm-permGrid {
-    grid-template-columns: minmax(0, 1fr) 58px 58px;
+    grid-template-columns: minmax(0, 1fr) 58px;
   }
 }
 
@@ -5727,4 +5746,40 @@
   .tm-fileFullscreenActions .tm-btn {
     flex: 0 1 auto;
   }
+}
+
+/* ---------------------------------------------------------------- state docs */
+
+.tm-stateDocs {
+  padding: 0 16px 8px;
+}
+
+.tm-stateDocList {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tm-stateDocRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tm-stateDocText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.tm-stateDocActions {
+  display: flex;
+  gap: 6px;
 }

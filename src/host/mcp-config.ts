@@ -7,7 +7,7 @@
  * manager validates the entry and rebuilds the connection, and a concurrent
  * edit surfaces as a revision conflict rather than a lost update.
  */
-import type { McpServerEntry, McpServerMap, McpServerView, McpToolInfo } from '../shared/contracts.js'
+import type { McpServerEntry, McpServerMap, McpServerView, McpToolInfo } from '../shared/contracts.ts'
 import {
   DEFAULT_RECONNECT,
   MCP_SERVER_NAME,
@@ -15,11 +15,11 @@ import {
   defaultMcpEntry,
   isMcpTransport,
   normalizeMcpEntry,
-} from '../shared/mcp.js'
-import type { HostContext } from './context.js'
-import { groupMcpTools } from './mcp-tools.js'
-import { toolDefinitions } from './tool-registry.js'
-import { ToolError, asRecord } from './tool-kit.js'
+} from '../shared/mcp.ts'
+import type { HostContext } from './context.ts'
+import { groupMcpTools } from './mcp-tools.ts'
+import { toolDefinitions } from './tool-registry.ts'
+import { ToolError, asRecord } from './tool-kit.ts'
 
 /** One settings descriptor as the Host settings service returns it. */
 interface SettingsDescriptorFace {

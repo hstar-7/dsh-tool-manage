@@ -10,11 +10,11 @@
  */
 import React from 'react'
 
-import type { McpDiagnoseResult, McpServerEntry, McpServerView, McpStatusEvent } from '../../shared/contracts.js'
-import type { Translator } from '../context.js'
-import { diagnoseMcpServer, fetchMcpStatusLog } from '../api.js'
-import { AlertIcon, CopyIcon, RefreshIcon, TerminalIcon } from './icons.js'
-import { Button, Callout, Modal, Spinner } from './primitives.js'
+import type { McpDiagnoseResult, McpServerEntry, McpServerView, McpStatusEvent } from '../../shared/contracts.ts'
+import type { Translator } from '../context.ts'
+import { diagnoseMcpServer, fetchMcpStatusLog } from '../api.ts'
+import { AlertIcon, CopyIcon, RefreshIcon, TerminalIcon } from './icons.tsx'
+import { Button, Callout, Modal, Spinner } from './primitives.tsx'
 
 /** Describe a thrown value without assuming one error shape. */
 function messageOf(error: unknown): string {

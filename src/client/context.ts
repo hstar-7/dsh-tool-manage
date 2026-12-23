@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
 
-import type { McpServerView } from '../shared/contracts.js'
+import type { McpServerView } from '../shared/contracts.ts'
 
 /** Locale-bound translator injected into page slots. */
 export type Translator = (key: string, vars?: Record<string, string>) => string

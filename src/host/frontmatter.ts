@@ -10,7 +10,7 @@
  * the built artifact, and the Host half must not pull a YAML package into the
  * plugin bundle just to read four keys.
  */
-import type { SkillFieldsInput } from '../shared/contracts.js'
+import type { SkillFieldsInput } from '../shared/contracts.ts'
 
 /** The provider's skill-name rule; a file whose name fails it never loads. */
 export const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/

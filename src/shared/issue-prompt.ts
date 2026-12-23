@@ -5,7 +5,7 @@
  * performs literal placeholder replacement. It never evaluates template text
  * and never calls a model, so rendering is deterministic and testable.
  */
-import type { IssueRecord, IssueSeverity, IssueTarget } from './issues.js'
+import type { IssueRecord, IssueSeverity, IssueTarget } from './issues.ts'
 
 /** Built-in template used until the user saves their own. */
 export const DEFAULT_ISSUE_PROMPT_TEMPLATE = `请处理以下 {{count}} 个问题。它们是 AI 在使用中上报、由人筛选确认的；先确认问题真实存在，再动手。
